@@ -47,6 +47,34 @@
             'body.light-theme .ad-body input,body.light-theme .ad-body textarea{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.15);color:#232631;}',
             'body.light-theme .ad-btn{background:rgba(0,0,0,.05);border-color:rgba(0,0,0,.15);}',
             'body.light-theme .ad-btn:hover{background:rgba(0,0,0,.1);}',
+            // 浅色主题：遮罩不能还是纯黑，卡片边框也得看得见
+            'body.light-theme .ad-overlay{background:rgba(30,34,44,.38);}',
+            // 星铁（浅 / 深）：窗框走 sr-theme.css 的设计令牌，圆角方一点、2px 细边
+            'body.sr-theme .ad-overlay{background:rgba(16,20,31,.55);}',
+            'body.sr-theme .ad-card{background:var(--sr-window,#f4f2f0);color:var(--sr-ink,#040406);border:2px solid rgba(150,150,150,.45);border-radius:0 24px 0 0;box-shadow:0 0 20px 5px rgba(0,0,0,.3);}',
+            'body.sr-theme .ad-msg{color:var(--sr-ink-2,#3c3e44);}',
+            'body.sr-theme .ad-head i{color:var(--sr-gold-deep,#a8894e);}',
+            'body.sr-theme .ad-body input,body.sr-theme .ad-body textarea{background:#fff;border-color:var(--sr-border,#595556);color:#17181c;}',
+            'body.sr-theme .ad-btn{background:#fff;border:1px solid var(--sr-border,#595556);color:#17181c;}',
+            'body.sr-theme .ad-btn:hover{background:#eae7e2;}',
+            'body.sr-theme .ad-btn.primary{background:var(--sr-gold,#d3bb8b);border-color:var(--sr-gold,#d3bb8b);color:#17181c;}',
+            'body.sr-theme.sr-dark-theme .ad-overlay{background:rgba(6,8,14,.72);}',
+            'body.sr-theme.sr-dark-theme .ad-card{background:rgba(22,24,34,.97);color:#f0f1f4;border-color:rgba(255,255,255,.16);}',
+            'body.sr-theme.sr-dark-theme .ad-msg{color:#c8ccd6;}',
+            'body.sr-theme.sr-dark-theme .ad-body input,body.sr-theme.sr-dark-theme .ad-body textarea{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:#f0f1f4;}',
+            'body.sr-theme.sr-dark-theme .ad-btn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);}',
+            'body.sr-theme.sr-dark-theme .ad-btn:hover{background:rgba(255,255,255,.14);}',
+            // 绝区零：黑卡 + 大圆角 + 胶囊按钮，强调色用荧光绿
+            'body.zzz-theme .ad-overlay{background:rgba(0,0,0,.72);}',
+            'body.zzz-theme .ad-card{background:var(--zzz-shell,#0e0e10);color:var(--zzz-ink,#f5f5f7);border:1px solid var(--zzz-line,rgba(255,255,255,.12));border-radius:var(--zzz-r-card,26px);box-shadow:0 24px 60px rgba(0,0,0,.8);}',
+            'body.zzz-theme .ad-msg{color:var(--zzz-ink-2,#c8c8ce);}',
+            'body.zzz-theme .ad-head i{color:var(--zzz-lime,#aed437);}',
+            'body.zzz-theme .ad-body input,body.zzz-theme .ad-body textarea{background:#0b0b0c;border-color:var(--zzz-line-2,rgba(255,255,255,.22));color:var(--zzz-ink,#f5f5f7);border-radius:var(--zzz-r-pill,999px);}',
+            'body.zzz-theme .ad-body textarea{border-radius:16px;}',
+            'body.zzz-theme .ad-btn{background:var(--zzz-pill,#1d1d20);border:1px solid var(--zzz-line,rgba(255,255,255,.12));color:var(--zzz-ink,#f5f5f7);border-radius:var(--zzz-r-pill,999px);}',
+            'body.zzz-theme .ad-btn:hover{background:var(--zzz-pill-hover,#26262a);}',
+            'body.zzz-theme .ad-btn.primary{background:var(--zzz-lime,#aed437);border-color:var(--zzz-lime,#aed437);color:#10120a;}',
+            'body.zzz-theme .ad-card.danger .ad-btn.primary{background:var(--zzz-red,#e03b2a);color:#fff;}',
             // 键盘弹出时把卡片顶到可视区中央，避免被软键盘盖住（iOS/安卓都适用）
             '@media (max-height:520px){.ad-overlay{align-items:flex-start;padding-top:10px;}.ad-card{max-height:calc(100vh - 20px);max-height:100dvh;}}'
         ].join('\n');
@@ -251,13 +279,34 @@
                     }
                 };
 
-                overlay.addEventListener('click', e => { if (e.target === overlay) finish(cancelValue()); });
+                /* 手机上「点一下按钮 → 弹窗立刻出现 → 同一次触摸的 click 落到新遮罩上」
+                   会把确认框瞬间关掉，表现为「点了删除但什么都没发生」。
+                   两个约束一起用：弹窗刚出现的 400ms 内忽略遮罩点击；并且要求
+                   按下与抬起都落在遮罩本身（从卡片上滑出去不算）。
+                   —— 桌面鼠标操作不受影响。 */
+                const openedAt = Date.now();
+                let downOnOverlay = false;
+                overlay.addEventListener('pointerdown', e => {
+                    downOnOverlay = (e.target === overlay);
+                });
+                overlay.addEventListener('click', e => {
+                    if (e.target !== overlay) return;
+                    if (!downOnOverlay) return;
+                    if (Date.now() - openedAt < 400) return;
+                    finish(cancelValue());
+                });
                 document.addEventListener('keydown', onKey, true);
 
                 document.body.appendChild(overlay);
                 requestAnimationFrame(() => overlay.classList.add('show'));
                 setTimeout(() => {
-                    if (!field) { try { if (primaryBtn) primaryBtn.focus(); } catch (e) {} return; }
+                    if (!field) {
+                        /* 触屏不主动聚焦：会让键盘/视口跳动，按钮位置变了更容易点空 */
+                        if (!matchMedia('(hover: none)').matches) {
+                            try { if (primaryBtn) primaryBtn.focus(); } catch (e) {}
+                        }
+                        return;
+                    }
                     try {
                         field.focus({ preventScroll: false });
                         if (!multiline && typeof field.select === 'function') field.select();

@@ -278,6 +278,30 @@
     }
 
     /* ================= 大厅 ================= */
+    /* 人设真正的来源是 CharacterPacks：内置角色在索引里的 systemPrompt 是空串，
+       提示词按需从 character-packs/*.js 加载。以前这里直接读 f.systemPrompt，
+       拿到的永远是 '' —— AI 只知道角色名字，不知道自己是谁。 */
+    function personaOf(id, f) {
+        try {
+            if (window.CharacterPacks && typeof CharacterPacks.getPrompt === 'function') {
+                var p = CharacterPacks.getPrompt(String(id));
+                if (p && String(p).trim()) return String(p).trim();
+            }
+        } catch (e) { }
+        return String((f && f.systemPrompt) || '').trim();
+    }
+
+    /* 开局前把这些角色的提示词分片拉下来；失败不阻塞开局，只是退回引擎里。 */
+    function warmPacks(ids) {
+        try {
+            if (!window.CharacterPacks || typeof CharacterPacks.ensure !== 'function') return Promise.resolve();
+            return Promise.all(ids.map(function (id) {
+                try { return Promise.resolve(CharacterPacks.ensure(String(id))).catch(function () { }); }
+                catch (e) { return Promise.resolve(); }
+            })).catch(function () { });
+        } catch (e) { return Promise.resolve(); }
+    }
+
     function allCharacters() {
         var out = [];
         try {
@@ -285,7 +309,7 @@
             Object.keys(data).forEach(function (id) {
                 var f = data[id];
                 if (!f || f.isGroup) return;
-                out.push({ id: String(id), name: String(f.name || id), avatar: String(f.avatar || '') });
+                out.push({ id: String(id), name: String(f.name || id), avatar: String(f.avatar || ''), persona: personaOf(id, f) });
             });
         } catch (e) { }
         return out;
@@ -297,7 +321,7 @@
             if (!g || !Array.isArray(g.memberIds)) return [];
             return g.memberIds.map(function (id) {
                 var f = friendsMap()[id];
-                return f && !f.isGroup ? { id: String(id), name: String(f.name || id), avatar: String(f.avatar || '') } : null;
+                return f && !f.isGroup ? { id: String(id), name: String(f.name || id), avatar: String(f.avatar || ''), persona: personaOf(id, f) } : null;
             }).filter(Boolean);
         } catch (e) { return []; }
     }
@@ -395,12 +419,21 @@
         return { name: name, avatar: avatar };
     }
 
-    function startGame() {
+    /* 开局前先把角色的提示词拉下来 —— 不加载就等于没有角色，
+       各 AI 只会用「我是好人 / 我没什么信息」这类身份口吻说话。 */
+    async function startGame() {
+        var picked = allCharacters().filter(function (c) { return lobbySel.indexOf(c.id) >= 0; });
+        if (picked.length < MIN_AI) { toast('至少选 5 个角色', 'ri-information-line'); return; }
+        try {
+            var sb = els.root && els.root.querySelector('[data-act="start"]');
+            if (sb) sb.disabled = true;
+        } catch (e) { }
+        toast('正在载入 ' + picked.length + ' 位角色的设定…', 'ri-loader-4-line');
+        await warmPacks(picked.map(function (c) { return c.id; }));
         var chars = allCharacters().filter(function (c) { return lobbySel.indexOf(c.id) >= 0; });
-        if (chars.length < MIN_AI) { toast('至少选 5 个角色', 'ri-information-line'); return; }
         var me = myProfile();
         var players = [{ id: 'me', name: me.name, avatar: me.avatar, isMe: true }].concat(
-            chars.map(function (c) { return { id: c.id, name: c.name, avatar: c.avatar, isMe: false }; })
+            chars.map(function (c) { return { id: c.id, name: c.name, avatar: c.avatar, isMe: false, persona: c.persona || '' }; })
         );
         var total = players.length;
         var cfg = setupFor(total);
@@ -453,7 +486,15 @@
             cards[0] && cards[0].classList.add('flipped');
         }, 700);
         var meta = ROLE_META[me.role];
-        setDialog(me.name, '你的身份是「' + meta.label + '」。' + meta.desc, true);
+        var reveal = '你的身份是「' + meta.label + '」。' + meta.desc;
+        // 你是狼：同伴必须当场知道，否则夜里根本不知道跟谁商量
+        if (me.role === 'wolf') {
+            var mates = state.players.filter(function (p) {
+                return p.id !== me.id && p.role === 'wolf';
+            });
+            if (mates.length) reveal += '\n你的狼同伴：' + mates.map(function (p) { return p.name; }).join('、') + '。夜里你们一起刀人，白天互相打掩护。';
+        }
+        setDialog(me.name, reveal, true);
         setTimeout(function () {
             if (token !== runToken) return;
             beginNight();
@@ -621,17 +662,38 @@
         if (!els.logbox) return;
         els.logbox.hidden = !els.logbox.hidden;
         if (els.logbox.hidden) return;
+        // 夜间私密记录（狼刀 / 验人 / 用药）只有摊牌后才放出来，否则点一下「记录」就能作弊；
+        // 你自己做过的那些（名字带「（你）」）始终可见 —— 那是你自己该记得的事
+        var showSecret = state.phase === 'over';
         els.logbox.innerHTML = state.log.map(function (g) {
-            return '<div class="ww-lg">第 ' + g.day + ' 天</div>' + g.items.map(function (it) {
-                return '<div class="ww-li"><b>' + esc(it.name) + '</b><span>' + esc(it.text) + '</span></div>';
+            var items = (g.items || []).filter(function (it) {
+                return showSecret || !it.secret || /（你）$/.test(String(it.name || ''));
+            });
+            if (!items.length) return '';
+            return '<div class="ww-lg">第 ' + g.day + ' 天</div>' + items.map(function (it) {
+                return '<div class="ww-li"><b>' + esc(it.name) + '</b><span>' + esc(it.text) +
+                    (it.tip ? '（' + esc(it.tip) + '）' : '') + '</span></div>';
             }).join('');
         }).join('') || '<div class="ww-lg">还没有记录</div>';
     }
 
-    function logLine(name, text) {
+    /* 一条记录分两种：公开的（发言、公告、票型）与夜里的私密动作。
+       secret 的条目不进 AI 上下文、不上面板 —— 否则天亮后谁都能「听」到昨晚谁验了谁。 */
+    function logLine(name, text, opts) {
+        var o = (opts && typeof opts === 'object') ? opts : (opts ? { secret: true } : {});
         var last = state.log[state.log.length - 1];
         if (!last || last.day !== state.day) { last = { day: state.day, items: [] }; state.log.push(last); }
-        last.items.push({ name: name, text: text });
+        last.items.push({ name: name, text: text, secret: !!o.secret, tip: o.tip || '' });
+    }
+
+    /* 所有人都能听见的部分：发言 + 主持人公告 + 票型（不含投票动机） */
+    function publicLogItems() {
+        var out = [];
+        if (!state || !Array.isArray(state.log)) return out;
+        state.log.forEach(function (g) {
+            (g.items || []).forEach(function (it) { if (!it.secret) out.push(it); });
+        });
+        return out;
     }
 
     /* ================= 玩家选择 ================= */
@@ -725,7 +787,7 @@
             if (token !== runToken) return;
             wolfTargetId = pickId || (candidatesForWolf.length ? pick(candidatesForWolf).id : null);
             els.actions.innerHTML = '';
-            logLine('狼人', '今夜刀了 ' + (byId(wolfTargetId) ? byId(wolfTargetId).name : '（空）'));
+            logLine('狼人', '今夜刀了 ' + (byId(wolfTargetId) ? byId(wolfTargetId).name : '（空）'), { secret: true });
         } else {
             // AI 狼集体决策
             setDialog('狼人请睁眼', '狼人正在交换眼神…', true);
@@ -734,7 +796,7 @@
             var aiWolves = wolves.filter(function (p) { return !p.isMe; });
             if (aiWolves.length) {
                 wolfTargetId = wolfPickAi(candidatesForWolf);
-                logLine('狼人', '今夜刀了 ' + (byId(wolfTargetId) ? byId(wolfTargetId).name : '（空）'));
+                logLine('狼人', '今夜刀了 ' + (byId(wolfTargetId) ? byId(wolfTargetId).name : '（空）'), { secret: true });
             }
         }
 
@@ -744,6 +806,7 @@
         var seer = state.players.find(function (p) { return p.role === 'seer' && p.alive; });
         var seerResult = null;
         if (seer) {
+            if (!Array.isArray(seer.checks)) seer.checks = [];
             if (seer.isMe) {
                 var seerPool = alivePlayers().filter(function (p) { return !p.isMe; });
                 setDialog('预言家请睁眼', '你是预言家。选一个人查验他的阵营。', true);
@@ -751,14 +814,26 @@
                 if (token !== runToken) return;
                 var target = byId(sPick) || pick(seerPool);
                 seerResult = { targetId: target.id, targetName: target.name, isWolf: target.role === 'wolf' };
+                seer.checks.push({ day: state.day, targetId: target.id, targetName: target.name, isWolf: seerResult.isWolf });
                 els.actions.innerHTML = '';
                 setDialog('预言家请睁眼', '「' + target.name + '」是' + (seerResult.isWolf ? '狼人' : '好人') + '。', true);
-                logLine('预言家（你）', '验了 ' + target.name + '：' + (seerResult.isWolf ? '狼人' : '好人'));
+                logLine('预言家（你）', '验了 ' + target.name + '：' + (seerResult.isWolf ? '狼人' : '好人'), { secret: true });
                 await sleep(1500);
             } else {
                 setDialog('预言家请睁眼', '预言家正在查验…', true);
                 await sleep(900);
                 if (token !== runToken) return;
+                /* AI 预言家以前只是干等 900ms，一个人都没验过 ——
+                   现在真的验，结果只进它自己的 checks，不写给别人看。 */
+                var checked = {};
+                seer.checks.forEach(function (c) { checked[c.targetId] = true; });
+                var aiSeerPool = alivePlayers().filter(function (p) { return p.id !== seer.id && !checked[p.id]; });
+                if (!aiSeerPool.length) aiSeerPool = alivePlayers().filter(function (p) { return p.id !== seer.id; });
+                if (aiSeerPool.length) {
+                    var st = pick(aiSeerPool);
+                    seer.checks.push({ day: state.day, targetId: st.id, targetName: st.name, isWolf: st.role === 'wolf' });
+                    logLine('预言家', '验了 ' + st.name + '：' + (st.role === 'wolf' ? '狼人' : '好人'), { secret: true });
+                }
             }
         }
 
@@ -819,13 +894,21 @@
                     };
                 });
                 if (token !== runToken) return;
-                if (healed) logLine('女巫（你）', '用解药救了 ' + (victim ? victim.name : ''));
-                if (poisonedId) logLine('女巫（你）', '用毒药毒了 ' + (byId(poisonedId) ? byId(poisonedId).name : ''));
-                if (!healed && !poisonedId) logLine('女巫（你）', '没有用药');
+                if (!Array.isArray(witch.acts)) witch.acts = [];
+                if (healed && victim) {
+                    logLine('女巫（你）', '用解药救了 ' + victim.name, { secret: true });
+                    witch.acts.push({ day: state.day, kind: 'heal', targetName: victim.name });
+                }
+                if (poisonedId) {
+                    logLine('女巫（你）', '用毒药毒了 ' + (byId(poisonedId) ? byId(poisonedId).name : ''), { secret: true });
+                    witch.acts.push({ day: state.day, kind: 'poison', targetName: byId(poisonedId) ? byId(poisonedId).name : '' });
+                }
+                if (!healed && !poisonedId) logLine('女巫（你）', '没有用药', { secret: true });
             } else {
                 setDialog('女巫请睁眼', '女巫正在考虑要不要用药…', true);
                 await sleep(900);
                 if (token !== runToken) return;
+                if (!Array.isArray(witch.acts)) witch.acts = [];
                 // AI 女巫：第一夜大概率救；被刀的是自己必救
                 if (state.witchHeal && wolfTargetId) {
                     var chance = state.day === 1 ? 0.78 : 0.42;
@@ -833,7 +916,9 @@
                     if (Math.random() < (isSelf ? 1 : chance)) {
                         healed = true;
                         state.witchHeal = false;
-                        logLine('女巫', '用了解药');
+                        var savedP = byId(wolfTargetId);
+                        logLine('女巫', '用了解药', { secret: true });
+                        if (savedP) witch.acts.push({ day: state.day, kind: 'heal', targetName: savedP.name });
                     }
                 }
                 // 毒药：第 3 天以后、且场上还有狼时，小概率毒一个可疑的
@@ -842,7 +927,8 @@
                     if (pool.length) {
                         poisonedId = pick(pool).id;
                         state.witchPoison = false;
-                        logLine('女巫', '用毒药毒了 ' + byId(poisonedId).name);
+                        logLine('女巫', '用毒药毒了 ' + byId(poisonedId).name, { secret: true });
+                        witch.acts.push({ day: state.day, kind: 'poison', targetName: byId(poisonedId).name });
                     }
                 }
             }
@@ -1001,35 +1087,82 @@
     }
     var pendingLineCleanup = null;
 
-    /* AI 发言：给它自己的身份 + 已知信息，让它说人话 */
-    async function aiSpeak(p) {
-        var meta = ROLE_META[p.role];
+    /* 把角色卡里的系统提示词压成一小段「说话方式」提示。
+       以前这段完全没被用上 —— 于是每个 AI 都只说模板话，玩起来像下棋。 */
+    function personaBrief(p, max) {
+        var s = String((p && p.persona) || '')
+            .replace(/\r/g, '')
+            .replace(/[ \t]+/g, ' ')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+        if (!s) return '';
+        var cap = max || 600;
+        return s.length > cap ? s.slice(0, cap) + '…' : s;
+    }
+
+    /* 当前局面：所有人说过的话。以前 AI 发言只知道自己身份，
+       完全看不到别人说了什么 —— 那当然只能输出通用废话。 */
+    function dayLogText(limit) {
+        var items = publicLogItems();
+        var tail = items.slice(-(limit || 26));
+        return tail.map(function (it) { return it.name + '：' + it.text; }).join('\n');
+    }
+
+    /* 只喂「这个角色自己合法知道的事」：
+       狼 → 同伴与昨夜刀口；预言家 → 自己验过的人；女巫 → 自己用过的药。
+       以前这里是扫全局日志，连别人（玩家预言家）的验人结果都扫进去了。 */
+    function knownFor(p) {
         var known = [];
         if (p.role === 'wolf') {
             var mates = wolvesAlive().filter(function (m) { return m.id !== p.id; });
             if (mates.length) known.push('你的狼同伴：' + mates.map(function (m) { return m.name; }).join('、'));
+            if (state.lastNight && state.lastNight.killedId) {
+                var kp = byId(state.lastNight.killedId);
+                if (kp) known.push('昨夜你们狼队刀的是「' + kp.name + '」');
+            }
         }
         if (p.role === 'seer') {
-            state.log.forEach(function (g) {
-                g.items.forEach(function (it) {
-                    if (it.name.indexOf('预言家') === 0 && it.text.indexOf('验了') === 0) known.push(it.text);
-                });
+            (p.checks || []).forEach(function (c) {
+                known.push('第 ' + c.day + ' 夜你验了「' + c.targetName + '」：' + (c.isWolf ? '狼人' : '好人'));
             });
         }
-        var deadNames = state.players.filter(function (x) { return !x.alive; }).map(function (x) { return x.name; });
+        if (p.role === 'witch') {
+            (p.acts || []).forEach(function (a) {
+                known.push('第 ' + a.day + ' 夜你' + (a.kind === 'heal' ? '用解药救了「' + a.targetName + '」' : '用毒药毒了「' + a.targetName + '」'));
+            });
+        }
+        return known;
+    }
+
+    async function aiSpeak(p) {
+        var meta = ROLE_META[p.role];
+        var known = knownFor(p);
+        var deadNames = state.players.filter(function (x) { return !x.alive; })
+            .map(function (x) { return x.name + '（' + roleLabel(x) + '）'; });
         var aliveNames = alivePlayers().map(function (x) { return x.name; });
 
         var sys = [
-            '你在玩狼人杀。你是「' + p.name + '」，身份是' + meta.label + '（' + (meta.side === 'wolf' ? '狼人阵营' : '好人阵营') + '）。',
-            '规则：白天所有人依次发言，然后投票处决一人。狼人全部出局好人赢；狼人数量不少于好人时狼人赢。',
-            '你的目标是让自己阵营获胜。' + (meta.side === 'wolf' ? '你要伪装成好人，可以撒谎、带节奏，但不要暴露自己是狼。' : '你要找出狼人，但也不能乱咬人。'),
+            '你在扮演「' + p.name + '」这个角色，和大家围坐着玩狼人杀，现在轮到你发言。',
+            '必须用这个角色的口吻、用词习惯、称呼方式和情绪说话 —— 玩家应该一听就知道是「' + p.name + '」在开口。',
+            personaBrief(p) ? '【角色设定】\n' + personaBrief(p) : '',
+            '',
+            '【你在这局的身份】' + meta.label + '（' + (meta.side === 'wolf' ? '狼人阵营' : '好人阵营') + '）',
+            '白天所有人依次发言，然后投票处决一人。狼人全部出局好人赢；活着的狼不少于好人时狼人赢。',
+            meta.side === 'wolf'
+                ? '你要伪装成好人：可以撒谎、可以带节奏、可以反咬，但绝不能让人看出你是狼。'
+                : '你要找出狼人，但也别乱咬人 —— 按这个角色的性格去怀疑。',
             known.length ? '你已知：' + known.join('；') : '',
-            '存活：' + aliveNames.join('、') + '。已死亡：' + (deadNames.join('、') || '无') + '。',
-            '只说一两句口语化的发言，像真人玩家一样，不要旁白、不要括号动作、不要提到"AI""模型""提示词"。'
-        ].filter(Boolean).join('\n');
+            '你只知道「你已知」里写的事；别人夜里干了什么你一概不知道，不要假装知道。',
+            '场上情况：存活 ' + aliveNames.join('、') + '；已死亡 ' + (deadNames.join('、') || '无') + '。',
+            myNameSafe() ? '坐在你对面一起玩的人叫「' + myNameSafe() + '」，可以直呼其名。' : '',
+            dayLogText(22) ? '【已经说过的话】\n' + dayLogText(22) : '（今天是第一轮发言）',
+            '',
+            '1~2 句口语，像真人围坐聊天：可以点名、可以质问、可以敷衍、可以开玩笑；不要旁白、不要括号动作、不要提「AI」「模型」「提示词」。',
+            '只输出你要说的那两句话本身。'
+        ].filter(function (x) { return x !== false && x != null && x !== ''; }).join('\n');
 
-        var user = '第 ' + state.day + ' 天，轮到你发言。说一两句话。';
-        var raw = await askAi(sys, user, 120);
+        var user = '第 ' + state.day + ' 天，轮到你（' + p.name + '）发言。';
+        var raw = await askAi(sys, user, 200);
         var line = cleanSay(raw);
         if (!line) line = fallbackSay(p);
         return line;
@@ -1046,11 +1179,56 @@
         return t;
     }
 
+    /* 断网时的兜底发言：先按身份分池，再按角色人设加上口吻。
+       以前所有角色共用四句固定台词，一断网就像一排复读机。 */
+    var WW_VOICE_STYLES = {
+        cold:    { lead: ['……', '嗯。', '随便说一句，'], tail: ['。', '……', ''] },
+        warm:    { lead: ['我说啊，', '别急，', '听我说完，'], tail: ['，你们怎么想？', '。', '～'] },
+        playful: { lead: ['诶，', '哈哈，', '讲道理，'], tail: ['～', '，对吧？', '！'] },
+        proud:   { lead: ['哼，', '这还用问？', ''], tail: ['。', '，就这样。', ''] },
+        rough:   { lead: ['说白了，', '讲真，', '别绕了，'], tail: ['。', '，爱信不信。', ''] },
+        formal:  { lead: ['容我想想，', '依我看，', '按常理说，'], tail: ['。', '，大致如此。', ''] }
+    };
+    var WW_VOICE_RULES = [
+        ['playful', /活泼|开朗|爱笑|元气|话多|雀跃|兴奋|调皮|俏皮|逗|幽默|骄纵|小恶魔|欢脱/],
+        ['proud', /傲|高贵|睥睨|贵族|女王|殿下|不屑|居高临下|自视|尊严|轻蔑/],
+        ['cold', /冷淡|冷漠|寡言|沉默|冷静|理性|面无表情|疏离|孤僻|无口|惜字|阴郁|淡漠/],
+        ['rough', /粗鲁|暴躁|江湖|痞|直率|豪爽|粗犷|刀子嘴|火爆|凶/],
+        ['formal', /文雅|儒雅|彬彬有礼|学者|长者|绅士|礼数|书卷|端方|优雅|规矩|敬语/],
+        ['warm', /温柔|体贴|亲切|热心|治愈|耐心|关怀|和煦|善良|母性|照顾/]
+    ];
+    function voiceOf(p) {
+        var s = String((p && p.persona) || '');
+        if (!s) return null;
+        for (var i = 0; i < WW_VOICE_RULES.length; i++) {
+            if (WW_VOICE_RULES[i][1].test(s)) return WW_VOICE_RULES[i][0];
+        }
+        return null;
+    }
+    /* 只加语气词与称呼，不改内容 —— 不会把角色不该说的东西说出来。 */
+    function voiceWrap(p, text) {
+        if (!text) return text;
+        var st = WW_VOICE_STYLES[voiceOf(p)];
+        if (!st) return text;
+        var body = String(text).replace(/[。～~！？!?，,]+$/, '');
+        return pick(st.lead) + body + pick(st.tail);
+    }
+    function saidToday() {
+        var out = [];
+        publicLogItems().forEach(function (it) {
+            if (it.name !== '主持人' && it.name !== '投票') out.push(it.text);
+        });
+        return out;
+    }
     function fallbackSay(p) {
         var pool = p.role === 'wolf'
-            ? ['我好人啊，别投我。', '昨晚挺安静的，我没什么信息。', '我觉得得看谁在带节奏。', '我先过，听听后面怎么说。']
-            : ['我是好人，昨晚什么都没看到。', '我怀疑刚才说话含糊的那个。', '再听听吧，现在下结论太早。', '我票投给最像狼的那个。'];
-        return pick(pool);
+            ? ['我好人啊，别投我', '昨晚挺安静的，我没什么信息', '我觉得得看谁在带节奏', '我先过，听听后面怎么说']
+            : ['我是好人，昨晚什么都没看到', '我怀疑刚才说话含糊的那个', '再听听吧，现在下结论太早', '我票投给最像狼的那个'];
+        var used = saidToday();
+        var free = pool.filter(function (x) {
+            return used.indexOf(x) < 0 && used.indexOf(voiceWrap(p, x)) < 0;
+        });
+        return voiceWrap(p, pick(free.length ? free : pool));
     }
 
     /* ================= 投票 ================= */
@@ -1100,19 +1278,23 @@
         markSelectable([]);
         var alive = alivePlayers();
         var votes = {};
+        var reasons = {};
         if (myVoteId) votes['me'] = myVoteId;
 
         alive.forEach(function (p) {
             if (p.isMe) return;
             var pool = alive.filter(function (x) { return x.id !== p.id; });
             if (!pool.length) return;
-            var chosen = voteAi(p, pool);
-            if (chosen) votes[p.id] = chosen;
+            var pr = voteAi(p, pool);
+            if (pr && pr.id) {
+                votes[p.id] = pr.id;
+                reasons[p.id] = voteReason(p, byId(pr.id), pr.kind);
+            }
         });
 
         state.votes = votes;
         state.voteDetail = Object.keys(votes).map(function (vid) {
-            return { voter: vid, target: votes[vid] };
+            return { voter: vid, target: votes[vid], reason: reasons[vid] || '' };
         });
         renderCast();
 
@@ -1123,11 +1305,18 @@
         Object.keys(tally).forEach(function (k) { if (tally[k] > max) max = tally[k]; });
         var top = Object.keys(tally).filter(function (k) { return tally[k] === max; });
 
+        /* 票型是公开的（谁投了谁），但「为什么投」是各自脑子里的东西 ——
+           以前把理由也拼进这一行，等于把狼人的内心话摊给所有人看。 */
         var desc = Object.keys(votes).map(function (vid) {
             var v = byId(vid), t = byId(votes[vid]);
             return (v ? v.name : '?') + '→' + (t ? t.name : '?');
-        }).join('，');
-        logLine('投票', desc || '无人投票');
+        }).join('；');
+        var tips = Object.keys(votes).map(function (vid) {
+            if (!reasons[vid]) return '';
+            var v = byId(vid);
+            return (v ? v.name : '?') + '：' + reasons[vid];
+        }).filter(Boolean).join('；');
+        logLine('投票', desc || '无人投票', { tip: tips });
 
         if (!top.length) {
             setDialog('投票结果', '没有人投票，本轮跳过。', true);
@@ -1185,7 +1374,27 @@
         return [target.id];
     }
 
-    /* AI 投票：狼不投狼；好人用「谁像狼」的弱启发 + 噪声 */
+    /* AI 投票的理由：以前只有一串「A→B」，玩家看不到角色为什么投他。
+       这里按角色的立场与口吻生成一句短理由，不额外发请求。
+       狼的理由必须写成好人也会说的话 —— 否则玩家一眼就看穿谁是狼。 */
+    function voteReason(p, target, kind) {
+        if (!target) return '';
+        var lines;
+        if (p.role === 'wolf') {
+            lines = ['他今天发言最空，我投他', '他一直在带节奏，我不放心', '先跟票吧，我也觉得他有问题'];
+        } else if (kind === 'quiet') {
+            lines = ['他今天几乎没说话', '问到他就不吭声，很奇怪', '话太少，看不出立场'];
+        } else if (p.role === 'seer') {
+            lines = ['我的判断不会错，就是他', '他说的和我验的对不上'];
+        } else {
+            lines = ['他说的话我一个字都不信', '总觉得他绕开了关键', '他急着推别人，很可疑'];
+        }
+        var t = voiceWrap(p, pick(lines));
+        return t.length > 20 ? t.slice(0, 20) : t;
+    }
+
+    /* AI 投票：狼不投狼；好人用「谁像狼」的弱启发 + 噪声。
+       返回依据 kind，让票上的理由和真实判断对得上 —— 否则玩家会觉得在编。 */
     function voteAi(p, pool) {
         var isWolf = p.role === 'wolf';
         var options = pool.filter(function (x) {
@@ -1193,21 +1402,19 @@
             return true;
         });
         if (!options.length) options = pool;
-        // 好人：优先投「话少 / 刚才被点名」的，制造一点可读性
         if (!isWolf) {
+            var pub = publicLogItems();
             var scored = options.map(function (x) {
                 var s = Math.random();
                 var words = 0;
-                state.log.forEach(function (g) {
-                    g.items.forEach(function (it) { if (it.name === x.name) words += (it.text || '').length; });
-                });
-                s += Math.max(0, 0.3 - words / 400);   // 话越少越可疑
-                return { id: x.id, s: s };
+                pub.forEach(function (it) { if (it.name === x.name) words += (it.text || '').length; });
+                var quiet = Math.max(0, 0.3 - words / 400);   // 话越少越可疑
+                return { id: x.id, s: s + quiet, quiet: quiet > 0.12 };
             });
             scored.sort(function (a, b) { return b.s - a.s; });
-            return scored[0].id;
+            return { id: scored[0].id, kind: scored[0].quiet ? 'quiet' : 'noise' };
         }
-        return pick(options).id;
+        return { id: pick(options).id, kind: 'wolf' };
     }
 
     function nextDay(executed) {
@@ -1295,13 +1502,29 @@
             localStorage.setItem(SAVE_KEY, JSON.stringify(state));
         } catch (e) { }
     }
+    /* 老存档里的记录没有 secret 字段：按名字认出来，别让半局的旧存档继续泄密 */
+    function migrateSave(s) {
+        try {
+            (s.log || []).forEach(function (g) {
+                (g.items || []).forEach(function (it) {
+                    if (typeof it.secret === 'boolean') return;
+                    it.secret = /^(狼人|女巫|预言家)/.test(String(it.name || ''));
+                });
+            });
+            (s.players || []).forEach(function (p) {
+                if (p.role === 'seer' && !Array.isArray(p.checks)) p.checks = [];
+                if (p.role === 'witch' && !Array.isArray(p.acts)) p.acts = [];
+            });
+        } catch (e) { }
+        return s;
+    }
     function loadSave() {
         try {
             var raw = localStorage.getItem(SAVE_KEY);
             if (!raw) return null;
             var s = JSON.parse(raw);
             if (!s || !Array.isArray(s.players) || !s.players.length) return null;
-            return s;
+            return migrateSave(s);
         } catch (e) { return null; }
     }
     function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { } }
@@ -1313,6 +1536,14 @@
         runToken += 1;
         renderStage();
         revealCardsInstantly();
+        // 旧存档里没有 persona：先把提示词拉下来，再把说话方式补回去，
+        // 否则续局之后所有角色又变回统一腔调。
+        warmPacks(s.players.filter(function (p) { return !p.isMe; }).map(function (p) { return p.id; })).then(function () {
+            if (!state || state !== s) return;
+            s.players.forEach(function (p) {
+                if (!p.isMe && !p.persona) p.persona = personaOf(p.id, friendsMap()[p.id]);
+            });
+        });
         // 续局回到「当前阶段」的开头，不重播夜间的半截流程
         setTimeout(function () {
             if (state.phase === 'night' || state.phase === 'dawn') { beginNight(); }

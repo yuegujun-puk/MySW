@@ -581,3 +581,93 @@ body.light-theme .market-restore-row {
     background: #fffdf9;
     border-color: #ddd4c4;
 }
+
+/* ============================================================
+   星铁主题（sr 浅 / sr-dark 深）
+   ————————————————————————————————————————————
+   市场页不加载 sr-theme.css 时，这里只负责把 --mk-* 映射到
+   sr-theme.css 已有的设计令牌；它自己会覆盖 body.market-page 上的
+   --sr-*，所以必须定义在 body 上而不是 :root（:root 的 var()
+   会提前解析成默认深色，改不动）。
+   ============================================================ */
+body.market-page.sr-theme {
+    --mk-bg: #10141f;
+    --mk-panel: var(--sr-window, #f4f2f0);
+    --mk-panel2: #e5e5e5;
+    --mk-line: var(--sr-border, #595556);
+    --mk-text: var(--sr-ink, #040406);
+    --mk-muted: var(--sr-name, #6b6b6b);
+    --mk-gold: var(--sr-gold-deep, #a8894e);
+    background-color: #10141f;
+    background-image: url('sr-assets/sr-bg-main.webp');
+    background-size: cover;
+    background-position: center;
+    background-attachment: fixed;
+    font-family: var(--font-family, 'Noto Sans SC'), 'Microsoft YaHei', Arial, sans-serif;
+}
+body.market-page.sr-theme .market-topbar {
+    background: rgba(244, 242, 240, 0.94);
+    border-color: var(--sr-window-line, #d9d6d3);
+}
+body.market-page.sr-theme .market-card,
+body.market-page.sr-theme .market-tab,
+body.market-page.sr-theme .market-group-row,
+body.market-page.sr-theme .market-dialog {
+    background: var(--sr-window, #f4f2f0);
+    border-color: var(--sr-window-line, #d9d6d3);
+    color: var(--sr-ink, #040406);
+    border-radius: 0 18px 0 0;
+}
+body.market-page.sr-theme .market-search input,
+body.market-page.sr-theme .market-toolbar select,
+body.market-page.sr-theme .market-field input,
+body.market-page.sr-theme .market-field select,
+body.market-page.sr-theme .market-preview {
+    background: #fff;
+    border-color: var(--sr-border, #595556);
+    color: #17181c;
+}
+body.market-page.sr-theme .market-ghost {
+    background: #fff;
+    border-color: var(--sr-border, #595556);
+    color: #24262c;
+}
+
+/* 深版：与主站 modal-content 的深窗一致（sr-theme.css 里那套 rgba(22,24,34,.97)） */
+body.market-page.sr-theme.sr-dark-theme {
+    --mk-bg: #0b0e16;
+    --mk-panel: #161822;
+    --mk-panel2: #1d2030;
+    --mk-line: rgba(255, 255, 255, 0.16);
+    --mk-text: #eef0f4;
+    --mk-muted: #b9bcc4;
+    --mk-gold: var(--sr-gold, #d3bb8b);
+    background-image: none;
+    background-color: #0b0e16;
+}
+body.market-page.sr-theme.sr-dark-theme .market-topbar {
+    background: rgba(16, 20, 31, 0.94);
+    border-color: rgba(255, 255, 255, 0.16);
+}
+body.market-page.sr-theme.sr-dark-theme .market-card,
+body.market-page.sr-theme.sr-dark-theme .market-tab,
+body.market-page.sr-theme.sr-dark-theme .market-group-row,
+body.market-page.sr-theme.sr-dark-theme .market-dialog {
+    background: rgba(22, 24, 34, 0.97);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #eef0f4;
+}
+body.market-page.sr-theme.sr-dark-theme .market-search input,
+body.market-page.sr-theme.sr-dark-theme .market-toolbar select,
+body.market-page.sr-theme.sr-dark-theme .market-field input,
+body.market-page.sr-theme.sr-dark-theme .market-field select,
+body.market-page.sr-theme.sr-dark-theme .market-preview {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #eef0f4;
+}
+body.market-page.sr-theme.sr-dark-theme .market-ghost {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #eef0f4;
+}

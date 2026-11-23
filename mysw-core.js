@@ -899,6 +899,11 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         return baseUrl.endsWith('/v1/embeddings') ? baseUrl : `${baseUrl}/v1/embeddings`;
     }
 
+    /** 两个请求头对象合并：后者（协议专用头）覆盖前者（通用头） */
+    function mergeHeaders(base, extra) {
+        return Object.assign({}, base || {}, extra || {});
+    }
+
     function authHeaders(apiKey, protocol) {
         // 非 OpenAI 协议（Claude / Gemini）的认证方式完全不同：
         //   Claude  → x-api-key + anthropic-version + browser 直连头
@@ -913,6 +918,56 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         const headers = { 'Content-Type': 'application/json' };
         if (apiKey && String(apiKey).trim()) headers['Authorization'] = `Bearer ${String(apiKey).trim()}`;
         return headers;
+    }
+
+    /* ---------------- 自定义请求头（设置 → AI 配置） ----------------
+       用途：中转站 / 模型要求额外头（例如用某个字段开关联网搜索、传组织 ID、
+       或者给网关带路由标记）。浏览器禁止脚本设置的字段直接跳过，否则 fetch
+       会抛 TypeError，整轮对话都发不出去。 */
+    const CUSTOM_HEADER_BLOCKLIST = [
+        'host', 'content-length', 'connection', 'origin', 'referer', 'cookie',
+        'user-agent', 'accept-encoding', 'transfer-encoding', 'upgrade',
+        'expect', 'te', 'trailer', 'keep-alive'
+    ];
+    function parseCustomHeaders(raw) {
+        const out = {};
+        if (!raw) return out;
+        if (typeof raw === 'object') {
+            Object.keys(raw).forEach(key => {
+                const value = raw[key];
+                if (value == null) return;
+                if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(key)) return;
+                out[key] = String(value).slice(0, 2048);
+            });
+            return out;
+        }
+        String(raw).split(/\r?\n/).slice(0, 40).forEach(line => {
+            const text = line.trim();
+            if (!text || text.startsWith('#') || text.startsWith('//')) return;
+            const idx = text.indexOf(':');
+            if (idx <= 0) return;
+            const key = text.slice(0, idx).trim();
+            const value = text.slice(idx + 1).trim();
+            if (!key || !value) return;
+            if (!/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(key)) return;
+            if (key.length > 96) return;
+            const lower = key.toLowerCase();
+            if (CUSTOM_HEADER_BLOCKLIST.includes(lower) || lower.startsWith('sec-') || lower.startsWith('proxy-')) return;
+            out[key] = value.slice(0, 2048);
+        });
+        return out;
+    }
+    function applyCustomHeaders(headers, apiSettings) {
+        const target = headers || {};
+        const custom = parseCustomHeaders(apiSettings && apiSettings.customHeaders);
+        Object.keys(custom).forEach(key => {
+            // 同名（大小写不敏感）的旧值先删掉，避免 Authorization 出现两份
+            Object.keys(target).forEach(existing => {
+                if (existing.toLowerCase() === key.toLowerCase()) delete target[existing];
+            });
+            target[key] = custom[key];
+        });
+        return target;
     }
 
     // 是否指向本机 / 内网部署的服务：这类地址允许不填 API Key
@@ -937,7 +992,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         return !!(key && String(key).trim()) || isLocalApiUrl(url);
     }
 
-    async function requestJson(url, options) {
+    async function requestJson(url, options, meta) {
         /* 后台小任务那批调用点（摘要 / 记忆提取 / 开场白 / 知识库问答）都是
            「先 buildChatUrl(url) 再拼 options」，构造地址时拿不到协议和模型名，
            于是 Gemini 那种把模型写进路径的接口会拼出 .../models/:generateContent。
@@ -961,7 +1016,10 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
             } catch (e) {
                 message = response.statusText || message;
             }
-            throw new Error(message);
+            // 按需取餐的探测请求靠这个标记区分「这次失败要不要换条路重来」
+            const err = new Error(message);
+            err.status = response.status;
+            throw err;
         }
         const data = await response.json();
         /* 非 OpenAI 协议：在这里就把 Claude / Gemini 的响应「翻译」成 OpenAI 形状
@@ -1076,7 +1134,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
             if (compatBody) {
                 return {
                     method: 'POST',
-                    headers: authHeaders(apiSettings.apiKey, protocol),
+                    headers: applyCustomHeaders(authHeaders(apiSettings.apiKey, protocol), apiSettings),
                     body: JSON.stringify(compatBody),
                     // 三套协议都不走 stream_options 的 400 重试分支
                     _usedStreamOptions: false,
@@ -1108,7 +1166,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         const bodyJson = JSON.stringify(body);
         return {
             method: 'POST',
-            headers: authHeaders(apiSettings.apiKey, protocol),
+            headers: applyCustomHeaders(authHeaders(apiSettings.apiKey, protocol), apiSettings),
             body: bodyJson,
             // 兜底标记：个别端点不认识 stream_options 返回 400 时，自动去掉重发一次
             _usedStreamOptions: usedStreamOptions,
@@ -1398,7 +1456,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
                 buildChatUrl(settings.apiUrl, { protocol, model: settings.modelName, stream: false }),
                 {
                     method: 'POST',
-                    headers: authHeaders(settings.apiKey, protocol),
+                    headers: applyCustomHeaders(authHeaders(settings.apiKey, protocol), settings),
                     body: JSON.stringify(payload),
                     _protocol: protocol,
                     _urlBase: settings.apiUrl,
@@ -1477,6 +1535,9 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
 
     window.ApiModule = {
         authHeaders,
+        parseCustomHeaders,
+        applyCustomHeaders,
+        mergeHeaders,
         isLocalApiUrl,
         hasUsableApiCredential,
         buildChatUrl,
@@ -2714,7 +2775,7 @@ ${dialogueText}`;
                 ? MemoryModule.isMemoryEnabled()
                 : (document.getElementById('enable-long-term-memory')?.checked !== false);
             if (!enabled) {
-                console.log('[memory] 长期记忆未开启，跳过写入');
+                dbgLog('[memory] 长期记忆未开启，跳过写入');
                 return 0;
             }
 
@@ -2794,7 +2855,7 @@ ${dialogueText}`;
             saveThreadManager();
 
             if (changed > 0) {
-                console.log(`[memory] ${friendsData[friendId]?.name || friendId}：新增 ${addedCount} 条、更新 ${updatedCount} 条记忆`);
+                dbgLog(`[memory] ${friendsData[friendId]?.name || friendId}：新增 ${addedCount} 条、更新 ${updatedCount} 条记忆`);
                 // 若记忆面板正开着，实时刷新
                 const activeTab = document.querySelector('.tab-button.active');
                 if (activeTab?.dataset.tab === 'longterm-memory' && friendId === currentFriendId) {
@@ -3403,6 +3464,10 @@ ${dialogueText}`;
                 if (enableOnlineGreetCheckbox) enableOnlineGreetCheckbox.checked = settings.enableOnlineGreet === true;
                 // 昵称开关：只有显式 false 才关闭，缺字段按「发」处理
                 if (sendUserNameCheckbox) sendUserNameCheckbox.checked = settings.sendUserName !== false;
+                // 按需取餐（Beta）：只有显式 true 才开，缺字段一律按关闭处理（老用户无感）
+                if (enableChatBuffetCheckbox) enableChatBuffetCheckbox.checked = settings.enableChatBuffet === true;
+                if (chatBuffetRoundsInput) chatBuffetRoundsInput.value = settings.chatBuffetRounds ?? 3;
+                syncChatBuffetUI();
                 // 语C（默认关闭）：开关 / 我演的角色 / 额外设定
                 if (enableRpAsCheckbox) {
                     enableRpAsCheckbox.checked = settings.rpAsEnabled === true;
@@ -3581,6 +3646,12 @@ ${dialogueText}`;
                 enablePromptOptimization: enablePromptOptimizationCheckbox?.checked === true,
                 promptChunkMaxCount: parsePositiveIntegerInput(promptChunkMaxCountInput, 4),
                 promptChunkMinLength: Math.max(200, parseInt(promptChunkMinLengthInput?.value, 10) || 600),
+                // 按需取餐（Beta）：控件缺失时保留原值，避免别的调用方（预览按钮等）
+                // 在面板没渲染的情况下把开关悄悄关掉
+                enableChatBuffet: enableChatBuffetCheckbox
+                    ? enableChatBuffetCheckbox.checked === true
+                    : getChatSettings().enableChatBuffet === true,
+                chatBuffetRounds: Math.min(30, Math.max(1, parseInt(chatBuffetRoundsInput?.value, 10) || 3)),
                 featureToggles: Object.fromEntries(
                     Object.entries(featureToggleInputs).map(([key, input]) => [key, input ? input.checked : true])
                 )
@@ -3767,6 +3838,9 @@ ${dialogueText}`;
                 enablePromptOptimization: false,
                 promptChunkMaxCount: 4,
                 promptChunkMinLength: 600,
+                // 按需取餐（Beta）：默认关闭，老用户行为一个字都不变
+                enableChatBuffet: false,
+                chatBuffetRounds: 3,
                 featureToggles: getDefaultFeatureToggles(),
                 bubbleTextStyle: {
                     color: '#ffffff',
@@ -3849,6 +3923,8 @@ ${dialogueText}`;
             if (apiSeedInput) apiSeedInput.value = Number.isInteger(st.seed) ? st.seed : '';
             if (apiTimeoutSecondsInput) apiTimeoutSecondsInput.value = st.timeoutSeconds ?? 60;
             if (apiMaxAutoRetriesInput) apiMaxAutoRetriesInput.value = st.maxAutoRetries ?? 0;
+            const apiCustomHeadersInputEl = document.getElementById('api-custom-headers');
+            if (apiCustomHeadersInputEl) apiCustomHeadersInputEl.value = String(st.customHeaders || '');
             // 多站点面板：绑定事件 + 渲染列表（首次调用会顺带从 aiChatSettings 迁移出「默认站点」）
             window.EndpointUI?.refresh?.();
 
@@ -3945,7 +4021,9 @@ ${dialogueText}`;
                 stopSequences: (apiStopSequencesInput?.value || '').split(/\r?\n/).map(v => v.trim()).filter(Boolean),
                 seed: apiSeedInput?.value ? parseInt(apiSeedInput.value, 10) : undefined,
                 timeoutSeconds: numberOrDefault(apiTimeoutSecondsInput, 60),
-                maxAutoRetries: Math.min(5, Math.max(0, parseInt(apiMaxAutoRetriesInput?.value, 10) || 0))
+                maxAutoRetries: Math.min(5, Math.max(0, parseInt(apiMaxAutoRetriesInput?.value, 10) || 0)),
+                // 自定义请求头：保留用户原始文本（含注释），解析在请求层做
+                customHeaders: String(document.getElementById('api-custom-headers')?.value || '').trim()
             };
             setLocalStorageSafely('aiChatSettings', JSON.stringify(s), 'API设置');
             // 把主表单的改动同步回「当前站点」，否则切站点会丢失刚改的内容
@@ -8236,6 +8314,15 @@ ${dialogueText}`;
                     s.enableVirtualScroll = enableVirtualScrollCheckbox.checked;
                     setLocalStorageSafely('chatSettings', JSON.stringify(s), '聊天设置');
                 } catch (e) { }
+                /* 用户自己动过这个开关：不再算「兼容模式自动开的」，
+                   以后开关兼容模式时也不替他回滚。 */
+                try {
+                    const raw = JSON.parse(localStorage.getItem('chatSettings') || '{}') || {};
+                    if (raw.virtualScrollAutoByCompat !== undefined) {
+                        delete raw.virtualScrollAutoByCompat;
+                        setLocalStorageSafely('chatSettings', JSON.stringify(raw), '聊天设置');
+                    }
+                } catch (e) { }
                 // 开关切换/高度缓存必须清空：两种模式下的布局完全不同
                 /* 两种模式的滚动坐标系不同：全量渲染下离屏消息被 content-visibility
                    按估算高度折叠，scrollTop 与「屏幕上真实看到的位置」并不一致，
@@ -8283,6 +8370,10 @@ ${dialogueText}`;
         const promptOptimizationOptions = document.getElementById('prompt-optimization-options');
         const previewPromptChunksBtn = document.getElementById('preview-prompt-chunks-btn');
         const promptChunkPreview = document.getElementById('prompt-chunk-preview');
+        // 按需取餐（Beta）相关控件
+        const enableChatBuffetCheckbox = document.getElementById('enable-chat-buffet');
+        const chatBuffetRoundsInput = document.getElementById('chat-buffet-rounds');
+        const chatBuffetOptions = document.getElementById('chat-buffet-options');
         const featureToggleInputs = {
             showThemeToggle: document.getElementById('show-theme-toggle'),
             showGlobalSearch: document.getElementById('show-global-search'),
@@ -8336,6 +8427,8 @@ ${dialogueText}`;
         const recentChatFirstCheckbox = document.getElementById('recent-chat-first');
         // 毛玻璃开关：关掉即全站禁用 backdrop-filter（见 glass-toggle.css）
         const enableGlassEffectCheckbox = document.getElementById('enable-glass-effect');
+        // 兼容模式下磨砂被强制停用，用它给用户一句解释（设置 → 界面外观）
+        const glassCompatHint = document.getElementById('glass-compat-hint');
         // 全屏模式：界面铺满窗口、去掉圆角与外部留白（不依赖浏览器原生全屏 API）
         const enableFullscreenModeCheckbox = document.getElementById('enable-fullscreen-mode');
         // 不压缩图片：开启后所有上传图片按原图保存（见 image-tools.js / compressImageDataUrl）
@@ -8628,12 +8721,19 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             const verifyChatRendered = (why) => {
                 try {
                     if (!currentFriendId) return false;
-                    if (!getMessages().length) return false;
                     const box = document.getElementById('chat-messages');
-                    if (box && box.querySelectorAll('.message').length > 0) return true; // 健康
-                    console.warn('[启动] 对账(' + why + '): 当前角色有', getMessages().length, '条消息但画面为空，已自动补渲染');
+                    const painted = box ? box.querySelectorAll('.message').length : 0;
+                    if (painted > 0) return true; // 健康
+                    /* 画面为空时**不管有没有消息都要补渲染**。
+                       旧实现这里写的是 if (!getMessages().length) return false;
+                       —— 开场白是渲染时现生成的，根本不进 getMessages()，
+                       所以「刷新后开场白不出现、点一下角色才出来」正好卡在这个分支：
+                       消息 0 条 + 画面空 → 对账直接放弃。 */
+                    const count = getMessages().length;
+                    console.warn('[启动] 对账(' + why + '): 画面为空（消息 ' + count + ' 条），已自动补渲染');
                     renderMessages(currentFriendId, { forceBottom: true });
-                    return true;
+                    // 返回 false：留给看门狗下一轮复查确认，避免「补了但没成功」直接收工
+                    return false;
                 } catch (e) { return false; }
             };
             runInitStep('首次渲染对账', () => {
@@ -8670,14 +8770,20 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                     // SW 无法读取本页面的 localStorage，调试开关只能显式下发；
                     // 注册成功后同步一次，避免 SW 用默认值覆盖用户的选择。
                     syncServiceWorkerDebugState(registration);
-                    const waiting = registration.waiting;
-                    if (waiting) waiting.postMessage({ type: 'SKIP_WAITING' });
+                    /* 【不再自动跳过等待】
+                       旧代码一发现 waiting 就 postMessage SKIP_WAITING，新 SW 立刻接管，
+                       接着 controllerchange → location.reload() —— 每次发新版，
+                       正在打字的用户都会被刷一次。现在只提示，不抢管。 */
+                    const notifySwUpdate = () => {
+                        try { showToast('发现新版本，去「设置 → 更多 → 刷新网站」即可更新', 'ri-download-cloud-2-line'); } catch (e) { }
+                    };
+                    if (registration.waiting) notifySwUpdate();
                     registration.addEventListener('updatefound', () => {
                         const worker = registration.installing;
-                        worker?.addEventListener('statechange', () => {
-                            if (worker.state === 'installed' && navigator.serviceWorker.controller) {
-                                worker.postMessage({ type: 'SKIP_WAITING' });
-                            }
+                        if (!worker) return;
+                        worker.addEventListener('statechange', () => {
+                            // 只有「本来就有 SW 在控制」才是版本更新；首次安装不提示
+                            if (worker.state === 'installed' && navigator.serviceWorker.controller) notifySwUpdate();
                         });
                     });
                 }).catch(error => {
@@ -8689,8 +8795,16 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             // 虚拟滚动：实际滚动容器是 .chat-messages，不是它的父级 .chat-area。
             // 监听父级会导致消息较多时滚动状态永远不更新，从而出现空白、无法继续滚动的问题。
             if (chatMessages) {
+                // rAF 合并：滚动事件一帧内会派发多次，未合并时每帧会排好几个
+                // handleScrollForVirtual，每个都可能触发一次窗口重建。
+                let vsScrollRafPending = false;
                 chatMessages.addEventListener('scroll', () => {
-                    requestAnimationFrame(handleScrollForVirtual);
+                    if (vsScrollRafPending) return;
+                    vsScrollRafPending = true;
+                    requestAnimationFrame(() => {
+                        vsScrollRafPending = false;
+                        handleScrollForVirtual();
+                    });
                 }, { passive: true });
             }
 
@@ -11023,7 +11137,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                     dbgLog('✅ 从 IndexedDB 加载聊天记录成功');
                 }
             } catch(e) {
-                console.log('⚠️ IndexedDB 读取失败，回退到 localStorage');
+                dbgLog('⚠️ IndexedDB 读取失败，回退到 localStorage');
             }
             
             // IndexedDB 读不到才用 localStorage
@@ -12482,11 +12596,13 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
         // ========== 虚拟滚动（「界面外观」里可开关，默认关） ==========
         // 旧实现按固定 120px 估算每条消息，长短混排时会篡改滚动位置（向下滑被拉回）。
         // 现在的实现：渲染后实测每条真实高度并缓存，padding 与滚动锚点都按实测值计算。
+        /* 只保留真正被读取的字段。
+           原来这里还有 overscan: 6 与 rerenderStep: 300 —— 两个从旧实现继承下来的
+           死配置：全文件没有任何一处读取它们（窗口大小早已改成按像素缓冲计算），
+           留着只会让人以为改了就能生效。 */
         const VIRTUAL_SCROLL_CONFIG = {
             estimatedHeight: 96,   // 未实测消息的初始估算高度（有实测样本后改用样本均值）
-            overscan: 6,           // 视口外上下各多渲染几条，避免快速滚动露白
             minMessagesForVirtual: 80,
-            rerenderStep: 300,     // 向下滚过这个像素数才重建窗口（配合 overscan 不露白）
             estFloor: 48,          // 估算均值下限
             estCeil: 600,          // 估算均值上限（防止一条超长消息把整体估算抬爆）
             maxCachedHeights: 4000 // 高度缓存上限，超过即整体清空（换角色/长会话累积）
@@ -12509,12 +12625,12 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             startIndex: 0,
             endIndex: 0,
             startOffset: 0,          // 窗口首条在内容坐标里的顶部位置（滚动时增量维护，不重算）
-            lastStartOffset: 0,
             wasAtBottom: false,
             suppressUntil: 0,
             expectedScrollTop: -1,   // 上一次「程序化」设置的 scrollTop，用于区分用户滚动
             estRelayouted: false,    // 估算基准定下来后是否已重新排过版（只排一次）
-            lastStableSh: 0
+            hasWindow: false,        // 是否已有一份有效窗口（决定 startOffset 能否按增量维护）
+            lastDirection: 0         // 最近一次滚动方向：-1 向上 / 1 向下（贴底判定要用）
         };
 
         function vsResetHeights(friendId) {
@@ -12523,9 +12639,8 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                 virtualScrollState.estAvg = 0;
                 virtualScrollState.estRelayouted = false;
                 virtualScrollState.forFriend = friendId;
-                virtualScrollState.lastStartOffset = 0;
-                virtualScrollState.lastStableSh = 0;
                 virtualScrollState.suppressUntil = 0;
+                virtualScrollState.hasWindow = false;
             }
         }
 
@@ -12536,11 +12651,11 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             virtualScrollState.startIndex = 0;
             virtualScrollState.endIndex = 0;
             virtualScrollState.startOffset = 0;
-            virtualScrollState.lastStartOffset = 0;
-            virtualScrollState.lastStableSh = 0;
             virtualScrollState.suppressUntil = 0;
             virtualScrollState.expectedScrollTop = -1;
             virtualScrollState.estRelayouted = false;
+            virtualScrollState.hasWindow = false;
+            virtualScrollState.lastDirection = 0;
             try { chatMessages.classList.remove('vs-active'); } catch (e) { }
         }
 
@@ -12565,15 +12680,46 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             for (let i = 0; i < index; i++) s += vsHeightOfMsg(messages[i], i);
             return s;
         }
+
+        /** 区间高度和：[fromIndex, toIndex)。移位增量与占位符都用它，避免重复整表遍历 */
+        function vsRangeHeight(messages, fromIndex, toIndex) {
+            const a = Math.max(0, fromIndex | 0);
+            const b = Math.min(messages.length, toIndex | 0);
+            let s = 0;
+            for (let i = a; i < b; i++) s += vsHeightOfMsg(messages[i], i);
+            return s;
+        }
+
+        /**
+         * 「真的贴在最后一条消息上」才算贴底。
+         * 旧实现用 isChatNearBottom()，而它量的是 scrollHeight —— 虚拟滚动的
+         * scrollHeight 含底部占位符，用户滚进占位区（下面其实还有几千条没渲染）时
+         * 也会判成贴底，于是被强制重建成「末尾窗口」并跳回底部，来回拉扯。
+         * 这里改成直接量最后一条消息节点的位置。
+         */
+        function vsAtRealBottom(messages, threshold = 140) {
+            const n = messages ? messages.length : 0;
+            if (!n) return isChatNearBottom(threshold);
+            const lastMsg = messages[n - 1];
+            const key = lastMsg ? (lastMsg.id != null ? lastMsg.id : lastMsg.timestamp) : null;
+            const node = key != null ? vsNodeById(key) : null;
+            if (!node) {
+                // 最后一条没渲染出来：只有窗口已到末尾、且滚动真的到底时才当贴底
+                return virtualScrollState.endIndex >= n && isChatNearBottom(threshold);
+            }
+            const cr = chatMessages.getBoundingClientRect();
+            return node.getBoundingClientRect().bottom <= cr.bottom + threshold;
+        }
         /** 记录一条实测高度，同时用指数平滑维护均值（估算用） */
         function vsRememberHeight(msg, i, h) {
-            if (!(h > 0)) return false;
+            /* 返回值以前是「高度是否发生了变化」，但全文件没有任何调用点用它
+               （唯一一处调用直接忽略结果）。留着会让人误以为存在增量刷新机制，
+               实际每次都是整窗重算 —— 干脆去掉。 */
+            if (!(h > 0)) return;
             if (virtualScrollState.heights.size > VIRTUAL_SCROLL_CONFIG.maxCachedHeights) {
                 virtualScrollState.heights.clear();
             }
-            const key = vsKeyOf(msg, i);
-            const old = virtualScrollState.heights.get(key);
-            virtualScrollState.heights.set(key, h);
+            virtualScrollState.heights.set(vsKeyOf(msg, i), h);
             /* 估算基准（未测消息按多高算）只在「首屏还没定稿」时用滑动平均学：
                第一屏量到的可能恰好是最短的一条（一句"嗯"），拿它当基准会让
                整个坐标系缩水好几倍 —— 滚一格就翻过十几条，这也是要避免的。
@@ -12584,7 +12730,6 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                 const avg = virtualScrollState.estAvg > 0 ? virtualScrollState.estAvg * 0.7 + h * 0.3 : h;
                 virtualScrollState.estAvg = Math.min(VIRTUAL_SCROLL_CONFIG.estCeil, Math.max(VIRTUAL_SCROLL_CONFIG.estFloor, avg));
             }
-            return !(old && Math.abs(old - h) <= 1);
         }
 
         /* 消息节点被「性能补丁」的 content-visibility:auto 跳过渲染时，offsetHeight 会读成 0，
@@ -12980,11 +13125,12 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             try { chatMessages.style.overflowAnchor = ''; } catch (e) { }
             virtualScrollState.startIndex = 0;
             virtualScrollState.endIndex = 0;
-            virtualScrollState.lastStartOffset = 0;
+            // 退出虚拟滚动：没有窗口了，下次进来 startOffset 必须重新按全局估算算一遍
+            virtualScrollState.hasWindow = false;
 
             if (messages.length === 0) {
                 const picked = pickGreeting(friend, friendId, false);
-                appendMessageToDOM('other', picked.text, 'text', friend.avatar, getFriendDisplayName(friendId));
+                appendMessageToDOM('other', picked.text, 'text', friend?.avatar || '', getFriendDisplayName(friendId));
                 if (picked.count > 1) {
                     // 有多条开场白时给个重掷按钮：每条新对话随机抽一条，看着不顺眼可以换
                     const bar = document.createElement('div');
@@ -13070,10 +13216,22 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
          * 缓冲按**像素**而不是条数算 —— 一条长回复可能就占满整屏，按条数留
          * 缓冲会在长消息会话里频繁露白。
          */
+        /**
+         * 容器可视高度：**实时读**，不再用缓存的 containerHeight。
+         * 缓存只在 renderMessagesVirtual 里更新，而窗口高度会被这些操作改掉：
+         * 拖拽浏览器窗口、手机弹出软键盘（body.kb-shrink）、收起/展开侧边栏。
+         * 拿旧高度算窗口 → 缓冲不足 → 滚两下就露白，然后疯狂重建，表现又是一顿抽。
+         */
+        function vsViewportHeight() {
+            const h = chatMessages ? chatMessages.clientHeight : 0;
+            if (h > 0) return Math.min(h, 4000);
+            return virtualScrollState.containerHeight || 600;
+        }
+
         function vsWindowAround(messages, index) {
             const n = messages.length;
             if (!n) return { startIndex: 0, endIndex: 0 };
-            const ch = virtualScrollState.containerHeight || 600;
+            const ch = vsViewportHeight();
             const upNeed = 600, downNeed = ch + 600;
             let si = Math.max(0, Math.min(index, n - 1));
             let up = 0, upCnt = 0;
@@ -13089,7 +13247,9 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
         /** 没有锚点时（首次进入/恢复位置）：按 scrollTop 估算大致落在第几条 */
         function calculateVisibleRange(messages) {
             const n = messages.length;
-            const ch = virtualScrollState.containerHeight || 600;
+            /* 这里原本还有一句 const ch = virtualScrollState.containerHeight || 600;
+               —— 声明之后从未被读取，是纯粹的死变量：真正的窗口计算发生在
+               vsWindowAround 里，它会自己取高度。 */
             const scrollTop = Math.max(0, virtualScrollState.scrollTop || 0);
             let acc = 0, i = 0;
             while (i < n - 1 && acc + vsHeightOfMsg(messages[i], i) < scrollTop) {
@@ -13101,7 +13261,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
         }
 
         // 虚拟滚动渲染（消息多的时候用；开启「聊天设置 → 虚拟滚动」后生效）
-        function renderMessagesVirtual(messages, friend, friendId) {
+        function renderMessagesVirtual(messages, friend, friendId, opts = {}) {
             // 禁用浏览器滚动锚定：重建窗口内容时 Chrome 会自作主张调整 scrollTop
             // 去「锚定」某个节点，把位置拉走又触发 scroll → 重绘 → 再锚定的死循环。
             try { chatMessages.style.overflowAnchor = 'none'; } catch (e) { }
@@ -13109,8 +13269,15 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             vsResetHeights(friendId);
 
             const n = messages.length;
-            virtualScrollState.containerHeight = Math.min(chatMessages.clientHeight || 0, 4000) || 600;
-            const wasAtBottom = isChatNearBottom(140);
+            virtualScrollState.containerHeight = vsViewportHeight();
+            /* 贴底判定改用 vsAtRealBottom：旧实现看的是含占位符的 scrollHeight，
+               用户滚进底部占位区（下面还有几千条没渲染）也会被当成贴底，
+               于是刚往上滚一点就被硬拉回底部。
+               avoidBottom 由 handleScrollForVirtual 传入（用户正在向上翻），
+               此时无论算出来是不是贴底，都不许按「末尾窗口」重建。 */
+            const wasAtBottom = opts.forceBottom === true
+                ? true
+                : (opts.avoidBottom === true ? false : vsAtRealBottom(messages, 140));
             virtualScrollState.wasAtBottom = wasAtBottom;
             const prevScrollHeight = chatMessages.scrollHeight;
             dbgLog('[VS] enter', 'st', Math.round(chatMessages.scrollTop), 'sh', prevScrollHeight, 'bottom', wasAtBottom);
@@ -13137,18 +13304,42 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             }
             if (endIndex <= startIndex) endIndex = Math.min(n, startIndex + 1);
 
-            const startOffset = vsOffsetOf(messages, startIndex);
-            const totalHeight = vsOffsetOf(messages, n);
-            let sliceHeight = 0;
-            for (let i = startIndex; i < endIndex; i++) sliceHeight += vsHeightOfMsg(messages[i], i);
-            dbgLog('[VS] win', startIndex, endIndex, 'off', Math.round(startOffset), 'total', Math.round(totalHeight), 'slice', Math.round(sliceHeight));
+            /* 上方占位符高度 = 窗口首条在内容坐标里的位置。
+               这里**优先按增量维护**（以旧窗口首条为原点平移），而不是每次从第 0 条
+               累加：只要任何一条消息的实测高度被更新，全局累加的结果就会整体平移，
+               滚动条长度跟着变、画面跟着抖 —— 这是「鬼畜感」的主要来源。
+               增量只用相邻区间的实测值，远处几千条的估算怎么变都影响不到当前视口。
+               距离太远（超过 400 条，比如点搜索结果跳转）才退回全局估算。 */
+            const prevStart = virtualScrollState.startIndex;
+            const prevHasWindow = virtualScrollState.hasWindow === true;
+            let startOffset;
+            if (!wasAtBottom && prevHasWindow && prevStart !== startIndex && Math.abs(startIndex - prevStart) <= 400) {
+                startOffset = virtualScrollState.startOffset
+                    + (startIndex > prevStart
+                        ? vsRangeHeight(messages, prevStart, startIndex)
+                        : -vsRangeHeight(messages, startIndex, prevStart));
+                if (!(startOffset >= 0)) startOffset = 0;
+            } else {
+                startOffset = vsOffsetOf(messages, startIndex);
+            }
+            /* 下方占位符只算窗口之后的尾巴，与上方坐标系解耦：
+               在增量坐标系里用「全局总和 − 上方 − 窗口」会算出负数
+               （被 Math.max 截成 0），滚动条长度就会忽长忽短。 */
+            const restHeight = vsRangeHeight(messages, endIndex, n);
+            const sliceHeight = vsRangeHeight(messages, startIndex, endIndex);
+            dbgLog('[VS] win', startIndex, endIndex, 'off', Math.round(startOffset), 'rest', Math.round(restHeight), 'slice', Math.round(sliceHeight));
 
             /* 重建期间锁住容器高度（见本段开头的设计要点 3），用 try/finally 保证还原：
                一旦忘了还原，容器永远停在旧高度，下方会出现一大片能滚过去、
                但什么都没有的空白。 */
+            /* 锁高度用 min-height 而不是 height：.chat-messages 是 flex 列容器，
+               固定 height 会把窗口内的消息节点（.message 默认 flex-shrink:1）压扁，
+               紧接着的高度测量就全错了 —— 错的高度缓存会让下一次重建整段错位。
+               min-height 只保证内容高度不归零（scrollTop 不被 clamp 成 0），
+               内容变高时也不会压缩子项。 */
             const lockHeight = prevScrollHeight > 0 ? prevScrollHeight + 'px' : '';
             try {
-                if (lockHeight) chatMessages.style.height = lockHeight;
+                if (lockHeight) chatMessages.style.minHeight = lockHeight;
                 chatMessages.innerHTML = '';
                 const spacerTop = document.createElement('div');
                 spacerTop.className = 'vs-spacer';
@@ -13163,18 +13354,18 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                 const spacerBottom = document.createElement('div');
                 spacerBottom.className = 'vs-spacer';
                 // 贴底窗口一直渲到最后一条，下方不应再留占位（留了就能滚进空白里）
-                const bottomH = (endIndex >= n) ? 0 : Math.max(0, totalHeight - startOffset - sliceHeight);
+                const bottomH = (endIndex >= n) ? 0 : Math.max(0, restHeight);
                 spacerBottom.style.height = `${bottomH}px`;
                 spacerBottom.style.flexShrink = '0';
                 chatMessages.appendChild(spacerBottom);
             } finally {
-                if (lockHeight) { try { chatMessages.style.height = ''; } catch (e) { } }
+                if (lockHeight) { try { chatMessages.style.minHeight = ''; } catch (e) { } }
             }
 
             virtualScrollState.startIndex = startIndex;
             virtualScrollState.endIndex = endIndex;
             virtualScrollState.startOffset = startOffset;
-            virtualScrollState.lastStartOffset = startOffset;
+            virtualScrollState.hasWindow = true;
 
             // ---- 落位：把画面放回用户原来看到的位置 ----
             if (wasAtBottom) {
@@ -13231,12 +13422,12 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             }
 
             // 只改下方占位符。上方占位符在这个渲染周期里是固定的，改了就会错位。
-            const totalHeight = vsOffsetOf(messages, messages.length);
-            let sliceHeight = 0;
-            for (let i = startIndex; i < endIndex; i++) sliceHeight += vsHeightOfMsg(messages[i], i);
+            // 口径必须与 renderMessagesVirtual 一致：下方只算窗口之后的尾巴（增量坐标系），
+            // 用「全局总和 − 上方 − 窗口」会算出负数、把滚动条长度拉错。
+            const restHeight = vsRangeHeight(messages, endIndex, messages.length);
             const spacers = chatMessages.querySelectorAll(':scope > .vs-spacer');
             if (spacers.length >= 2) {
-                spacers[1].style.height = `${Math.max(0, totalHeight - virtualScrollState.startOffset - sliceHeight)}px`;
+                spacers[1].style.height = `${Math.max(0, restHeight)}px`;
             }
 
             if (virtualScrollState.wasAtBottom) {
@@ -13283,16 +13474,17 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             if (!isVirtualScrollEnabled()) return;
             if (window.__theaterMode === true || window.__theaterLocked === true) return;
             const now = (window.performance && performance.now) ? performance.now() : Date.now();
+            const curTop = chatMessages.scrollTop;
             if (now < virtualScrollState.suppressUntil) {
                 /* 抑制窗内要分清两种 scroll 事件：
                    · 我们自己改 scrollTop 触发的（值与 expected 一致）→ 只同步状态；
                    · 用户在这 200ms 里真滚了（值已经偏离）→ 立刻解除抑制照常处理，
                      否则连续滚轮会被一段一段吞掉，手感发黏。 */
                 if (virtualScrollState.expectedScrollTop >= 0 &&
-                    Math.abs(chatMessages.scrollTop - virtualScrollState.expectedScrollTop) > 4) {
+                    Math.abs(curTop - virtualScrollState.expectedScrollTop) > 4) {
                     virtualScrollState.suppressUntil = 0;
                 } else {
-                    virtualScrollState.scrollTop = chatMessages.scrollTop;
+                    virtualScrollState.scrollTop = curTop;
                     return;
                 }
             }
@@ -13302,11 +13494,12 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             const messages = getDisplayLimitedMessages();
             if (!messages.length || messages.length < VIRTUAL_SCROLL_CONFIG.minMessagesForVirtual) return;
 
-            virtualScrollState.scrollTop = chatMessages.scrollTop;
+            // 滚动方向：向上翻的时候不能按「贴底窗口」重建
+            const prevTop = virtualScrollState.scrollTop;
+            if (curTop < prevTop - 1) virtualScrollState.lastDirection = -1;
+            else if (curTop > prevTop + 1) virtualScrollState.lastDirection = 1;
+            virtualScrollState.scrollTop = curTop;
 
-            /* 判断要不要重建窗口，直接看「DOM 里现有的消息还够不够盖住视口」——
-               比拿 scrollTop 和估算坐标比大小可靠得多：不管估算准不准，
-               只要视口还在已渲染内容的缓冲区内，就什么都不用做。 */
             const nodes = chatMessages.querySelectorAll(':scope > .message');
             if (!nodes.length) {
                 renderMessagesVirtual(messages, friendsData[currentFriendId], currentFriendId);
@@ -13316,16 +13509,40 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             const first = nodes[0].getBoundingClientRect();
             const last = nodes[nodes.length - 1].getBoundingClientRect();
             const margin = 240;
-            const needMoreUp = first.top - cr.top > -margin;
-            const needMoreDown = last.bottom < cr.bottom + margin;
-            // 贴底（用户主动滚到最新）也交给渲染函数按「末尾窗口」重建
-            const nearBottom = isChatNearBottom(140);
-            if (nearBottom && !virtualScrollState.wasAtBottom) {
-                renderMessagesVirtual(messages, friendsData[currentFriendId], currentFriendId);
+            const curStart = virtualScrollState.startIndex;
+            const curEnd = virtualScrollState.endIndex;
+            const goingUp = virtualScrollState.lastDirection < 0;
+
+            /* 修复 1：只有「窗口之外还有内容」才需要重建。
+               旧实现只看首条离顶部还剩多少余量：窗口落在第 0 条时上方占位为 0，
+               余量恒为 0 → needMoreUp 恒真 → 每次滚动都整窗重建一遍，
+               画面于是不停抽动。落在最后一条时 needMoreDown 同样恒真。 */
+            const needMoreUp = curStart > 0 && (first.top - cr.top > -margin);
+            const needMoreDown = curEnd < messages.length && (last.bottom < cr.bottom + margin);
+
+            /* 修复 2：用户向上翻时，就算还在底部 140px 内也不许贴底重建。
+               旧实现在这里无条件重建成「末尾窗口」并 scrollTop = scrollHeight，
+               于是「想往回看一点」会被立刻拽回最底部 —— 来回拉扯。 */
+            const atRealEnd = vsAtRealBottom(messages, 140);
+            const atScrollEnd = curTop + chatMessages.clientHeight >= chatMessages.scrollHeight - 2;
+            if (!goingUp && (atRealEnd || atScrollEnd) && !virtualScrollState.wasAtBottom) {
+                renderMessagesVirtual(messages, friendsData[currentFriendId], currentFriendId, { forceBottom: true });
                 return;
             }
             if (!needMoreUp && !needMoreDown) return;
-            renderMessagesVirtual(messages, friendsData[currentFriendId], currentFriendId);
+
+            /* 修复 3：像素阈值（margin）和窗口缓冲（600/900px）口径不同，
+               只靠上面两个布尔值会在边界反复抖动：重建 → 锚点补偿 → 又超标 → 再重建。
+               这里先算一次「理想窗口」，差 2 条以内就当作没变，直接不重建。 */
+            const anchor = vsCaptureAnchor(messages);
+            if (anchor) {
+                const target = vsWindowAround(messages, anchor.index);
+                const sameWindow = Math.abs(target.startIndex - curStart) <= 2 &&
+                    Math.abs(target.endIndex - curEnd) <= 2;
+                if (sameWindow) return;
+            }
+
+            renderMessagesVirtual(messages, friendsData[currentFriendId], currentFriendId, { avoidBottom: goingUp });
         }
 
         window.getMessages = getMessages;
@@ -14575,6 +14792,88 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             }
         }
 
+        /* 懒人模式生成的是「用户会说什么」，不是「角色会说什么」。
+           所以先确定用户此刻是谁：语C 开着就用用户挑的那个角色，否则用
+           「世界书 → 用户人设」当前选中的那份；都没有时返回 null，
+           提示词退回按对话本身的措辞来写。 */
+        function getLazyUserPersona(selfFriendId) {
+            try {
+                const chat = JSON.parse(localStorage.getItem('chatSettings') || '{}') || {};
+                if (chat.rpAsEnabled === true) {
+                    const id = String(chat.rpAsFriendId || '');
+                    const f = id && friendsData ? friendsData[id] : null;
+                    // 演成正在聊的那位时两套人设会打架，和主提示词一样跳过
+                    if (f && !f.isGroup && String(id) !== String(selfFriendId || '')) {
+                        return {
+                            name: (typeof getFriendDisplayName === 'function' ? getFriendDisplayName(id) : '') || f.name || '',
+                            desc: String(f.systemPrompt || ''),
+                            from: 'rp'
+                        };
+                    }
+                }
+            } catch (e) { /* 读不到就继续看人设 */ }
+            try {
+                const pd = (window.WorldBook && typeof WorldBook.getPersonaData === 'function')
+                    ? WorldBook.getPersonaData() : null;
+                if (pd && pd.currentName) {
+                    return {
+                        name: String(pd.currentName),
+                        desc: String(pd.personas[pd.currentName] || ''),
+                        from: 'persona'
+                    };
+                }
+            } catch (e) { /* 没有就算了 */ }
+            return null;
+        }
+
+        /* 人设可能几千字：按段落截，别把一句话切一半交给模型 */
+        function trimPersonaText(text, max) {
+            const raw = String(text || '').trim();
+            if (raw.length <= max) return raw;
+            const cut = raw.slice(0, max);
+            const br = cut.lastIndexOf('\n');
+            return (br > max * 0.5 ? cut.slice(0, br) : cut) + '\n（设定较长，以上为前半部分）';
+        }
+
+        /* 长人设真正有用的是「性格 / 说话方式 / 称呼」，这些往往不在开头。
+           按段落挑：命中这些词的优先，开头几段补一点身份，再按原文顺序拼回去。 */
+        /* 口吻相关 > 性格关系 > 身份背景：懒人模式要的是「TA 会怎么说话」，
+           身份再详细也推不出一句 20 字的回复。 */
+        const PERSONA_SPEECH_KEY = /(说话|口吻|称呼|语气|语癖|口头禅|台词|语调)/;
+        const PERSONA_TRAIT_KEY = /(性格|态度|关系|在意|讨厌|喜欢)/;
+        const PERSONA_BG_KEY = /(身份|职业|年龄|外貌|故事|经历)/;
+        function personaDigest(text, max) {
+            const raw = String(text || '').trim();
+            if (raw.length <= max) return raw;
+            /* 单段最长 300 字：不然一个「核心性格」就能把 800 字预算吃光，
+               说话方式那段永远挤不进来。按句号切，不切在句中。 */
+            const clipPara = (text, n) => {
+                if (text.length <= n) return text;
+                const cut = text.slice(0, n);
+                const m = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('！'), cut.lastIndexOf('？'), cut.lastIndexOf('\n'));
+                return (m > n * 0.45 ? cut.slice(0, m + 1) : cut) + '…';
+            };
+            const paras = raw.split(/\n{2,}/).map(x => x.trim()).filter(Boolean)
+                .map(x => clipPara(x, 300));
+            if (paras.length < 3) return trimPersonaText(raw, max);
+            const scored = paras.map((p, i) => ({
+                p, i,
+                s: (PERSONA_SPEECH_KEY.test(p) ? 3 : PERSONA_TRAIT_KEY.test(p) ? 2 : PERSONA_BG_KEY.test(p) ? 1 : 0) + (i < 3 ? 1 : 0)
+            }));
+            const picked = scored.slice().sort((a, b) => b.s - a.s || a.i - b.i);
+            const use = [];
+            let len = 0;
+            for (const it of picked) {
+                if (len + it.p.length > max) continue;
+                use.push(it);
+                len += it.p.length;
+                if (len >= max * 0.92) break;
+            }
+            if (!use.length) return trimPersonaText(raw, max);
+            use.sort((a, b) => a.i - b.i);
+            return use.map(x => x.p).join('\n\n') + '\n（以上为节选：按性格与说话方式挑的段落）';
+        }
+
         async function generateQuickReplies(userMessage, aiResponse, friendId = currentFriendId) {
             if (!enableLazyModeCheckbox.checked) return;
 
@@ -14611,18 +14910,43 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             const friend = friendsData[friendId];
             // 群聊角色没有 systemPrompt 字段，之前直接 .substring 会抛 TypeError，
             // 表现为「懒人模式总是失败」却没有任何可读提示。
-            const personaHint = String(friend?.systemPrompt || '').slice(0, 500) || '（无额外人设，按对话语气自然生成）';
+            /* 对方只用来看「在跟谁说话」，所以取开头身份段就够了。
+               这里刻意不用 personaDigest —— 它会把「你怎么说话」挑出来，
+               模型很容易顺着那段模仿对方的腔调，正好是要避免的。 */
+            const personaHint = [
+                friend?.name ? '名字：' + ((typeof getFriendDisplayName === 'function' ? getFriendDisplayName(friendId) : '') || friend.name) : '',
+                trimPersonaText(String(friend?.systemPrompt || ''), 260) || '（对方没有额外人设）'
+            ].filter(Boolean).join('\n');
+
+            /* 用户的身份：语C 角色优先，其次用户人设。这段决定选项用谁的口吻。 */
+            const you = getLazyUserPersona(friendId);
+            const youBlock = you
+                ? [
+                    '【用户此刻是谁】（写选项时用这个身份，不要用对方角色的语气）',
+                    you.name ? `名字：${you.name}` : '',
+                    you.desc ? `设定：\n${personaDigest(you.desc, 800)}` : '',
+                    '要求：选项要像上面这个人自己会打出来的字——用 TA 的称呼习惯、在意的事、说话长短；不替对方说话，也不描写动作。'
+                ].filter(Boolean).join('\n')
+                : [
+                    '【用户此刻是谁】',
+                    '没有配置用户人设。按对话里用户自己的措辞、长短和语气来写，不要模仿对方角色的腔调。'
+                ].join('\n');
 
             const prompt = `
-基于以下对话上下文，请站在**用户**的角度，生成 2 个简短的回复选项（每个不超过 20 字）。
-回复内容应该是用户想对 AI 说的话，符合用户的说话风格。
-只输出 JSON 数组本身，不要 markdown 代码块、不要注释、不要解释。
-格式：["回复选项1", "回复选项2"]
+基于以下对话上下文，站在**用户**的角度，生成 2 个简短的回复选项（每个不超过 20 字）。
+回复内容应该是用户想对 AI 说的话，符合用户自己的说话风格。
+
+${youBlock}
+
+【正在对话的角色】（只用来知道在跟谁说话，不要用 TA 的语气写选项）
+${personaHint}
 
 对话：
 用户：${userMessage}
 AI：${aiResponse}
-角色人设（仅供语气参考）：${personaHint}
+
+只输出 JSON 数组本身，不要 markdown 代码块、不要注释、不要解释。
+格式：["回复选项1", "回复选项2"]
 `.trim();
 
             let lazySystem = prompt;
@@ -14774,10 +15098,51 @@ AI：${aiResponse}
             element.style.display = visible ? element.dataset.defaultDisplay : 'none';
         }
 
+        /**
+         * 兼容模式：把 JS 触发的平滑滚动降级成瞬时跳转。
+         * CSS 的 scroll-behavior 只覆盖 CSSOM 发起的滚动，代码里显式写的
+         * scrollTo({ behavior: 'smooth' }) / scrollIntoView({ behavior: 'smooth' })
+         * 它管不到 —— 而这类调用在聊天、搜索、世界书里遍地都是，
+         * 低端机上正是长列表掉帧的来源。
+         * 补丁只装一次；是否生效每次都现查 body 上的类名，
+         * 所以关掉兼容模式后立刻恢复原生平滑滚动，不需要卸载。
+         */
+        let compatScrollPatched = false;
+        function installCompatScrollPatch() {
+            if (compatScrollPatched) return;
+            compatScrollPatched = true;
+            const isCompat = () => document.body.classList.contains('compatibility-mode');
+            const demote = (options) => (
+                options && typeof options === 'object' && options.behavior === 'smooth'
+                    ? Object.assign({}, options, { behavior: 'auto' })
+                    : options
+            );
+            const patch = (owner, name) => {
+                if (!owner || typeof owner[name] !== 'function') return;
+                const original = owner[name];
+                owner[name] = function (options, extra) {
+                    return original.call(this, isCompat() ? demote(options) : options, extra);
+                };
+            };
+            try {
+                ['scrollTo', 'scrollBy', 'scroll'].forEach((name) => patch(Element.prototype, name));
+                patch(Element.prototype, 'scrollIntoView');
+                // window 上这三个是自有属性，直接覆盖实例属性即可
+                ['scrollTo', 'scrollBy', 'scroll'].forEach((name) => patch(window, name));
+            } catch (e) {
+                console.warn('[兼容模式] 滚动降级补丁未能安装:', e);
+            }
+        }
+
         function applyMotionMode(settings = getChatSettings()) {
             const compatibilityMode = settings.enableCompatibilityMode === true;
             const mysteryMode = settings.enableMysteryMode === true && !compatibilityMode;
             document.body.classList.toggle('compatibility-mode', compatibilityMode);
+            // 首屏预置类（html.compat-preload）与 body 上的类保持同步：
+            // 打开时补上，关掉时必须一起摘掉，否则动画永远起不来。
+            document.documentElement.classList.toggle('compat-preload', compatibilityMode);
+            // 兼容模式：JS 平滑滚动一并降级（CSS 管不到 behavior:'smooth'）
+            if (compatibilityMode) installCompatScrollPatch();
             document.body.classList.toggle('mystery-mode', mysteryMode);
             // 动效等级：lite / standard / rich。
             // 旧版只有一个开关，开启即全站常驻动画 —— 又卡又难看。现在拆成三档，
@@ -14801,9 +15166,19 @@ AI：${aiResponse}
             if (glassEnabled === undefined) {
                 try { glassEnabled = JSON.parse(localStorage.getItem('chatSettings') || '{}').glassEffectEnabled; } catch (e) { glassEnabled = undefined; }
             }
-            const glassOn = glassEnabled !== false;
+            // 兼容模式下磨砂一律停用（backdrop-filter 是低配机最大的一笔开销），
+            // 但不改写用户自己的选择：复选框保留原值、只置灰，
+            // 这样关掉兼容模式毛玻璃会照原样回来，「保存设置」也不会把它写死成 false。
+            const userGlassOn = glassEnabled !== false;
+            const glassOn = userGlassOn && !compatibilityMode;
             document.documentElement.classList.toggle('glass-off', !glassOn);
-            if (enableGlassEffectCheckbox) enableGlassEffectCheckbox.checked = glassOn;
+            if (enableGlassEffectCheckbox) {
+                enableGlassEffectCheckbox.checked = userGlassOn;
+                enableGlassEffectCheckbox.disabled = compatibilityMode;
+                const glassLabel = enableGlassEffectCheckbox.closest('label');
+                if (glassLabel) glassLabel.style.opacity = compatibilityMode ? '0.6' : '';
+            }
+            if (glassCompatHint) setElementVisible(glassCompatHint, compatibilityMode);
         }
 
         function applyFeatureToggles() {
@@ -16292,6 +16667,45 @@ ${memoryText}
             return `${getFriendDisplayName(memberId)}${title ? `【${title}】` : ''}`;
         }
 
+        /* 把「整间群聊」最近的发言压成一段纯文本，给每个成员看。
+           旧实现只给成员自己的私有历史 + 最近 6 条摘要，等于看不见别人刚说了什么，
+           于是群聊经常各说各的。这里按时间顺序取最近若干条、带上说话人，
+           并且有字符预算 —— 群聊再长也不会把请求撑爆。 */
+        function buildGroupRoomTranscript(groupId, threadId, opts = {}) {
+            const limit = Math.max(4, Math.min(40, Number(opts.limit) || 24));
+            const perLine = Math.max(40, Math.min(400, Number(opts.perLine) || 160));
+            const maxChars = Math.max(600, Math.min(8000, Number(opts.maxChars) || 1800));
+            const all = threadManager[groupId]?.threads?.find(t => t.id === threadId)?.messages || [];
+            const lines = [];
+            let used = 0;
+            for (let i = all.length - 1; i >= 0 && lines.length < limit; i--) {
+                const msg = all[i];
+                if (!msg || msg.role === 'system') continue;
+                const body = msg.type === 'image'
+                    ? '[图片]'
+                    : String(msg.content || '').replace(/\s+/g, ' ').trim().slice(0, perLine);
+                if (!body) continue;
+                const who = msg.role === 'mine'
+                    ? myUserName
+                    : (msg.friendId ? getFriendDisplayName(msg.friendId) : '群成员');
+                const line = `- ${who}：${body}`;
+                // 从最新往回累积：预算用完就停，保留的都是最近的
+                if (used + line.length > maxChars && lines.length) break;
+                lines.unshift(line);
+                used += line.length;
+            }
+            return lines.join('\n');
+        }
+
+        /* 成员私有上下文只用于「这位成员记得什么」。不裁剪的话每人一份完整对话，
+           群聊越久 localStorage 越吃紧（而读取时本来就只取最近若干条）。
+           200 轮足够撑住正常对话，同时给存储一个硬上限。 */
+        const GROUP_MEMBER_HISTORY_MAX = 400;
+        function trimGroupMemberHistory(list) {
+            if (!Array.isArray(list) || list.length <= GROUP_MEMBER_HISTORY_MAX) return;
+            list.splice(0, list.length - GROUP_MEMBER_HISTORY_MAX);
+        }
+
         function isGroupMemberMuted(group, memberId) {
             return Number(group?.mutedUntil?.[memberId] || 0) > Date.now();
         }
@@ -17048,7 +17462,7 @@ ${memoryText}
                                         <input id="rhythm-autoturns" type="number" min="1" max="12" step="1">
                                     </label>
                                 </div>
-                                <p class="group-manage-hint" style="margin-top:6px">自动模式每接一句都会多发一次很小的「调度请求」（只让模型回一个名字或 STOP），比按活跃度随机更连贯，但更费 token。上一条的「单轮最多发言 / 被cue后接话率」在自动模式下不生效；连说轮数到上限会自动停，发新消息可中途打断。</p>
+                                <p class="group-manage-hint" style="margin-top:6px">自动模式每接一句都会多发一次很小的「调度请求」（只让模型回一个名字或 STOP），比按活跃度随机更连贯，但更费 token。调度失败时（模型没给出名字、或端点不支持思考开关）会本地按活跃度挑一个还没说过的人接上，不会一句话就断；上一条的「单轮最多发言 / 被cue后接话率」在自动模式下不生效；连说轮数到上限会自动停，发新消息可中途打断。每个成员都能看到最近二十几余条全场实录，不是只听最后半句。</p>
                             </section>
                             <section class="group-manage-panel group-manage-wide">
                                 <h3><i class="ri-fire-line"></i> 活跃值</h3>
@@ -17496,20 +17910,31 @@ ${memoryText}
             document.getElementById('group-auto-stop')?.remove();
         }
 
-        /* 问模型：下一位谁说话？返回 memberId 或 null（该停了 / 无法判断） */
+        /* 调度器没给出答案时的本地兜底：按活跃度加权，挑一个「这轮还没说过」的成员。
+           都说过就返回 null（该收尾了），不会无限循环。 */
+        function pickGroupFallbackSpeaker(group, spokenIds = []) {
+            const spoken = new Set(spokenIds || []);
+            const pool = (group.memberIds || [])
+                .filter(id => friendsData[id] && !isGroupMemberMuted(group, id) && !spoken.has(id));
+            if (!pool.length) return null;
+            const ranked = pool
+                .map(id => ({ id, w: 0.2 + Number(group.memberActivity?.[id] ?? 0.5) }))
+                .sort((a, b) => b.w - a.w)
+                .slice(0, 3);
+            // 取前 3 个里随机一个：避免每次都同一个「最活跃」的人接话
+            return ranked[Math.floor(Math.random() * ranked.length)].id;
+        }
+
+        /* 问模型：下一位谁说话？
+           返回 memberId = 有人接；null = 明确该停了；
+           undefined = 调度失败 / 看不懂（调用方自己兜底，别让自动接话当场死掉）。 */
         async function decideNextGroupSpeaker(group, groupId, threadId, spokenIds) {
             const apiSettings = getMainApiSettings();
-            if (!apiSettings || !apiSettings.apiUrl) return null;
+            if (!apiSettings || !apiSettings.apiUrl) return undefined;
             const candidates = (group.memberIds || []).filter(id => friendsData[id] && !isGroupMemberMuted(group, id));
             if (!candidates.length) return null;
-            const thread = threadManager[groupId]?.threads?.find(t => t.id === threadId);
-            const recent = (thread?.messages || []).slice(-10)
-                .filter(m => m.role !== 'system')
-                .map(m => {
-                    const who = m.role === 'mine' ? myUserName
-                        : (m.friendId ? getFriendDisplayName(m.friendId) : '群成员');
-                    return `${who}：${String(m.content || '').replace(/\s+/g, ' ').slice(0, 140)}`;
-                }).join('\n') || '（刚开场）';
+            // 与成员看的是同一份「全场实录」，调度器才知道刚才到底聊到哪了
+            const recent = buildGroupRoomTranscript(groupId, threadId, { limit: 12, perLine: 140, maxChars: 1600 }) || '（刚开场）';
             const roster = candidates.map(id => `${getFriendDisplayName(id)}：${String(friendsData[id]?.personality || '').slice(0, 40)}`).join('\n');
             const spoken = (spokenIds || []).map(id => getFriendDisplayName(id)).filter(Boolean);
             const prompt = [
@@ -17529,26 +17954,28 @@ ${memoryText}
                 '3. 不要输出解释、标点或引号。'
             ].filter(Boolean).join('\n');
             try {
+                /* max_tokens 从 16 提到 64，并关掉思考：推理类模型（o 系 / R1 / QwQ）
+                   会先把 16 token 全花在思考上，content 返回空字符串，调度就永远失败。 */
                 const resp = await ApiModule.fetchChat(apiSettings, [
                     { role: 'system', content: '你是一个只输出「名字」或「STOP」的调度器。' },
                     { role: 'user', content: prompt }
-                ], { max_tokens: 16, temperature: 0.3, stream: false });
-                if (!resp || !resp.ok) return null;
+                ], { max_tokens: 64, temperature: 0.3, stream: false, _noReasoning: true });
+                if (!resp || !resp.ok) return undefined;
                 const data = await resp.json();
                 const raw = String(data?.choices?.[0]?.message?.content || '').trim();
-                if (!raw) return null;
-                if (/^stop$/i.test(raw.replace(/[。.!！"'\s]/g, ''))) return null;
+                if (!raw) return undefined;
+                // 去掉标点/引号再判 STOP，容忍模型输出「STOP。」「“STOP”」这类变体
+                if (/^stop$/i.test(raw.replace(/[。.!！"'“”‘’\s]/g, ''))) return null;
                 // 名字可能夹在句子里，按长度倒序匹配，避免「小明」命中「小明明」
                 const hit = candidates
                     .map(id => ({ id, name: getFriendDisplayName(id) }))
                     .filter(c => c.name && raw.includes(c.name))
                     .sort((a, b) => b.name.length - a.name.length)[0];
                 if (hit) return hit.id;
-                if (/stop/i.test(raw)) return null;
-                return null;
+                return undefined;
             } catch (e) {
-                console.warn('[群聊自动模式] 调度请求失败，本轮结束:', e);
-                return null;
+                console.warn('[群聊自动模式] 调度请求失败，改用本地兜底:', e);
+                return undefined;
             }
         }
 
@@ -17584,7 +18011,11 @@ ${memoryText}
                     spokenIds.push(nextId);
                     if (turn === maxTurns - 1) break;
                     if (!alive()) break;
-                    nextId = await decideNextGroupSpeaker(group, groupId, sourceThreadId, spokenIds);
+                    const decided = await decideNextGroupSpeaker(group, groupId, sourceThreadId, spokenIds);
+                    if (decided === null) break;   // 模型明确表示该停了
+                    // 调度失败（没给出名字 / 请求出错）→ 本地按活跃度挑一个还没说话的，
+                    // 避免「自动模式刚说完一句就静音」。
+                    nextId = decided || pickGroupFallbackSpeaker(group, spokenIds);
                 }
             } finally {
                 if (token === GROUP_AUTO_TOKEN) hideGroupAutoStopButton();
@@ -17665,10 +18096,20 @@ ${memoryText}
             const memberHistory = group.memberThreads[memberId].messages;
             /* 自动模式里第 2 位之后收到的是「（接着聊）」这类临时提示，不写进成员历史：
                否则历史里会堆一串「（继续）」，下次正常聊天时模型会莫名其妙地接着续。 */
-            if (!opts.ephemeral) memberHistory.push({ role: 'user', content: userMessage });
+            if (!opts.ephemeral) {
+                memberHistory.push({ role: 'user', content: userMessage });
+                trimGroupMemberHistory(memberHistory);
+            }
             const chatSettings = getChatSettings();
-            const rounds = chatSettings.maxContextRounds;
-            let contextHistory = rounds > 0 ? memberHistory.slice(-rounds * 2) : memberHistory.slice();
+            /* maxContextRounds = 0 表示「不限轮数」。但群聊里每轮都要把成员私有上下文整段再发一次，
+               历史一长就是几千条消息、几十万 token —— 端点直接 400/413，费用也失控。
+               所以「不限」也给一道硬上限（120 条 = 60 轮），正常对话根本用不到这么多。 */
+            const GROUP_CONTEXT_HARD_CAP = 120;
+            const rounds = Number(chatSettings.maxContextRounds) || 0;
+            const keepCount = rounds > 0
+                ? Math.min(rounds * 2, GROUP_CONTEXT_HARD_CAP * 2)
+                : GROUP_CONTEXT_HARD_CAP;
+            let contextHistory = memberHistory.slice(-keepCount);
             if (opts.ephemeral) contextHistory = [...contextHistory, { role: 'user', content: userMessage }];
             // 对话优化 Beta：群聊同样按需下发该成员的提示词块
             let memberPrompt = member.systemPrompt || '';
@@ -17738,17 +18179,14 @@ ${stickerListText}
             } catch (e) { console.warn('群聊插件提示词注入失败:', e); }
 
             const rhythm = getGroupRhythm(group);
-            const recentRoom = (threadManager[groupId]?.threads?.find(t => t.id === sourceThreadId)?.messages || [])
-                .slice(-6)
-                .map(msg => {
-                    const who = msg.role === 'mine' ? myUserName : (msg.friendId ? getFriendDisplayName(msg.friendId) : '群成员');
-                    return `${who}：${String(msg.content || '').replace(/\s+/g, ' ').slice(0, 80)}`;
-                })
-                .join('\n');
+            /* 全场实录：把最近 24 条群聊（含其他成员的发言）按时间顺序交给这位成员。
+               旧实现只给最后 6 条、每条截 80 字，等于「只听见最后半句」，
+               成员常常接不上别人的话，或者把别人刚说过的内容重说一遍。 */
+            const recentRoom = buildGroupRoomTranscript(groupId, sourceThreadId, { limit: 24, perLine: 160, maxChars: 1800 });
             const messagesContext = [
                 { role: 'system', content: '你正在参加一个真实的多角色群聊。保持你自己的性格，只说你自己会说的话；可以接别人的话茬、表达不同意见、偶尔用表情或短句，但不要代替任何人发言，也不要写成剧本或旁白。多数时候一两句就够，不必每人总结全场。' },
                 { role: 'system', content: groupPersonaPrompt },
-                { role: 'system', content: `群聊名称：${group.name}。群成员（含群头衔）：${group.memberIds.map(id => getGroupMemberLabel(group, id)).join('、')}。${getChatSettings().sendUserName !== false ? `当前用户名字：${myUserName}。` : '当前用户是一位真人玩家，你不知道 TA 的名字，不要凭空称呼名字。'}最近几句：\n${recentRoom || '（刚开场）'}\n${group.adminIds?.includes(memberId) ? '你是 AI 群管，可以基于群聊情况自主判断是否需要建议禁言或踢出成员，但不要假装用户下达了手动命令。' : ''}${group.allowMentions ? '只有真正在叫某个人时才使用 @名字。' : '不要 @ 或点名其他 AI 成员。'}如果你这次没什么想补充的，只回复“（不回应）”。${groupStickerInstruction}` },
+                { role: 'system', content: `群聊名称：${group.name}。群成员（含群头衔）：${group.memberIds.map(id => getGroupMemberLabel(group, id)).join('、')}。${getChatSettings().sendUserName !== false ? `当前用户名字：${myUserName}。` : '当前用户是一位真人玩家，你不知道 TA 的名字，不要凭空称呼名字。'}最近群聊实录（按时间顺序，含你和别人的发言）：\n${recentRoom || '（刚开场）'}\n${group.adminIds?.includes(memberId) ? '你是 AI 群管，可以基于群聊情况自主判断是否需要建议禁言或踢出成员，但不要假装用户下达了手动命令。' : ''}${group.allowMentions ? '只有真正在叫某个人时才使用 @名字。' : '不要 @ 或点名其他 AI 成员。'}如果你这次没什么想补充的，只回复“（不回应）”。${groupStickerInstruction}` },
                 ...contextHistory
             ];
             // 群聊同样支持变量宏与状态栏提示（作用域按「这个群」算）
@@ -17809,6 +18247,7 @@ ${stickerListText}
 
                 // 历史里存清洗后的文本，避免标记又被回传给模型、越积越多
                 memberHistory.push({ role: 'assistant', content: aiResponse });
+                trimGroupMemberHistory(memberHistory);
                 chatMessages.querySelector(`[data-message-id="${loadingId}"]`)?.remove();
                 // 好感度：群聊里同样按「成员 × 用户」单独结算，不按群聊整体算。
                 // AI 判定过这一轮就不再叠加固定增量，否则「AI 说不加」会变成「加」。
@@ -17821,8 +18260,12 @@ ${stickerListText}
                 }
                 const freshStickers = (typeof loadMyStickers === 'function') ? loadMyStickers() : [];
                 // 群聊表情包占位符解析：把 [sticker:N] 拆成多段消息
+                /* Code 模式开启时群聊同样不拆分气泡：否则代码块会被按标点撕成多条，
+                   复制出来就是残缺的（单聊已有同样处理，群聊这里补齐）。 */
+                let groupSegmentation = getChatSettings().enableMessageSegmentation;
+                try { if (window.CodeMode?.isEnabled?.()) groupSegmentation = false; } catch (e) { /* 取不到就按原设置 */ }
                 const aiSegments = (typeof splitAiOutputWithStickers === 'function')
-                    ? splitAiOutputWithStickers(aiResponse, freshStickers, getChatSettings().enableMessageSegmentation)
+                    ? splitAiOutputWithStickers(aiResponse, freshStickers, groupSegmentation)
                     : [{ type: 'text', content: aiResponse }];
                 // 在插入新消息前判断是否跟随底部；插入后再判断会因为内容高度增加而误判。
                 const shouldFollowNewMessage = shouldShowInCurrentThread() && isChatNearBottom();
@@ -18206,7 +18649,7 @@ ${stickerListText}
                 threadId: options.threadId || threadManager[ownerFriendId]?.currentThreadId,
                 friendName: (friendsData[ownerFriendId] && getFriendDisplayName(ownerFriendId)) || '未知角色',
                 avatar: friendsData[ownerFriendId]?.avatar || '',
-                isImage: options.imageUrl ? true : false,
+                isImage: Boolean(options.imageUrl),
                 imageUrl: options.imageUrl || '',
                 extras: { ...options },
                 queuedAt: Date.now(),
@@ -18728,10 +19171,10 @@ ${stickerListText}
         }
 
         // 主题循环顺序（侧边栏那颗按钮与论坛的「界面主题」按钮共用同一套）：
-        // 深色 → 浅色 → 星铁·浅 → 星铁·深 → 绝区零 → 自定义 → 深色
-        const THEME_ORDER = ['dark', 'light', 'sr', 'sr-dark', 'zzz', 'custom'];
-        const THEME_LABELS = { dark: '深色', light: '浅色', sr: '星铁·浅', 'sr-dark': '星铁·深', zzz: '绝区零', custom: '自定义' };
-        const THEME_ICONS = { dark: 'ri-sun-line', light: 'ri-moon-line', sr: 'ri-planet-line', 'sr-dark': 'ri-rocket-line', zzz: 'ri-vip-line', custom: 'ri-palette-line' };
+        // 深色 → 浅色 → 星铁·浅 → 星铁·深 → 绝区零 → DeepSeek → DeepSeek·深 → 自定义 → 深色
+        const THEME_ORDER = ['dark', 'light', 'sr', 'sr-dark', 'zzz', 'ds', 'ds-dark', 'custom'];
+        const THEME_LABELS = { dark: '深色', light: '浅色', sr: '星铁·浅', 'sr-dark': '星铁·深', zzz: '绝区零', ds: 'DeepSeek', 'ds-dark': 'DeepSeek·深', custom: '自定义' };
+        const THEME_ICONS = { dark: 'ri-sun-line', light: 'ri-moon-line', sr: 'ri-planet-line', 'sr-dark': 'ri-rocket-line', zzz: 'ri-vip-line', ds: 'ri-robot-2-line', 'ds-dark': 'ri-robot-2-line', custom: 'ri-palette-line' };
 
         function initThemeMode() {
             applyAccentColor();
@@ -18769,8 +19212,11 @@ ${stickerListText}
 
         // 主题模式应用：
         // 'dark' 深色 | 'light' 浅色 | 'sr' 星铁·浅 | 'sr-dark' 星铁·深 | 'zzz' 绝区零
+        // | 'ds' DeepSeek·浅 | 'ds-dark' DeepSeek·深 | 'custom' 自定义
         // · 星铁 = 星空底 + 浮窗版式（sr-theme.css），浅/深仅窗体明度不同
         // · 绝区零 = 纯黑工业底 + 荧光黄绿（zzz-theme.css），只有深色一种，故不挂 light-theme
+        // · DeepSeek = 官方 web 端那套（ds-theme.css）：整块平铺色、助手无气泡、
+        //   我方浅蓝气泡 + 34px 蓝圆发送键；ds 走浅色底，ds-dark 走中性灰阶
         /* ==========================================================
            顶部悬浮按钮（汉堡 / 视图切换）的垂直定位同步
            ----------------------------------------------------------
@@ -18902,7 +19348,76 @@ ${stickerListText}
             if (typeof raw.bgImage === 'string' && /^(data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+|https?:\/\/\S+)$/i.test(raw.bgImage)) {
                 theme.bgImage = raw.bgImage;
             }
+            theme.stickers = normalizeThemeStickers(raw.stickers);
             return theme;
+        }
+
+        /* ---------------- 界面贴纸 ----------------
+           贴在「界面」上的装饰图，跟聊天表情包（消息里发、AI 能调用）是两套东西：
+           · 数据存在主题对象里，跟着主题一起导出 / 导入；
+           · 图片走 dataURL（上传时压到长边 160px）或 https 直链，最多 6 张；
+           · 位置用百分比，窗口缩放不会跑偏；渲染层 pointer-events:none，不挡操作。 */
+        const THEME_STICKER_MAX = 6;
+        const THEME_STICKER_POS = [
+            { key: 'lt', label: '左上', x: 8,  y: 12 }, { key: 'ct', label: '上中', x: 50, y: 8 },  { key: 'rt', label: '右上', x: 92, y: 12 },
+            { key: 'lm', label: '左中', x: 6,  y: 50 }, { key: 'cm', label: '居中', x: 50, y: 50 }, { key: 'rm', label: '右中', x: 94, y: 50 },
+            { key: 'lb', label: '左下', x: 8,  y: 88 }, { key: 'cb', label: '下中', x: 50, y: 92 }, { key: 'rb', label: '右下', x: 92, y: 88 }
+        ];
+
+        function stickerNum(value, min, max, fallback) {
+            const n = Number(value);
+            if (!Number.isFinite(n)) return fallback;
+            return Math.min(max, Math.max(min, n));
+        }
+
+        /** 校验 + 收敛贴纸数组（localStorage 与导入的 JSON 都要过这一层） */
+        function normalizeThemeStickers(list) {
+            if (!Array.isArray(list)) return [];
+            const out = [];
+            list.slice(0, THEME_STICKER_MAX).forEach((s, i) => {
+                if (!s || typeof s !== 'object') return;
+                const src = typeof s.src === 'string' ? s.src : '';
+                if (!/^(data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+|https?:\/\/\S+)$/i.test(src)) return;
+                out.push({
+                    id: String(s.id || ('st' + i)).slice(0, 20),
+                    src,
+                    x: stickerNum(s.x, 0, 100, 50),
+                    y: stickerNum(s.y, 0, 100, 50),
+                    size: Math.round(stickerNum(s.size, 24, 480, 120)),
+                    opacity: Math.round(stickerNum(s.opacity, 10, 100, 100)),
+                    rotate: Math.round(stickerNum(s.rotate, -180, 180, 0))
+                });
+            });
+            return out;
+        }
+
+        /** 把贴纸铺到固定的装饰层上；传 null / 空数组就整层撤掉 */
+        function renderThemeStickers(theme) {
+            const list = Array.isArray(theme?.stickers) ? theme.stickers : [];
+            let layer = document.getElementById('mysw-theme-stickers');
+            if (!list.length) { layer?.remove(); return; }
+            if (!layer) {
+                layer = document.createElement('div');
+                layer.id = 'mysw-theme-stickers';
+                layer.className = 'mysw-theme-stickers';
+                layer.setAttribute('aria-hidden', 'true');
+                document.body.appendChild(layer);
+            }
+            layer.textContent = '';
+            list.forEach((s, i) => {
+                const img = document.createElement('img');
+                img.className = 'mysw-theme-sticker';
+                img.dataset.stickerIndex = String(i);   // 摆旋模式下靠这个索引回写坐标
+                img.src = s.src;
+                img.alt = '';
+                img.draggable = false;
+                img.style.left = s.x + '%';
+                img.style.top = s.y + '%';
+                img.style.width = Math.round(s.size) + 'px';
+                img.style.opacity = String((Number(s.opacity) || 100) / 100);
+                img.style.transform = `translate(-50%, -50%) rotate(${Number(s.rotate) || 0}deg)`;
+                layer.appendChild(img);
+            });
         }
 
         function saveCustomTheme(theme) {
@@ -18972,11 +19487,14 @@ ${stickerListText}
                     .then(value => { if (value && localStorage.getItem('themeMode') === 'custom') applyChatBackground(value); })
                     .catch(() => {});
             }
+            // 界面贴纸（预览时也走这里，所以工坊里调参数能实时看到）
+            renderThemeStickers(theme);
         }
 
         /** 切走自定义主题时清理：撤样式、还原全局强调色、还回全局聊天背景 */
         function removeCustomThemeVars() {
             document.getElementById('mysw-custom-theme-style')?.remove();
+            renderThemeStickers(null);
             applyAccentColor();
             if (customThemeBgActive) {
                 customThemeBgActive = false;
@@ -19004,7 +19522,8 @@ ${stickerListText}
                 base: 'dark',
                 vars: Object.fromEntries(CUSTOM_THEME_VAR_DEFS.map(def => [def.key, def.dark])),
                 bgImage: saved?.bgImage || '',
-                bgImageRef: false
+                bgImageRef: false,
+                stickers: []
             };
             const prevMode = localStorage.getItem('themeMode') || 'dark';
             workshopState = { draft, prevMode };
@@ -19051,7 +19570,19 @@ ${stickerListText}
                                 <input type="file" id="ctw-bg-file" accept="image/*" hidden>
                             </div>
                         </div>
-                        <p class="ctw-note"><i class="ri-sticker-line"></i> 想加自定义贴纸？它们不归主题管：聊天输入框旁的表情按钮 → 「我的表情」，支持本地上传与图片直链批量导入，还能让 AI 调用。</p>
+                        <div class="ctw-stickers">
+                            <div class="ctw-stickers-head">
+                                <span class="ctw-hint-label">界面贴纸</span>
+                                <span class="ctw-stickers-sub">贴在界面上当装饰，跟着这套主题保存 / 导出；不吃点击、不挡操作</span>
+                            </div>
+                            <div class="ctw-sticker-list" id="ctw-sticker-list"></div>
+                            <div class="ctw-bg-actions">
+                                <button type="button" class="btn btn-outline" id="ctw-sticker-upload"><i class="ri-image-add-line"></i> 上传贴纸</button>
+                                <button type="button" class="btn btn-outline" id="ctw-sticker-url"><i class="ri-link"></i> 用图片直链</button>
+                                <input type="file" id="ctw-sticker-file" accept="image/*" hidden>
+                            </div>
+                            <p class="ctw-note"><i class="ri-information-line"></i> 想在<b>聊天里发</b>贴纸是另一回事：那是输入框旁的表情按钮 →「我的表情」，能被 AI 调用。这里贴的是界面装饰，只有你自己看得到。</p>
+                        </div>
                     </div>
                     <div class="ctw-foot">
                         <button type="button" class="btn btn-outline" id="ctw-import"><i class="ri-upload-2-line"></i> 导入</button>
@@ -19161,6 +19692,140 @@ ${stickerListText}
                 previewDraft();
                 try { loadBackground(); } catch (e) { } // 预览态还回全局背景
             });
+            // ---- 界面贴纸：上传 / 直链 / 位置 / 大小 / 透明 / 角度 / 删除 ----
+            const stickerList = modal.querySelector('#ctw-sticker-list');
+            const stickerFile = modal.querySelector('#ctw-sticker-file');
+
+            function stickerClosestPos(s) {
+                let best = THEME_STICKER_POS[4];
+                let dist = Infinity;
+                THEME_STICKER_POS.forEach(p => {
+                    const d = Math.abs(p.x - s.x) + Math.abs(p.y - s.y);
+                    if (d < dist) { dist = d; best = p; }
+                });
+                return best.key;
+            }
+
+            function renderStickerList() {
+                const list = workshopState.draft.stickers || [];
+                if (!list.length) {
+                    stickerList.innerHTML = '<p class="ctw-sticker-empty">还没有贴纸。上传一张图或填个图片直链，它会立刻贴到界面上。</p>';
+                    return;
+                }
+                stickerList.innerHTML = list.map((s, i) => {
+                    const src = s.src.replace(/"/g, '&quot;');
+                    /* 自由拖出来的位置可能不贴近任何一格：这时下拉显示「自由」，
+                       而不是硬认成最近的那个预设（否则会出现「我拖到左中偏上，它还写居中」）。 */
+                    const near = THEME_STICKER_POS.find(p => Math.abs(p.x - s.x) <= 12 && Math.abs(p.y - s.y) <= 12);
+                    const pos = near ? near.key : 'free';
+                    return '<div class="ctw-sticker" data-sticker="' + i + '">'
+                        + '<img class="ctw-sticker-thumb" src="' + src + '" alt="">'
+                        + '<div class="ctw-sticker-ctrl">'
+                        + '<label>位置<select data-s-pos="' + i + '">'
+                        + THEME_STICKER_POS.map(p => '<option value="' + p.key + '"' + (p.key === pos ? ' selected' : '') + '>' + p.label + '</option>').join('')
+                        + '<option value="free"' + (pos === 'free' ? ' selected' : '') + '>自由</option>'
+                        + '</select></label>'
+                        + '<label>大小<input type="range" data-s-size="' + i + '" min="24" max="480" step="4" value="' + s.size + '"></label>'
+                        + '<label>透明<input type="range" data-s-opacity="' + i + '" min="10" max="100" step="5" value="' + s.opacity + '"></label>'
+                        + '<label>角度<input type="range" data-s-rotate="' + i + '" min="-180" max="180" step="5" value="' + s.rotate + '"></label>'
+                        + '<button type="button" class="ctw-sticker-drag" data-s-drag="' + i + '" title="在界面上拖动这张贴纸"><i class="ri-drag-move-2-line"></i></button>'
+                        + '<button type="button" class="ctw-sticker-del" data-s-del="' + i + '" title="删除这张贴纸"><i class="ri-delete-bin-line"></i></button>'
+                        + '</div></div>';
+                }).join('');
+            }
+
+            function addSticker(src) {
+                if (!workshopState.draft.stickers) workshopState.draft.stickers = [];
+                if (workshopState.draft.stickers.length >= THEME_STICKER_MAX) {
+                    showToast('最多贴 ' + THEME_STICKER_MAX + ' 张，先删一张再加', 'ri-error-warning-line');
+                    return;
+                }
+                workshopState.draft.stickers.push({
+                    id: 'st' + Date.now().toString(36),
+                    src, x: 50, y: 50, size: 140, opacity: 100, rotate: 0
+                });
+                renderStickerList();
+                applyCustomThemeVars(workshopState.draft);
+            }
+
+            stickerFile.addEventListener('change', () => {
+                const file = stickerFile.files?.[0];
+                stickerFile.value = '';
+                if (!file) return;
+                if (!/^image\//.test(file.type)) { showToast('请选择图片文件', 'ri-error-warning-line'); return; }
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const img = new Image();
+                    img.onload = () => {
+                        /* 压到长边 160px：一张通常几 KB～几十 KB，localStorage 完全吃得下；
+                           PNG 保留透明底，贴纸不会多出一块白方块。 */
+                        const scale = Math.min(1, 160 / Math.max(img.width, img.height));
+                        const cv = document.createElement('canvas');
+                        cv.width = Math.max(1, Math.round(img.width * scale));
+                        cv.height = Math.max(1, Math.round(img.height * scale));
+                        cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+                        let out = '';
+                        try { out = cv.toDataURL('image/png'); } catch (e) { out = String(reader.result || ''); }
+                        addSticker(out);
+                        showToast('贴纸已加上，可调位置和大小', 'ri-sticker-line');
+                    };
+                    img.onerror = () => showToast('图片解码失败', 'ri-error-warning-line');
+                    img.src = String(reader.result || '');
+                };
+                reader.onerror = () => showToast('图片读取失败', 'ri-error-warning-line');
+                reader.readAsDataURL(file);
+            });
+            modal.querySelector('#ctw-sticker-upload').addEventListener('click', () => stickerFile.click());
+            modal.querySelector('#ctw-sticker-url').addEventListener('click', async () => {
+                const url = await Dlg.prompt({
+                    title: '贴纸图片直链',
+                    message: '填一个图片地址（只存在本机，不会上传到任何服务器）',
+                    placeholder: 'https://…'
+                });
+                if (!url) return;
+                const clean = String(url).trim();
+                if (!/^https?:\/\/\S+$/i.test(clean)) { showToast('只接受 http / https 直链', 'ri-error-warning-line'); return; }
+                addSticker(clean);
+                showToast('贴纸已加上', 'ri-sticker-line');
+            });
+            stickerList.addEventListener('change', (e) => {
+                const sel = e.target.closest('[data-s-pos]');
+                if (!sel) return;
+                const i = Number(sel.dataset.sPos);
+                const pos = THEME_STICKER_POS.find(p => p.key === sel.value);
+                const s = workshopState.draft.stickers?.[i];
+                if (!s || !pos) return;
+                s.x = pos.x; s.y = pos.y;
+                applyCustomThemeVars(workshopState.draft);
+            });
+            stickerList.addEventListener('input', (e) => {
+                const el = e.target;
+                const key = el.dataset.sSize !== undefined ? 'size'
+                    : (el.dataset.sOpacity !== undefined ? 'opacity'
+                        : (el.dataset.sRotate !== undefined ? 'rotate' : ''));
+                if (!key) return;
+                const i = Number(el.dataset.sSize ?? el.dataset.sOpacity ?? el.dataset.sRotate);
+                const s = workshopState.draft.stickers?.[i];
+                if (!s) return;
+                s[key] = Number(el.value) || 0;
+                applyCustomThemeVars(workshopState.draft);
+            });
+            stickerList.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-s-del]');
+                if (!btn) return;
+                const i = Number(btn.dataset.sDel);
+                workshopState.draft.stickers?.splice(i, 1);
+                renderStickerList();
+                applyCustomThemeVars(workshopState.draft);
+            });
+            renderStickerList();
+            ctwStickerRefresh = renderStickerList;
+            initStickerDragMode();
+            /* 列表里每项的「拖动摆放」：事件委派，不动原有的删除 / 滑块监听 */
+            stickerList.addEventListener('click', (e) => {
+                if (e.target.closest('[data-s-drag]')) ctwEnterPlaceMode();
+            });
+
             // 导出 / 导入 / 恢复默认
             modal.querySelector('#ctw-export').addEventListener('click', () => {
                 downloadBlob(`${(workshopState.draft.name || '我的主题').replace(/[\\/:*?"<>|]/g, '')}_主题.json`, JSON.stringify(workshopState.draft, null, 2), 'application/json');
@@ -19181,7 +19846,8 @@ ${stickerListText}
                             base: obj.base === 'light' ? 'light' : 'dark',
                             vars: Object.fromEntries(CUSTOM_THEME_VAR_DEFS.map(def => [def.key, hexColorSafe(obj.vars?.[def.key]) || def.dark])),
                             bgImage: typeof obj.bgImage === 'string' && /^(data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+|https?:\/\/\S+)$/i.test(obj.bgImage) ? obj.bgImage : '',
-                            bgImageRef: false
+                            bgImageRef: false,
+                            stickers: normalizeThemeStickers(obj.stickers)
                         };
                         previewDraft();
                         showToast('主题文件已导入，确认无误后保存', 'ri-upload-2-line');
@@ -19197,7 +19863,7 @@ ${stickerListText}
                     name: '我的主题',
                     base: 'dark',
                     vars: Object.fromEntries(CUSTOM_THEME_VAR_DEFS.map(def => [def.key, def.dark])),
-                    bgImage: '', bgImageRef: false
+                    bgImage: '', bgImageRef: false, stickers: []
                 };
                 previewDraft();
                 showToast('已恢复默认配色（还没保存）', 'ri-restart-line');
@@ -19206,6 +19872,7 @@ ${stickerListText}
             modal.querySelector('#ctw-cancel').addEventListener('click', () => closeWorkshop(false));
             modal.querySelector('#ctw-save').addEventListener('click', () => {
                 saveCustomTheme(workshopState.draft);
+                cleanupPlaceMode();
                 workshopState = null;
                 modal.remove();
                 setLocalStorageSafely('themeMode', 'custom');
@@ -19218,10 +19885,137 @@ ${stickerListText}
             previewDraft();
         }
 
+        /* ---------------- 界面贴纸 · 自由拖拽摆放 ----------------
+           工坊里点「拖动摆放」进入摆放模式：
+           · 工坊面板临时变半透明且不吃点击，贴纸层升到面板之上；
+           · 按住贴纸拖动 = 改百分比坐标（窗口缩放不会跑偏），滚轮 = 缩放；
+           · Esc 或「完成摆放」退出。
+           监听器只往 document 绑一次，平时贴纸层 pointer-events 全关，不影响聊天区操作。 */
+        let ctwStickerDragBound = false;
+        let ctwStickerRefresh = null;      // 工坊里的 renderStickerList（打开时赋值）
+        let ctwPlaceDrag = null;
+
+        function ctwPlaceBarShow() {
+            if (document.getElementById('ctw-place-bar')) return;
+            const bar = document.createElement('div');
+            bar.id = 'ctw-place-bar';
+            bar.className = 'ctw-place-bar';
+            bar.innerHTML = '<i class="ri-drag-move-2-line"></i><span>拖动贴纸调整位置 · 滚轮缩放</span>'
+                + '<button type="button" id="ctw-place-done"><i class="ri-check-line"></i> 完成摆放</button>';
+            document.body.appendChild(bar);
+            bar.querySelector('#ctw-place-done').addEventListener('click', ctwExitPlaceMode);
+        }
+
+        function ctwEnterPlaceMode() {
+            if (!workshopState) return;
+            if (!(workshopState.draft.stickers || []).length) {
+                showToast('先上传一张贴纸再摆', 'ri-error-warning-line');
+                return;
+            }
+            document.body.classList.add('ctw-placing');
+            document.getElementById('mysw-theme-stickers')?.classList.add('placing');
+            ctwPlaceBarShow();
+        }
+
+        function ctwExitPlaceMode() {
+            document.body.classList.remove('ctw-placing');
+            document.getElementById('mysw-theme-stickers')?.classList.remove('placing');
+            document.getElementById('ctw-place-bar')?.remove();
+            ctwPlaceDrag = null;
+            try { ctwStickerRefresh?.(); } catch (e) { }
+        }
+
+        function cleanupPlaceMode() {
+            document.body.classList.remove('ctw-placing');
+            document.getElementById('mysw-theme-stickers')?.classList.remove('placing');
+            document.getElementById('ctw-place-bar')?.remove();
+            ctwPlaceDrag = null;
+            ctwStickerRefresh = null;
+        }
+
+        function initStickerDragMode() {
+            if (ctwStickerDragBound) return;
+            ctwStickerDragBound = true;
+
+            document.addEventListener('pointerdown', (e) => {
+                if (!document.body.classList.contains('ctw-placing') || !workshopState) return;
+                const img = e.target.closest?.('.mysw-theme-sticker');
+                if (!img) return;
+                const i = Number(img.dataset.stickerIndex);
+                if (!workshopState.draft.stickers?.[i]) return;
+                e.preventDefault();
+                /* 记下「指针相对贴纸中心」的偏移：不补偿的话，按下瞬间贴纸中心会瞬移到指针，
+                   一拖就飘。带着这个偏移去算坐标，拖哪算哪。 */
+                const box = img.getBoundingClientRect();
+                ctwPlaceDrag = {
+                    i, img,
+                    offsetX: e.clientX - (box.left + box.width / 2),
+                    offsetY: e.clientY - (box.top + box.height / 2)
+                };
+                img.classList.add('dragging');
+                try { img.setPointerCapture(e.pointerId); } catch (err) { }
+            }, { passive: false });
+
+            document.addEventListener('pointermove', (e) => {
+                if (!ctwPlaceDrag) return;
+                const layer = ctwPlaceDrag.img.parentElement;
+                if (!layer) return;
+                const rect = layer.getBoundingClientRect();
+                const cx = e.clientX - ctwPlaceDrag.offsetX;
+                const cy = e.clientY - ctwPlaceDrag.offsetY;
+                const x = Math.min(100, Math.max(0, ((cx - rect.left) / Math.max(1, rect.width)) * 100));
+                const y = Math.min(100, Math.max(0, ((cy - rect.top) / Math.max(1, rect.height)) * 100));
+                ctwPlaceDrag.img.style.left = x + '%';
+                ctwPlaceDrag.img.style.top = y + '%';
+                ctwPlaceDrag.x = x;
+                ctwPlaceDrag.y = y;
+            });
+
+            const endDrag = () => {
+                if (!ctwPlaceDrag) return;
+                const s = workshopState?.draft?.stickers?.[ctwPlaceDrag.i];
+                if (s && ctwPlaceDrag.x != null) {
+                    s.x = Math.round(ctwPlaceDrag.x);
+                    s.y = Math.round(ctwPlaceDrag.y);
+                }
+                ctwPlaceDrag.img.classList.remove('dragging');
+                ctwPlaceDrag = null;
+                try { ctwStickerRefresh?.(); } catch (e) { }
+            };
+            document.addEventListener('pointerup', endDrag);
+            document.addEventListener('pointercancel', endDrag);
+
+            /* 滚轮缩放：只在摆放模式且确实指在贴纸上时接管，不抢页面滚动 */
+            document.addEventListener('wheel', (e) => {
+                if (!document.body.classList.contains('ctw-placing') || !workshopState) return;
+                const img = e.target.closest?.('.mysw-theme-sticker');
+                if (!img) return;
+                const i = Number(img.dataset.stickerIndex);
+                const s = workshopState.draft.stickers?.[i];
+                if (!s) return;
+                e.preventDefault();
+                s.size = Math.round(Math.min(480, Math.max(24, s.size + (e.deltaY < 0 ? 12 : -12))));
+                img.style.width = s.size + 'px';
+                /* 只同步对应滑块的值，不重建整张列表：重建会让缩略图重新解码，
+                   滚一下闪一下。 */
+                const slider = document.querySelector('#ctw-sticker-list [data-s-size="' + i + '"]');
+                if (slider) slider.value = String(s.size);
+            }, { passive: false });
+
+            /* Esc 只退出摆放模式，不关工坊 */
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== 'Escape' || !document.body.classList.contains('ctw-placing')) return;
+                e.preventDefault();
+                e.stopPropagation();
+                ctwExitPlaceMode();
+            }, true);
+        }
+
         /** 关闭工坊：saved=false 时撤销预览，回到打开前的主题 */
         function closeWorkshop(saved) {
             const state = workshopState;
             workshopState = null;
+            cleanupPlaceMode();
             document.querySelector('.ctw-modal')?.remove();
             if (!state || saved) return;
             applyThemeMode(state.prevMode);
@@ -19240,14 +20034,18 @@ ${stickerListText}
         function applyThemeMode(mode) {
             const isSr = mode === 'sr' || mode === 'sr-dark';
             const isZzz = mode === 'zzz';
+            // DeepSeek 主题分浅/深两版，共用 ds-theme.css，深色再叠一个 ds-dark-theme
+            const isDs = mode === 'ds' || mode === 'ds-dark';
             const isCustom = mode === 'custom';
             // 自定义主题自带深/浅基调（base），决定挂不挂 light-theme 这层底
             const customTheme = isCustom ? getCustomTheme() : null;
-            const isLightBase = mode === 'light' || mode === 'sr' || (isCustom && customTheme?.base === 'light');
+            const isLightBase = mode === 'light' || mode === 'sr' || mode === 'ds' || (isCustom && customTheme?.base === 'light');
             document.body.classList.toggle('light-theme', isLightBase);
             document.body.classList.toggle('sr-theme', isSr);
             document.body.classList.toggle('sr-dark-theme', mode === 'sr-dark');
             document.body.classList.toggle('zzz-theme', isZzz);
+            document.body.classList.toggle('ds-theme', isDs);
+            document.body.classList.toggle('ds-dark-theme', mode === 'ds-dark');
             document.body.classList.toggle('custom-theme', isCustom);
             if (isCustom) {
                 applyCustomThemeVars(customTheme);
@@ -19256,7 +20054,7 @@ ${stickerListText}
             }
             const icon = themeToggleBtn?.querySelector('i');
             if (icon) icon.className = THEME_ICONS[mode] || 'ri-sun-line';
-            if (themeToggleBtn) themeToggleBtn.title = `当前主题：${THEME_LABELS[mode] || mode}（点击切换 深色/浅色/星铁·浅/星铁·深/绝区零/自定义）`;
+            if (themeToggleBtn) themeToggleBtn.title = `当前主题：${THEME_LABELS[mode] || mode}（点击切换 深色/浅色/星铁·浅/星铁·深/绝区零/DeepSeek/DeepSeek·深/自定义）`;
             document.documentElement.setAttribute('data-theme-mode', mode);
             // 同步设置面板里的主题卡选中态（面板可能还没渲染，故容错）
             document.querySelectorAll('.theme-card[data-theme]').forEach(card => {
@@ -20480,9 +21278,557 @@ ${stickerListText}
                 label: 'MySW 角色配置',
                 file: 'json',
                 desc: '本应用的原始格式，含头像、系统提示词与开场白，可原样导回'
+            },
+            code: {
+                label: '分享口令',
+                file: 'txt',
+                desc: '压成一串汉字，贴到聊天框就能发；对方粘回来即可还原。超长角色不适合用口令'
             }
         };
-        const CHAR_EXPORT_ORDER = ['v2', 'v3', 'aiaw', 'mysw'];
+        const CHAR_EXPORT_ORDER = ['code', 'v2', 'v3', 'aiaw', 'mysw'];
+
+        /* ===== 角色分享口令（code 格式）=====
+         * 目的：把一张角色卡压成一串能直接贴进聊天框的文字，对方粘回来就能还原。
+         *
+         * 两条通道（导出侧默认走「汉字」，解析侧按前缀 / 内容自动识别）：
+         *   ① 汉字 MSW1-  15 bit/字  U+4E00 起连续 32768 个码位（整个基本汉字区）
+         *   ② 纯 ASCII MSW1B-
+         * 上一版发出去的 13 bit 口令（MSW1- 前缀、U+4E00 起 8192）仍在解码候选里，
+         * 不用让收到老口令的人重发。
+         *
+         * 为什么是汉字而不是 base64：
+         *   中文 JSON 走 deflate 大约剩 50~70%，再 base64 又膨胀 33%，一来一回几乎白压。
+         *   汉字每字能承载 15 bit，同样字节数只要 base64 的 6/15 = 40% 的字符数，
+         *   看起来也正是用户说的「叽里咕噜」。
+         *
+         * 为什么是 15 bit、不做 16 bit：
+         *   一个位组装进一个汉字，要保证「字 ↔ 位组」一一对应，位组数必须是 2 的幂。
+         *   15 bit 要 32768 个码位，U+4E00 起正好是整段基本汉字区，字字能看懂；
+         *   16 bit 要 65536 个码位，而 BMP 里的单码元字符抠掉私用区、保留区之后
+         *   最多凑到三万多，凑不满——要么借用扩展 B（每个字占两个码元，字数统计翻倍、
+         *   聊天软件更容易打断），要么只能用 16384 个字却装 16 bit 的数据（等于每位组
+         *   白扔 2 bit，反而比 15 bit 还长）。所以只做 15 bit：每字榨干，字又都认得。
+         *
+         * 为什么还留一条 ASCII 通道：
+         *   有些粘贴场景（URL 参数、代码块、老输入法、被自动转繁体的编辑器）会把
+         *   汉字弄坏，这时可以复制纯 ASCII 版。
+         *
+         * 载荷结构（10 字节头 + 正文）：
+         *   [0] 版本号（当前 1，与 JSON 里的 v 同义）
+         *   [1] 标志位，bit0 = 正文是否压缩，bit1 = 压缩算法（0 = deflate，1 = brotli）
+         *   [2..5] CRC32（校验的是**解压后**的 JSON 字节）
+         *   [6..9] 正文长度（压缩后的长度）
+         * 有 CRC + 长度，口令被截断或改动能明确报错，而不是还原出一个字段错乱的角色。
+         */
+        const CODE_NARROW_BASE = 0x4E00;      // 窄字面起点：U+4E00 一
+        const CODE_NARROW_SIZE = 32768;       // 到 U+9FFF 龿，基本汉字区整段
+        const CODE_NARROW_BITS = 15;
+        const CODE_LEGACY_BASE = 0x4E00;      // v1 老口令：13 bit
+        const CODE_LEGACY_SIZE = 8192;
+        const CODE_LEGACY_BITS = 13;
+        const CODE_PREFIX = 'MSW1-';          // 窄字面前缀（与老版本同前缀：老角色粘回来一样能解）
+        const CODE_PREFIX_B64 = 'MSW1B-';     // ASCII 前缀
+        const CODE_HEADER_LEN = 10;
+        const CODE_MAX_TEXT = 60000;          // 单条口令上限（约 60KB 原始 JSON），超出劝退而不是卡死页面
+        // 载荷（解压后的 JSON）版本号：写在 JSON 里而不是二进制头里，见 parseCharShareCode
+        const CODE_PAYLOAD_VERSION = 1;
+        // 三张「码位表」：同一个位打包函数配不同字面，省得写三份几乎一样的移位逻辑
+        const CODE_TABLES = {
+            narrow: { base: CODE_NARROW_BASE, size: CODE_NARROW_SIZE, bits: CODE_NARROW_BITS },
+            legacy: { base: CODE_LEGACY_BASE, size: CODE_LEGACY_SIZE, bits: CODE_LEGACY_BITS }
+        };
+
+        /* 码位数 → 码位：就是平移。两张表（15 bit / 13 bit）共用这一个函数。 */
+        function codeWordToCp(word, tableName) {
+            return CODE_TABLES[tableName].base + word;
+        }
+
+        /* 码位 → 码位数；不属于这张字面时返回 -1。 */
+        function codeCpToWord(cp, tableName) {
+            const t = CODE_TABLES[tableName];
+            return (cp >= t.base && cp < t.base + t.size) ? cp - t.base : -1;
+        }
+
+        /* 猜通道（前缀丢了 / 粘错了东西）时在报错后面补一句人话，指明多半是哪一步出的错 */
+        function guessHint(text) {
+            return text + '（另外，口令开头的 MSW1- 好像不见了，确认一下从最前面开始复制）';
+        }
+
+        let __codeCrcTable = null;
+        function codeCrc32(bytes) {
+            if (!__codeCrcTable) {
+                __codeCrcTable = new Uint32Array(256);
+                for (let i = 0; i < 256; i++) {
+                    let c = i;
+                    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+                    __codeCrcTable[i] = c >>> 0;
+                }
+            }
+            let crc = 0xFFFFFFFF;
+            for (let i = 0; i < bytes.length; i++) crc = (crc >>> 8) ^ __codeCrcTable[(crc ^ bytes[i]) & 0xFF];
+            return (crc ^ 0xFFFFFFFF) >>> 0;
+        }
+
+        /* 字节流 ↔ 定长位组。两张表都满足 size = 2^n 且 bits ≤ 15，
+           所以直接用 << / >>> 就够；16 bit 通道已经移除，不再有超过 31 位的累加器。 */
+        function codeBytesToWords(bytes, bits, size) {
+            const words = [];
+            let acc = 0, have = 0;
+            for (let i = 0; i < bytes.length; i++) {
+                acc = (acc << 8) | bytes[i];
+                have += 8;
+                while (have >= bits) {
+                    have -= bits;
+                    words.push((acc >>> have) & (size - 1));
+                    acc &= (1 << have) - 1;
+                }
+            }
+            if (have > 0) words.push((acc << (bits - have)) & (size - 1));
+            return words;
+        }
+
+        function codeWordsToBytes(words, bits, size) {
+            const out = [];
+            let acc = 0, have = 0;
+            for (let i = 0; i < words.length; i++) {
+                acc = (acc << bits) | (words[i] & (size - 1));
+                have += bits;
+                while (have >= 8) {
+                    have -= 8;
+                    out.push((acc >>> have) & 0xFF);
+                    acc &= (1 << have) - 1;
+                }
+            }
+            return Uint8Array.from(out);
+        }
+
+        function codeWordsToText(words, tableName) {
+            let s = '';
+            // 分批拼接：几千字的口令一次性 += 会有明显的中间字符串开销
+            const chunk = [];
+            for (let i = 0; i < words.length; i++) {
+                chunk.push(String.fromCodePoint(codeWordToCp(words[i], tableName)));
+                if (chunk.length >= 2048) { s += chunk.join(''); chunk.length = 0; }
+            }
+            return s + chunk.join('');
+        }
+
+        /* ---- 压缩层：deflate（浏览器原生）为主，brotli（可选 wasm）为辅 ---- */
+
+        // brotli 只用来自定义导出 / 解导入。这里缓存的是「Promise 或 null」，
+        // 加载失败一次就别再重试，否则每次导出都会卡一下网络超时。
+        let __codeBrotliPromise = null;
+        let __codeBrotliFailed = false;
+
+        function codeBrotliUrl() {
+            return new URL('./vendor/brotli-wasm/pkg.web/brotli_wasm.js', location.href).href;
+        }
+
+        /* 懒加载 brotli wasm。返回 { compress, decompress } 或 null（环境不支持）。
+           之所以不写死成 <script type=module> 常驻：绝大多数用户导出的口令用 deflate
+           就够了，没必要每次开页面都多下 1MB。 */
+        function codeLoadBrotli() {
+            if (__codeBrotliFailed) return Promise.resolve(null);
+            if (__codeBrotliPromise) return __codeBrotliPromise;
+            if (typeof WebAssembly !== 'object' || typeof fetch !== 'function') {
+                __codeBrotliFailed = true;
+                return Promise.resolve(null);
+            }
+            __codeBrotliPromise = import(codeBrotliUrl())
+                .then(async mod => {
+                    await mod.default();
+                    return { compress: mod.compress, decompress: mod.decompress };
+                })
+                .catch(e => {
+                    console.warn('[分享口令] brotli 没加载上，退回 deflate:', e);
+                    __codeBrotliFailed = true;
+                    return null;
+                });
+            return __codeBrotliPromise;
+        }
+
+        /* deflate-raw：Chrome 80+ / Safari 16.4+ / Firefox 113+。
+           不支持时返回 null，调用方降级为「不压缩」——口令会变长但功能可用。 */
+        async function codeDeflate(bytes) {
+            if (typeof CompressionStream !== 'function') return null;
+            try {
+                /* 用 Blob().stream().pipeThrough() 而不是 writer.write/close：
+                   后者的 writable 在 readable 还没人读的时候会因为背压挂住，
+                   在页面里表现就是「点了导出一直转圈」。pipeThrough 由浏览器自己调度，
+                   边读边写不会死锁。 */
+                const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+                const buf = await new Response(stream).arrayBuffer();
+                return new Uint8Array(buf);
+            } catch (e) {
+                console.warn('[分享口令] 压缩失败，转为不压缩:', e);
+                return null;
+            }
+        }
+
+        async function codeInflate(bytes) {
+            if (typeof DecompressionStream !== 'function') {
+                const err = new Error('这个浏览器不支持解压口令，请换 Chrome / Edge / 新版 Safari 打开。');
+                err.code = 'CODE_NO_DECOMPRESS';
+                throw err;
+            }
+            try {
+                const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+                const buf = await new Response(stream).arrayBuffer();
+                return new Uint8Array(buf);
+            } catch (e) {
+                // 浏览器太旧不支持解压 → 原样抛给调用方，别伪装成「口令坏了」
+                if (e && e.code === 'CODE_NO_DECOMPRESS') throw e;
+                throw new Error('口令解压失败：内容可能已损坏，或复制时少了中间一截。');
+            }
+        }
+
+        /* 统一压缩入口：brotli 能省 8~12%，拿不到就退回 deflate。
+           返回 { bytes, algo } —— algo 0=deflate 1=brotli，null 表示没压成。 */
+        async function codeCompress(jsonBytes) {
+            if (jsonBytes.length > 200) {          // 太短的正文压了反而更长，直接不压
+                const br = await codeLoadBrotli();
+                if (br) {
+                    try {
+                        const out = br.compress(jsonBytes, { quality: 9 });
+                        if (out && out.length) return { bytes: out, algo: 1 };
+                    } catch (e) {
+                        console.warn('[分享口令] brotli 压缩失败，退回 deflate:', e);
+                    }
+                }
+            }
+            const def = await codeDeflate(jsonBytes);
+            return def ? { bytes: def, algo: 0 } : { bytes: null, algo: null };
+        }
+
+        async function codeDecompress(body, algo) {
+            if (algo === 1) {
+                const br = await codeLoadBrotli();
+                if (!br) {
+                    const err = new Error('这条口令用了新的压缩方式，当前页面没加载上解压组件。刷新页面重试一次。');
+                    err.code = 'CODE_NO_BROTLI';
+                    throw err;
+                }
+                try {
+                    return br.decompress(body);
+                } catch (e) {
+                    throw new Error('口令解压失败：内容可能已损坏，或复制时少了中间一截。');
+                }
+            }
+            return codeInflate(body);
+        }
+
+        function codeToBase64Url(bytes) {
+            let bin = '';
+            const chunk = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+            }
+            return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+        }
+
+        function codeFromBase64Url(text) {
+            const clean = String(text || '').replace(/[\s\r\n]+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+            const pad = clean.length % 4 ? '='.repeat(4 - (clean.length % 4)) : '';
+            const bin = atob(clean + pad);
+            const out = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+            return out;
+        }
+
+        function codeBuildPayload(jsonBytes, packing) {
+            const body = packing.bytes || jsonBytes;
+            const out = new Uint8Array(CODE_HEADER_LEN + body.length);
+            const crc = codeCrc32(jsonBytes);
+            out[0] = 1;
+            out[1] = (packing.bytes ? 1 : 0) | (packing.algo === 1 ? 2 : 0);
+            out[2] = (crc >>> 24) & 0xFF;
+            out[3] = (crc >>> 16) & 0xFF;
+            out[4] = (crc >>> 8) & 0xFF;
+            out[5] = crc & 0xFF;
+            const len = body.length;
+            out[6] = (len >>> 24) & 0xFF;
+            out[7] = (len >>> 16) & 0xFF;
+            out[8] = (len >>> 8) & 0xFF;
+            out[9] = len & 0xFF;
+            out.set(body, CODE_HEADER_LEN);
+            return out;
+        }
+
+        /* 头像处理后转成口令里的一小段：原始图直接塞进去会让口令炸到几万字符，
+           所以 dataURL 头像先压到 96px WebP（一张脸在这个尺寸下仍然能认出来）。 */
+        function codeShrinkAvatar(dataUrl, size, quality) {
+            return new Promise(resolve => {
+                if (!dataUrl || !/^data:image\//i.test(dataUrl)) { resolve(''); return; }
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const s = Math.max(24, Math.min(size || 96, Math.max(img.width, img.height) || (size || 96)));
+                        const canvas = document.createElement('canvas');
+                        canvas.width = s;
+                        canvas.height = s;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, s, s);
+                        let out = canvas.toDataURL('image/webp', quality || 0.72);
+                        if (!/^data:image\/webp/i.test(out)) out = canvas.toDataURL('image/jpeg', quality || 0.72);
+                        resolve(out || '');
+                    } catch (e) { resolve(''); }
+                };
+                img.onerror = () => resolve('');
+                img.src = dataUrl;
+            });
+        }
+
+        /* 生成口令。
+           opts.keepAvatar：是否连头像一起带走（默认 false —— 口令长度优先）。
+           opts.writtenTo：已下载过一次文件的话，头像已经是图片链接，不必再塞图。
+           返回 { code, ascii, chars, asciiChars, bytes, jsonBytes,
+                  droppedAvatar, compressed, algo, table, saving } */
+        async function buildCharShareCode(char, opts) {
+            const o = opts || {};
+            let avatar = String((char && char.avatar) || '');
+            let droppedAvatar = false;
+
+            if (/^data:image\//i.test(avatar)) {
+                if (o.keepAvatar && !o.writtenTo) {
+                    const small = await codeShrinkAvatar(avatar, 96, 0.72);
+                    if (small) avatar = small; else { avatar = ''; droppedAvatar = true; }
+                } else if (o.writtenTo) {
+                    // 口令是附在文件之后一起给的，对方拿的是图，没必要再背一份图
+                    droppedAvatar = true;
+                } else {
+                    avatar = '';
+                    droppedAvatar = true;
+                }
+            } else if (avatar.length > 600) {
+                // 极长的图片链接（带一堆签名参数）同样塞不进短口令
+                avatar = '';
+                droppedAvatar = true;
+            } else if (!/^(https?:)?\/\//i.test(avatar) && !/^data:image\//i.test(avatar)) {
+                avatar = '';   // 空串 / 相对路径 / 表情名，跨设备没有意义
+                droppedAvatar = !!char && !!char.avatar;
+            }
+
+            /* 字段名压到最短：JSON 的键会被 deflate 折掉大半，但短键在「短口令」这种
+               小载荷上仍然值几十个字。解析侧同时认长短两套键。 */
+            const payload = {
+                v: CODE_PAYLOAD_VERSION,   // 解压后才能读到，用来判断是不是更新版本导出的
+                n: char && char.name,
+                s: char && char.systemPrompt,
+                w: char && char.welcomeMessage
+            };
+            if (avatar) payload.a = avatar;
+            if (!payload.s) delete payload.s;
+            if (!payload.w) delete payload.w;
+
+            const jsonStr = JSON.stringify(payload);
+            const jsonBytes = new TextEncoder().encode(jsonStr);
+            if (jsonBytes.length > CODE_MAX_TEXT) {
+                throw new Error(`这个角色太大（${Math.round(jsonBytes.length / 1024)}KB），压成口令会超过 ${Math.round(CODE_MAX_TEXT / 1024)}KB 上限。建议改用 JSON / PNG 导出。`);
+            }
+
+            const packing = await codeCompress(jsonBytes);
+            const body = codeBuildPayload(jsonBytes, packing);
+            const words = codeBytesToWords(body, CODE_NARROW_BITS, CODE_NARROW_SIZE);
+            const cjk = CODE_PREFIX + codeWordsToText(words, 'narrow');
+            const ascii = CODE_PREFIX_B64 + codeToBase64Url(body);
+            const saving = Math.max(0, Math.round((1 - body.length / jsonBytes.length) * 100));
+            return {
+                code: cjk,
+                ascii: ascii,
+                chars: cjk.length,
+                asciiChars: ascii.length,
+                body: body,                 // 打包好的字节：弹窗要拿它换字面重打一遍
+                bytes: body.length,
+                jsonBytes: jsonBytes.length,
+                droppedAvatar: droppedAvatar,
+                compressed: !!packing.bytes,
+                algo: packing.algo,
+                table: 'narrow',
+                saving: saving
+            };
+        }
+
+        /* 把用户粘进来的东西洗干净：
+           · 零宽字符、方向控制符（从网页/微信里复制时常见）
+           · 全角字母数字（"ＭＳＷ１" 这种，输入法顺手打的）
+           · 各种换行、空格、「口令：」之类的前后缀 */
+        function codeCleanInput(raw) {
+            let s = String(raw || '');
+            s = s.replace(/[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g, '');
+            s = s.replace(/[\uFF01-\uFF5E]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
+            return s;
+        }
+
+        /* 解析口令 → 角色对象（结构同 MySW 导出 JSON，可直接喂给 createCharacterFromImportData）。
+           v 由 JSON 自己声明，不靠二进制头的第一个字节 —— 位组少一个整串就错开了，
+           拿头字节判断版本只会报“版本不认识”，真正该说的是“复制断了”。 */
+
+        async function parseCharShareCode(raw) {
+            const cleaned = codeCleanInput(raw);
+            if (!cleaned.trim()) throw new Error('口令是空的，先把要导入的那串字符粘进来。');
+
+            let channel = '';
+            let body = '';
+            let table = 'narrow';
+            let guessed = false;   // 没找到前缀、只能靠内容猜的情况：报错文案要说人话
+            const b64At = cleaned.search(/MSW1B-?/i);
+            const cjkAt = cleaned.search(/MSW1-?/i);
+            /* 老口令我上一版发出去过，那批是 13 bit / 8192 码位。前缀长得一模一样，
+               光看开头分不出来 —— 所以先按窄字面解，长度/CRC 不过再退回 13 bit。
+               下面 table 只记字面键，'legacy' 单独走一次。 */
+            if (b64At >= 0) {
+                channel = 'b64';
+                body = cleaned.slice(b64At).replace(/^MSW1B-?/i, '');
+            } else if (cjkAt >= 0) {
+                channel = 'cjk';
+                body = cleaned.slice(cjkAt).replace(/^MSW1-?/i, '');
+            } else if (/[\u3400-\u9FFF]/.test(cleaned)) {
+                // 前缀被截掉了但汉字还在：按「哪个区间的字多」猜字面，CRC 会兜底
+                channel = 'cjk';
+                body = cleaned;
+                guessed = true;
+            } else if (/^[A-Za-z0-9\-_+/\s]{40,}$/.test(cleaned.trim())) {
+                channel = 'b64';
+                body = cleaned;
+                guessed = true;
+            } else {
+                throw new Error('没认出这是角色口令。正常口令以 MSW1- 开头，后面跟一长串汉字。');
+            }
+
+            if (channel === 'b64') {
+                let bytes;
+                try {
+                    bytes = codeFromBase64Url(body);
+                } catch (e) {
+                    throw new Error('ASCII 口令解码失败，请确认整串都复制到了。');
+                }
+                return finishCodeParse(await decodeCodeBytes(bytes));
+            }
+
+            /* 汉字通道：先把「能吃的字」按两张字面各解一遍，谁先通过头部的长度自检就用谁。
+               顺序 = 最可能的在前：窄(15) → 老(13)。
+               自检只是「长度对得上」，真正的把关是后面的 CRC。 */
+            const candidates = guessed ? [table, ...['narrow', 'legacy'].filter(t => t !== table)]
+                                        : ['narrow', 'legacy'];
+            const trial = [];
+            for (const name of candidates) {
+                const built = codeTextToBytes(body, name);
+                if (!built.ok) {
+                    // 短口令会被「字太少」拦下，但它可能就是短口令本身：头部读得出长度就算候选
+                    const probe = codePeekHeader(built.bytes);
+                    if (probe.need > 0) trial.push({ name, built: { ...built, ok: true }, head: probe, short: true });
+                    continue;
+                }
+                const head = codePeekHeader(built.bytes);
+                trial.push({ name, built, head });
+                if (head.ok) {
+                    try {
+                        return finishCodeParse(await decodeCodeBytes(built.bytes));
+                    } catch (e) {
+                        // 长度对上了但后面没过（CRC / JSON）：先记下，继续试下一张字面。
+                        // 猜字面时必须这样做 —— 15bit 解 16bit 的串常常「长度刚好也勉强成立」，
+                        // 真正对的那张反而排在后面；有前缀时最后会用第一张的错误如实抛出。
+                        if (!guessed && candidates.indexOf(name) === 0) trial[0].firstErr = e;
+                        trial[trial.length - 1].err = e;
+                    }
+                }
+            }
+            if (!trial.length) throw new Error('口令里的汉字太少，八成没复制完整。');
+            const withErr = trial.find(t => t.err);
+            if (withErr) throw (trial[0].firstErr || withErr.err);
+            // 一张都没通过头部自检：挑「声明长度最接近实际字节数」的那张来报错，
+            // 报出来的原因才是真的（截断了 / 不是口令），而不是“字面不对”。
+            const best = trial.slice().sort((a, b) => Math.abs(a.head.need - a.built.bytes.length) - Math.abs(b.head.need - b.built.bytes.length))[0];
+            return finishCodeParse(await decodeCodeBytes(best.built.bytes));
+        }
+
+        /* 只看不拆：读出头部声明的正文长度，用来在「哪张字面才是对的」之间做快速取舍。
+           crc 字段表示正文恰好解析且 CRC 也对得上（只有猜字面时才用得上）。 */
+        function codePeekHeader(bytes) {
+            if (!bytes || bytes.length < CODE_HEADER_LEN) return { ok: false, need: 0, len: 0, crc: false };
+            const len = ((bytes[6] << 24) | (bytes[7] << 16) | (bytes[8] << 8) | bytes[9]) >>> 0;
+            const need = CODE_HEADER_LEN + len;
+            const ok = len > 0 && len <= CODE_MAX_TEXT * 4 && need <= bytes.length;
+            return { ok, need, len, crc: false };
+        }
+
+        /* 拆包：头部自检 → 解压 → CRC → 解 JSON。所有「口令坏了」的报错都从这里出。 */
+        async function decodeCodeBytes(bytes) {
+            if (bytes.length < CODE_HEADER_LEN) throw new Error('口令太短，不像是完整的角色口令。');
+            const flags = bytes[1];
+            const algo = (flags & 2) ? 1 : 0;
+            const crc = ((bytes[2] << 24) | (bytes[3] << 16) | (bytes[4] << 8) | bytes[5]) >>> 0;
+            const len = ((bytes[6] << 24) | (bytes[7] << 16) | (bytes[8] << 8) | bytes[9]) >>> 0;
+            // 断口只有两种表现：解出来的字节比声明的少（缺尾巴），
+            // 或者声明长度本身就已经超出字节数（位错开）。都归到“复制断了”。
+            if (len <= 0 || len > CODE_MAX_TEXT * 4) {
+                throw new Error(guessHint('这段内容不像角色口令，或者只粘了其中一小段。'));
+            }
+            if (CODE_HEADER_LEN + len > bytes.length) {
+                throw new Error(guessHint('口令不完整：多半是复制/转发时被截掉了尾巴，让对方重发完整的一串。'));
+            }
+            const payload = bytes.subarray(CODE_HEADER_LEN, CODE_HEADER_LEN + len);
+            let jsonBytes;
+            try {
+                jsonBytes = (flags & 1) ? await codeDecompress(payload, algo) : payload;
+            } catch (e) {
+                if (e && (e.code === 'CODE_NO_DECOMPRESS' || e.code === 'CODE_NO_BROTLI')) throw e;
+                throw new Error(guessHint('口令解压失败：内容可能被聊天软件截断或转码过，让对方重发一次。'));
+            }
+            if (codeCrc32(jsonBytes) !== crc) {
+                throw new Error(guessHint('口令校验没过：内容被改动过，或者复制时漏掉了一段。'));
+            }
+            try {
+                return JSON.parse(new TextDecoder().decode(jsonBytes));
+            } catch (e) {
+                throw new Error(guessHint('口令能解开，但里面不是角色数据。'));
+            }
+        }
+
+        /* 版本校验 + 长短键归一，最后交回角色对象 */
+        function finishCodeParse(obj) {
+            if (!obj || typeof obj !== 'object') {
+                throw new Error('口令里没有角色数据，不像是角色口令。');
+            }
+            if (obj.v && obj.v !== CODE_PAYLOAD_VERSION) {
+                throw new Error('这串口令是新版本导出的，当前页面还不认识。刷新页面后再试。');
+            }
+            const out = charFromCodePayload(obj);
+            if (!out.name) {
+                throw new Error('口令里没有角色名，不像是角色数据。');
+            }
+            return out;
+        }
+
+
+
+        /* 口令载荷 → 统一的角色结构。同时认短键（新）与长键（老 v1 口令）。 */
+        function charFromCodePayload(obj) {
+            return {
+                v: obj.v,
+                name: obj.n || obj.name || '',
+                avatar: obj.a || obj.avatar || '',
+                systemPrompt: obj.s || obj.systemPrompt || '',
+                welcomeMessage: obj.w || obj.welcomeMessage || ''
+            };
+        }
+
+        /* 数一下这段文字里有多少字落在每张字面的区间里，选字多的那张：
+           前缀丢了的时候只能这样猜，猜错了后面还有 CRC 兜底。 */
+
+        /* 文字 → 字节。keep 是「能被这张字面吃下的字符数」，
+           用来在猜错字面时决定要不要换一套再试。 */
+        function codeTextToBytes(text, tableName) {
+            const t = CODE_TABLES[tableName] || CODE_TABLES.narrow;
+            const words = [];
+            let keep = 0;
+            for (const ch of text) {
+                const w = codeCpToWord(ch.codePointAt(0), tableName);
+                if (w >= 0) { words.push(w); keep++; }
+            }
+            return { bytes: codeWordsToBytes(words, t.bits, t.size), keep: keep, ok: keep >= 8 };
+        }
+
 
         function getCharExportSettings() {
             let raw = null;
@@ -20768,7 +22114,7 @@ ${stickerListText}
                 .ce-target img{width:40px;height:40px;border-radius:9px;object-fit:cover;background:#2b2f39}
                 .ce-target b{display:block;font-size:13.5px;color:#e6e8ee}
                 .ce-target span{font-size:11px;color:#8b90a0}
-                .ce-tip{font-size:12px;color:#9aa0ae;margin:0 0 10px;line-height:1.6}
+                .ce-tip{font-size:12px;color:var(--ce-tip, #9aa0ae);margin:0 0 10px;line-height:1.6}
                 .ce-row{display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:9px;cursor:pointer;
                     border:1px solid transparent;margin-bottom:6px}
                 .ce-row:hover{background:#262a33;border-color:rgba(255,255,255,.08)}
@@ -20792,6 +22138,51 @@ ${stickerListText}
                 body.light-theme .ce-target b,body.light-theme .ce-row b{color:#2b2f3a}
                 body.light-theme .ce-row:hover{background:#f6f1e6}
                 body.light-theme .ce-remember{background:rgba(169,130,47,.08);border-color:rgba(169,130,47,.25);color:#3c404a}
+                /* 分享口令：一大块只读文本 + 下面一排长度统计。
+                   颜色全走变量：八套主题（含 DeepSeek 深浅两版、自定义主题的浅/深基调），
+                   只给 light-theme 写一套浅色会漏掉后者，导致白窗里冒出黑字块。 */
+                #char-code-modal{--cec-bg:#1c1f27;--cec-border:rgba(255,255,255,.1);--cec-text:#cfd3dc;
+                    --cec-focus:rgba(230,199,138,.5);--cec-muted:#a3a9b6;--cec-pill-bg:rgba(255,255,255,.07);
+                    --cec-pill-border:rgba(255,255,255,.1);--cec-warn:#e5b071;--cec-warn-bg:rgba(230,160,80,.14);
+                    --cec-warn-border:rgba(230,160,80,.35);--cec-ok:#8fcf9f;--cec-ok-bg:rgba(120,200,140,.12);
+                    --cec-ok-border:rgba(120,200,140,.3);--ce-tip:#9aa0ae}
+                /* 浅色底：暖白主题（light / zzz 无浅色 / 星铁浅）统一压到暖纸色系 */
+                body.light-theme #char-code-modal{--cec-bg:#faf6ec;--cec-border:rgba(60,45,20,.15);--cec-text:#33383f;
+                    --cec-focus:rgba(169,130,47,.6);--cec-muted:#666b77;--cec-pill-bg:rgba(0,0,0,.05);
+                    --cec-pill-border:rgba(0,0,0,.08);--cec-warn:#8a5c14;--cec-warn-bg:rgba(230,160,80,.16);
+                    --cec-warn-border:rgba(200,140,60,.4);--cec-ok:#2f7a45;--cec-ok-bg:rgba(80,170,110,.14);
+                    --cec-ok-border:rgba(70,150,100,.35);--ce-tip:#5f646c}
+                /* 星铁浅是冷灰白，不跟着暖纸色走 */
+                body.sr-theme.light-theme #char-code-modal{--cec-bg:#f4f3f2;--cec-border:rgba(0,0,0,.12);
+                    --cec-text:#2b2d33;--cec-focus:rgba(90,95,105,.55);--cec-muted:#5d626b;
+                    --cec-pill-bg:rgba(0,0,0,.045);--cec-pill-border:rgba(0,0,0,.09);--ce-tip:#5b6068}
+                /* DeepSeek 浅：官方那种冷白 + 品牌蓝焦点，跟站点其余处一致 */
+                body.ds-theme #char-code-modal{--cec-bg:#f7f8fa;--cec-border:#e3e6ec;--cec-text:#1f2228;
+                    --cec-focus:rgba(57,100,254,.55);--cec-muted:#5b606a;--cec-pill-bg:#eef0f4;
+                    --cec-pill-border:#e0e3ea;--cec-warn:#7d5010;--cec-warn-bg:rgba(230,160,80,.16);
+                    --cec-warn-border:rgba(200,150,70,.38);--cec-ok:#1f6b3b;--cec-ok-bg:rgba(70,160,100,.13);
+                    --cec-ok-border:rgba(60,150,95,.32);--ce-tip:#5f646c}
+                /* DeepSeek 深：官方深色面板 */
+                body.ds-theme.ds-dark-theme #char-code-modal{--cec-bg:#202124;--cec-border:#34363b;
+                    --cec-text:#d4d6db;--cec-focus:rgba(86,134,254,.6);--cec-muted:#a3a9b6;
+                    --cec-pill-bg:rgba(255,255,255,.06);--cec-pill-border:rgba(255,255,255,.1);
+                    --cec-warn:#e9b877;--cec-ok:#8fd3a6;--ce-tip:#9aa0ae}
+                .ce-code{width:100%;box-sizing:border-box;min-height:150px;max-height:30vh;resize:vertical;padding:10px 12px;
+                    border-radius:10px;background:var(--cec-bg);border:1px solid var(--cec-border);color:var(--cec-text);
+                    font:12px/1.75 ui-monospace,Menlo,Consolas,'Cascadia Mono',monospace;word-break:break-all;overflow:auto}
+                .ce-code:focus{outline:none;border-color:var(--cec-focus)}
+                .ce-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0 0;font-size:11.5px;color:var(--cec-muted)}
+                .ce-meta .ce-pill{padding:2px 8px;border-radius:999px;background:var(--cec-pill-bg);
+                    border:1px solid var(--cec-pill-border)}
+                .ce-meta .ce-pill.warn{background:var(--cec-warn-bg);border-color:var(--cec-warn-border);color:var(--cec-warn)}
+                .ce-meta .ce-pill.ok{background:var(--cec-ok-bg);border-color:var(--cec-ok-border);color:var(--cec-ok)}
+                /* 两个可选开关：行高比默认 .ce-row 收紧，省下高度给正文 */
+                .ce-row.ce-tight{padding:7px 9px;margin-bottom:4px}
+                .ce-row.ce-tight div{font-size:12px;line-height:1.5}
+                .ce-row.ce-tight b{font-size:12px}
+                .ce-row.ce-tight span{display:block;font-size:11px;opacity:.78;margin-top:2px}
+                .ce-row.ce-tight input:disabled{cursor:not-allowed;opacity:.5}
+                .ce-row.ce-tight:has(input:disabled){cursor:default;opacity:.85}
             `;
             document.head.appendChild(style);
         }
@@ -20874,15 +22265,152 @@ ${stickerListText}
             });
         }
 
+        /* 分享口令弹窗：生成 → 预览长度 → 复制。
+           生成是异步的（要压缩 + 压头像），所以先把壳铺出来，正文显示「正在生成…」，
+           生成完再填回去。每次勾选变化都重算，并在下面给出「还能再短多少」的实测对比。 */
+        function openShareCodeDialog(char, opts) {
+            ensureCharExportStyle();
+            const old = document.getElementById('char-code-modal');
+            if (old) old.remove();
+            const writtenTo = !!(opts && opts.writtenTo);
+
+            const wrap = document.createElement('div');
+            wrap.id = 'char-code-modal';
+            wrap.className = 'ce-overlay';
+            wrap.innerHTML = `
+                <div class="ce-box" role="dialog" aria-modal="true" aria-label="分享角色口令">
+                    <div class="ce-head">
+                        <h3><i class="ri-key-2-line"></i> 分享角色口令</h3>
+                        <button type="button" data-close aria-label="关闭">✕</button>
+                    </div>
+                    <div class="ce-body">
+                        <div class="ce-target">
+                            <img src="${escapeHtml(char?.avatar || '')}" alt="">
+                            <div>
+                                <b>${escapeHtml(char?.name || '未命名角色')}</b>
+                                <span>提示词 ${String(char?.systemPrompt || '').length} 字 · 开场白 ${String(char?.welcomeMessage || '').length} 字</span>
+                            </div>
+                        </div>
+                        <p class="ce-tip">这串字符就是角色本身，已经压过。发给对方，让对方在「导入角色卡 / Skill → 粘贴口令」里粘一下就能还原。嫌长可以只留提示词——角色卡里真正撑长度的就是它。</p>
+                        <textarea class="ce-code" id="char-code-text" readonly spellcheck="false"></textarea>
+                        <div class="ce-meta" id="char-code-meta"></div>
+                        <div class="ce-meta" id="char-code-saving" style="margin-top:6px"></div>
+                        <label class="ce-row ce-tight ce-adv" style="margin-top:8px">
+                            <input type="checkbox" id="char-code-avatar">
+                            <div><b id="char-code-avatar-title">连头像一起带走</b><span id="char-code-avatar-tip">头像会先压到 96px 再塞进去，口令会明显变长。不勾也能导入，只是对方要自己给角色设头像。</span></div>
+                        </label>
+                    </div>
+                    <div class="ce-foot">
+                        <span class="sp"></span>
+                        <button type="button" class="ce-btn" data-close>关闭</button>
+                        <button type="button" class="ce-btn" id="char-code-copy-ascii" title="纯 ASCII 版，适合贴到会被转码的地方">复制 ASCII 版</button>
+                        <button type="button" class="ce-btn primary" id="char-code-copy">复制口令</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(wrap);
+
+            const ta = wrap.querySelector('#char-code-text');
+            const meta = wrap.querySelector('#char-code-meta');
+            const savingLine = wrap.querySelector('#char-code-saving');
+            const avatarBox = wrap.querySelector('#char-code-avatar');
+            const copyBtn = wrap.querySelector('#char-code-copy');
+            const copyAsciiBtn = wrap.querySelector('#char-code-copy-ascii');
+            let current = null;
+            let seq = 0;
+
+            /* 头像本来就是 http(s) 链接时，「连头像」这个开关没有意义 ——
+               链接会原样写进口令（几十个字符而已）。这时把开关灰掉并改文案，
+               免得用户勾了发现长度没变，以为坏了。 */
+            const avatarIsDataUrl = /^data:image\//i.test(String(char && char.avatar || ''));
+            if (!avatarIsDataUrl) {
+                avatarBox.disabled = true;
+                const t = wrap.querySelector('#char-code-avatar-title');
+                const d = wrap.querySelector('#char-code-avatar-tip');
+                if (t) t.textContent = writtenTo ? '头像已经是图片了' : '头像已经跟着走了';
+                if (d) d.textContent = writtenTo
+                    ? '你这次还导出了图片文件，对方用图片那张就行，口令里不用再背一份。'
+                    : (String(char && char.avatar || '')
+                        ? '这个角色的头像是图片链接，会随口令一起带过去，不用额外操作。'
+                        : '这个角色没有头像，导入后自己设一张就行。');
+            }
+
+            const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+            const onKey = e => { if (e.key === 'Escape') close(); };
+            document.addEventListener('keydown', onKey);
+            wrap.addEventListener('click', e => {
+                if (e.target === wrap || e.target.closest('[data-close]')) close();
+            });
+
+            function renderMeta(info) {
+                const bits = [];
+                bits.push(`<span class="ce-pill">${info.chars} 字符</span>`);
+                bits.push(info.compressed
+                    ? `<span class="ce-pill ok">${info.algo === 1 ? 'brotli' : 'deflate'} 压缩</span>`
+                    : '<span class="ce-pill">未压缩</span>');
+                if (info.droppedAvatar) bits.push('<span class="ce-pill warn">不含头像</span>');
+                if (info.chars > 3000) bits.push('<span class="ce-pill warn">过长，建议改用文件</span>');
+                else if (info.chars > 2000) bits.push('<span class="ce-pill warn">偏长，别被聊天软件截断</span>');
+                meta.innerHTML = bits.join('');
+
+                const saved = [];
+                if (info.saving > 0) saved.push(`压缩省了 ${info.saving}%`);
+                if (info.libBytes) saved.push(`其中字库表 ${Math.round(info.libBytes / 1024)}KB`);
+                savingLine.innerHTML = saved.length
+                    ? saved.map(t => `<span class="ce-pill">${t}</span>`).join('')
+                    : '';
+            }
+
+            async function regenerate() {
+                const my = ++seq;
+                copyBtn.disabled = true;
+                copyAsciiBtn.disabled = true;
+                ta.value = '正在生成…';
+                meta.innerHTML = '';
+                savingLine.innerHTML = '';
+                try {
+                    const info = await buildCharShareCode(char, { keepAvatar: avatarBox.checked, writtenTo });
+                    if (my !== seq) return;          // 用户又点了开关，这一版作废
+                    current = info;
+                    ta.value = info.code;
+                    renderMeta(info);
+                    copyBtn.disabled = false;
+                    copyAsciiBtn.disabled = false;
+                } catch (e) {
+                    if (my !== seq) return;
+                    current = null;
+                    ta.value = '';
+                    meta.innerHTML = `<span class="ce-pill warn">${escapeHtml(e?.message || String(e))}</span>`;
+                }
+            }
+
+            copyBtn.addEventListener('click', async () => {
+                if (!current) return;
+                const ok = await copyTextToClipboard(current.code);
+                showToast(ok ? `口令已复制（${current.chars} 字符）` : '复制失败，请手动选中文本复制', ok ? 'ri-check-line' : 'ri-error-warning-line');
+            });
+            copyAsciiBtn.addEventListener('click', async () => {
+                if (!current) return;
+                const ok = await copyTextToClipboard(current.ascii);
+                showToast(ok ? 'ASCII 版口令已复制' : '复制失败，请手动选中文本复制', ok ? 'ri-check-line' : 'ri-error-warning-line');
+            });
+            avatarBox.addEventListener('change', regenerate);
+
+            regenerate();
+            return wrap;
+        }
+
         async function runCharExport(char, formats) {
             const list = CHAR_EXPORT_ORDER.filter(f => (formats || []).includes(f));
             if (!list.length) return;
+            // 口令不是文件：它不进 zip，也不下载，最后单独弹一个可以复制的窗
+            const wantCode = list.includes('code');
+            const fileList = list.filter(f => f !== 'code');
             const base = sanitizeFileName(char?.name || 'character');
             const files = [];
             let avatarNote = '';
             let loadingToastShown = false;
 
-            for (const fmt of list) {
+            for (const fmt of fileList) {
                 if (fmt === 'v2' || fmt === 'v3') {
                     if (!loadingToastShown) {
                         showToast('正在生成角色卡…', 'ri-loader-4-line');
@@ -20904,7 +22432,10 @@ ${stickerListText}
                 }
             }
 
-            if (!files.length) return;
+            if (files.length === 0) {
+                if (wantCode) openShareCodeDialog(char, { writtenTo: false });
+                return;
+            }
 
             if (files.length === 1) {
                 downloadBlobAs(files[0].name, files[0].blob);
@@ -20922,11 +22453,14 @@ ${stickerListText}
                 }
             }
 
+            const fileNames = fileList.map(f => CHAR_EXPORT_FORMATS[f].label);
             const summary = files.length === 1
-                ? `已导出 ${CHAR_EXPORT_FORMATS[list[0]].label}`
-                : `已导出 ${files.length} 个文件（${charExportFormatNames(list)}）`;
+                ? `已导出 ${fileNames[0]}`
+                : `已导出 ${files.length} 个文件（${fileNames.join('、')}）`;
             showToast(summary, 'ri-download-line');
             if (avatarNote) showToast(avatarNote, 'ri-image-line');
+            // 已经给了图片文件，口令里就不必再背一份头像
+            if (wantCode) openShareCodeDialog(char, { writtenTo: fileList.includes('v2') || fileList.includes('v3') });
         }
 
         async function exportCharacter(charId) {
@@ -21747,7 +23281,7 @@ ${stickerListText}
                                 const refCount = attachSkillReferenceFiles(card, textEntries);
                                 const imported = createCharacterFromImportData(card);
                                 importedCharacters.push(imported);
-                                console.log(`[导入 Skill] ${f.name} → ${imported.name}` + (refCount ? `（世界书 ${refCount} 条）` : ''));
+                                dbgLog(`[导入 Skill] ${f.name} → ${imported.name}` + (refCount ? `（世界书 ${refCount} 条）` : ''));
                             } catch (error) {
                                 failedFiles.push(`${f.name}：${error.message}`);
                                 console.error('导入 ZIP 内 Skill 失败:', f.name, error);
@@ -22508,17 +24042,28 @@ ${stickerListText}
         /* ============================================================
            从 DeepSeek 网页导出包导入
            ------------------------------------------------------------
-           DeepSeek 网页版「设置 → 数据管理 → 导出数据」给的是一个 zip：
-             user.json            （账号信息，含邮箱 —— 我们不读、不存）
-             conversations.json   （对话数组，每项含一棵 mapping 树）
-           单项结构：
-             { id, title, inserted_at, updated_at, mapping: { nodeId: {id, parent, children, message} } }
-             message = { model, inserted_at, fragments: [{type: 'REQUEST'|'THINK'|'RESPONSE', content}] }
-           mapping 是「对话树」：重新生成会从同一节点岔出多个 children。
-           这里取**最深的那条路径**作为主线导入（分支只提示、不重复导入），
-           因为把每条分支都展开会让同一段对话在列表里出现好几次。
-           REQUEST → 我方消息；RESPONSE → 角色消息；THINK → 消息的 reasoning（气泡上方的思考块）。
+           DeepSeek 网页版「设置 → 数据管理 → 导出数据」给的是一个 zip。
+           两种导出格式都得吃：
+
+           A. 老格式（export_format_version ≤ 2）
+              user.json            账号信息（含邮箱 —— 不读、不存）
+              conversations.json   所有对话塞在一个数组里，对话树叫 mapping
+              { id, title, mapping: { nodeId: { id, parent, children, message } } }
+              message = { inserted_at, fragments: [{type:'REQUEST'|'THINK'|'RESPONSE', content}] }
+
+           B. 新格式（export_format_version 3，现在网页端导出的就是这个）
+              chat_session_index.json         列表：id / title / message_count / 时间
+              chat_sessions/<id>.json         一段对话一个文件：messages 数组 + parent_id 连成树
+              chat_sessions/<id>_files/<...>  消息引用的图片/附件（fragment.type === 'FILE'）
+
+           两种格式先归一化成同一份节点模型，再线性化：
+             node = { id, parentId, parts: [ {role, text, reasoning, ts, files:[{name,isImage,path,dataUrl}]} ] }
+           线性化规则：
+             · 主线 = 顺着 current_message_id 往上回溯（老格式没这个字段，退回「最晚的那条叶子」）
+             · 被重新生成 / 改掉的旧版本不再丢，合成一条带【另一版本】标记的消息插回原位
            ============================================================ */
+        const DS_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+
         function dsPickMainPath(mapping) {
             if (!mapping || typeof mapping !== 'object') return { path: [], branchCount: 0 };
             const childrenOf = (id) => Array.isArray(mapping[id]?.children) ? mapping[id].children.filter(c => mapping[c]) : [];
@@ -22553,48 +24098,340 @@ ${stickerListText}
             return { path, branchCount };
         }
 
-        /* 把一棵 mapping 树转成站内消息数组 */
-        function dsConversationToMessages(conv, keepThink) {
-            const { path, branchCount } = dsPickMainPath(conv && conv.mapping);
-            const messages = [];
-            path.forEach(node => {
-                const msg = node && node.message;
+        /* ---- 归一化：两种格式 → 同一份节点模型 ---- */
+        function dsFragText(frags, type) {
+            return frags.filter(f => f && String(f.type || '').toUpperCase() === type)
+                .map(f => String(f.content || '')).filter(Boolean).join('\n\n').trim();
+        }
+
+        function dsFragFiles(frags) {
+            const out = [];
+            frags.forEach(f => {
+                if (String(f?.type || '').toUpperCase() !== 'FILE') return;
+                (Array.isArray(f.files) ? f.files : []).forEach(x => {
+                    if (!x || !x.file_name) return;
+                    const fileName = String(x.file_name);
+                    out.push({
+                        name: fileName,
+                        isImage: x.is_image === true || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(fileName),
+                        path: x.export_path ? String(x.export_path) : '',
+                        size: Number(x.file_size) || 0,
+                        dataUrl: ''
+                    });
+                });
+            });
+            return out;
+        }
+
+        /* A. 老格式的 mapping 树 */
+        function dsNodesFromLegacy(conv) {
+            const mapping = conv && conv.mapping;
+            if (!mapping || typeof mapping !== 'object') return { nodes: [], currentId: null };
+            const nodes = [];
+            Object.keys(mapping).forEach(key => {
+                const n = mapping[key];
+                const msg = n && n.message;
                 if (!msg) return;
                 const frags = Array.isArray(msg.fragments) ? msg.fragments : [];
-                const pick = (type) => frags.filter(f => f && String(f.type || '').toUpperCase() === type)
-                    .map(f => String(f.content || '')).filter(Boolean).join('\n\n').trim();
-                const req = pick('REQUEST');
-                const res = pick('RESPONSE');
-                const think = pick('THINK');
+                const req = dsFragText(frags, 'REQUEST');
+                const res = dsFragText(frags, 'RESPONSE');
+                const think = dsFragText(frags, 'THINK');
+                const files = dsFragFiles(frags);
                 const ts = Date.parse(msg.inserted_at || '') || 0;
-                if (req) messages.push({ role: 'mine', text: req, ts, reasoning: '' });
-                if (res) messages.push({ role: 'other', text: res, ts: ts + 1, reasoning: keepThink ? think : '' });
-                // 只有思考、没有正文的节点（生成被中断）直接跳过，否则会留下一条空气泡
+                const parts = [];
+                if (req || files.length) parts.push({ role: 'mine', text: req, reasoning: '', ts, files });
+                if (res) parts.push({ role: 'other', text: res, reasoning: think, ts: ts + 1, files: [] });
+                if (!parts.length) return;
+                nodes.push({ id: String(n.id || key), parentId: n.parent ? String(n.parent) : null, parts });
             });
-            return { messages, branchCount };
+            return { nodes, currentId: null };
+        }
+
+        /* B. 新格式的 messages 数组（parent_id 连成树，current_message_id 指当前那版） */
+        function dsNodesFromSession(session) {
+            const nodes = [];
+            (Array.isArray(session && session.messages) ? session.messages : []).forEach(m => {
+                if (!m || m.id == null) return;
+                const frags = Array.isArray(m.fragments) ? m.fragments : [];
+                const isUser = String(m.role || '').toUpperCase() === 'USER';
+                const text = dsFragText(frags, isUser ? 'REQUEST' : 'RESPONSE');
+                const files = dsFragFiles(frags);
+                if (!text && !files.length) return;   // 只有思考没有正文（生成被中断）不留空气泡
+                nodes.push({
+                    id: String(m.id),
+                    parentId: m.parent_id == null ? null : String(m.parent_id),
+                    parts: [{
+                        role: isUser ? 'mine' : 'other',
+                        text,
+                        reasoning: isUser ? '' : dsFragText(frags, 'THINK'),
+                        ts: Date.parse(m.inserted_at || '') || 0,
+                        files
+                    }]
+                });
+            });
+            return {
+                nodes,
+                currentId: session && session.current_message_id != null ? String(session.current_message_id) : null
+            };
+        }
+
+        function dsNodeTs(n) {
+            return n && n.parts && n.parts.length ? (n.parts[0].ts || 0) : 0;
+        }
+
+        function dsIndexNodes(nodes) {
+            const byId = new Map();
+            const kids = new Map();
+            nodes.forEach(n => {
+                byId.set(n.id, n);
+                const key = n.parentId || '';
+                if (!kids.has(key)) kids.set(key, []);
+                kids.get(key).push(n);
+            });
+            kids.forEach(list => list.sort((a, b) => dsNodeTs(a) - dsNodeTs(b)));
+            return { byId, kids };
+        }
+
+        /* 主线：current_message_id 往上回溯；没有就取「最晚的那条叶子」。
+           以前取「最深的那条」，重新生成几次之后很可能导出的是被丢掉的那一版。 */
+        function dsMainChain(nodes, index, currentId) {
+            const { byId, kids } = index;
+            let cur = currentId && byId.has(currentId) ? byId.get(currentId) : null;
+            if (!cur) {
+                const leaves = nodes.filter(n => !(kids.get(n.id) || []).length);
+                leaves.sort((a, b) => dsNodeTs(b) - dsNodeTs(a));
+                cur = leaves[0] || nodes[nodes.length - 1] || null;
+            }
+            const chain = [];
+            const seen = new Set();
+            while (cur && !seen.has(cur.id)) {
+                seen.add(cur.id);
+                chain.push(cur);
+                cur = byId.get(cur.parentId || '');
+            }
+            return chain.reverse();
+        }
+
+        /* 把一条分支（含它后面的追问）压成一条带标记的消息，而不是整段重复导入 */
+        function dsBuildMessages(nodes, currentId, opts) {
+            const o = opts || {};
+            const keepThink = o.keepThink !== false;
+            const includeBranches = o.includeBranches !== false;
+            const index = dsIndexNodes(nodes);
+            const chain = dsMainChain(nodes, index, currentId);
+            const onChain = new Set(chain.map(n => n.id));
+            const emitted = new Set(onChain);
+            const out = [];
+            let branchCount = 0;
+
+            const pushNode = (node, marker) => {
+                node.parts.forEach(p => {
+                    const names = [];
+                    (p.files || []).forEach(f => {
+                        if (f.isImage && f.dataUrl) out.push({ role: p.role, type: 'image', text: '', dataUrl: f.dataUrl, ts: p.ts });
+                        else if (f.name) names.push(f.name);
+                    });
+                    const body = String(p.text || '').trim();
+                    const tail = names.length ? names.map(n => '[附件] ' + n + '（导出包里没有这个文件，只留了文件名）').join('\n') : '';
+                    const text = [body, tail].filter(Boolean).join('\n\n');
+                    if (!text) return;
+                    out.push({
+                        role: p.role,
+                        type: 'text',
+                        text: (marker ? marker + '\n' : '') + text,
+                        reasoning: keepThink ? String(p.reasoning || '') : '',
+                        ts: p.ts
+                    });
+                });
+            };
+
+            const emitBranch = root => {
+                if (emitted.has(root.id)) return;
+                const lines = [];
+                const imgs = [];
+                const walk = (n, depth) => {
+                    if (!n || emitted.has(n.id) || depth > 10) return;
+                    emitted.add(n.id);
+                    n.parts.forEach(p => {
+                        (p.files || []).forEach(f => {
+                            if (f.isImage && f.dataUrl) imgs.push({ f, role: p.role, ts: p.ts });
+                            else if (f.name) lines.push('[附件] ' + f.name + '（导出包里没有这个文件，只留了文件名）');
+                        });
+                        if (p.text) lines.push((depth > 0 ? (p.role === 'mine' ? '（你）' : '（它）') : '') + p.text);
+                    });
+                    (index.kids.get(n.id) || []).forEach(k => walk(k, depth + 1));
+                };
+                walk(root, 0);
+                branchCount++;
+                if (lines.length) {
+                    const rootRole = (root.parts[0] && root.parts[0].role) || 'other';
+                    // 用户侧的旧分支 = 改过的那句提问；角色侧的 = 重新生成掉的那版回答
+                    const marker = '【另一版本】' + (rootRole === 'mine' ? '修改前的提问' : '重新生成前的那一版');
+                    out.push({
+                        role: rootRole,
+                        type: 'text',
+                        text: marker + '\n' + lines.join('\n\n'),
+                        reasoning: '',
+                        ts: dsNodeTs(root)
+                    });
+                }
+                imgs.forEach(x => out.push({ role: x.role, type: 'image', text: '', dataUrl: x.f.dataUrl, ts: x.ts }));
+            };
+
+            chain.forEach(node => {
+                if (includeBranches) {
+                    (index.kids.get(node.parentId || '') || []).forEach(sib => {
+                        if (!onChain.has(sib.id)) emitBranch(sib);
+                    });
+                }
+                pushNode(node, '');
+            });
+            if (includeBranches && chain.length) {
+                const last = chain[chain.length - 1];
+                (index.kids.get(last.id) || []).forEach(k => emitBranch(k));
+            }
+            return { messages: out, branchCount };
+        }
+
+        function dsNormalizeConv(raw) {
+            if (!raw || typeof raw !== 'object') return null;
+            if (Array.isArray(raw.nodes)) return raw;   // 已经归一化过，别再来一遍
+            const isSession = Array.isArray(raw.messages);
+            const { nodes, currentId } = isSession ? dsNodesFromSession(raw) : dsNodesFromLegacy(raw);
+            if (!nodes.length) return null;
+            const index = dsIndexNodes(nodes);
+            const chain = dsMainChain(nodes, index, currentId);
+            return {
+                id: String(raw.id || ''),
+                title: String(raw.title || '未命名对话').trim() || '未命名对话',
+                updatedAt: Date.parse(raw.updated_at || raw.inserted_at || '') || 0,
+                insertedAt: Date.parse(raw.inserted_at || '') || 0,
+                nodes,
+                currentId,
+                extraCount: Math.max(0, nodes.length - chain.length)
+            };
+        }
+
+        /* 把一棵 mapping 树 / 一段会话转成站内消息数组（保留给插件与调试用的老入口） */
+        function dsConversationToMessages(convOrRaw, keepThink, includeBranches) {
+            const conv = (convOrRaw && Array.isArray(convOrRaw.nodes)) ? convOrRaw : dsNormalizeConv(convOrRaw);
+            if (!conv) return { messages: [], branchCount: 0 };
+            return dsBuildMessages(conv.nodes, conv.currentId, { keepThink, includeBranches });
+        }
+
+        /* 图片字节 → dataURL：优先走站内 compressImageDataUrl（尊重「不压缩图片」设置），失败退回原始字节 */
+        async function dsBytesToDataUrl(bytes, path) {
+            const ext = String(path || '').split('.').pop().toLowerCase();
+            const mime = ext === 'png' ? 'image/png'
+                : ext === 'webp' ? 'image/webp'
+                    : ext === 'gif' ? 'image/gif'
+                        : (ext === 'jpg' || ext === 'jpeg') ? 'image/jpeg'
+                            : 'application/octet-stream';
+            const name = String(path || 'image').split('/').pop() || 'image';
+            try {
+                const file = new File([bytes], name, { type: mime });
+                const dataUrl = await compressImageDataUrl(file, 1600, 0.88);
+                if (isDataUrl(dataUrl)) return dataUrl;
+            } catch (e) { }
+            let bin = '';
+            const CHUNK = 0x8000;
+            for (let i = 0; i < bytes.length; i += CHUNK) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+            }
+            return 'data:' + mime + ';base64,' + btoa(bin);
+        }
+
+        /* 把导出包里被引用的图片读出来，回填到各节点的 files[].dataUrl。
+           这里一次性读进内存（dataURL），所以给个总量上限：超过就只留文件名，
+           免得几百张图的包直接把标签页撑爆。 */
+        const DS_TOTAL_IMAGE_BUDGET = 80 * 1024 * 1024;
+        async function dsAttachFiles(zip, convs) {
+            const paths = new Set();
+            convs.forEach(c => c.nodes.forEach(n => n.parts.forEach(p => (p.files || []).forEach(f => { if (f.path) paths.add(f.path); }))));
+            const stats = { total: paths.size, loaded: 0, skipped: 0, missing: 0 };
+            if (!paths.size) return stats;
+            const byPath = new Map();
+            zip.entries.forEach(e => byPath.set(e.path, e));
+            let budget = DS_TOTAL_IMAGE_BUDGET;
+            for (const p of paths) {
+                if (budget <= 0) { stats.skipped++; continue; }
+                const entry = byPath.get(p) || byPath.get(decodeURIComponent(p));
+                if (!entry) { stats.missing++; continue; }
+                try {
+                    const bytes = await entry.bytes();
+                    if (bytes.length > DS_IMAGE_MAX_BYTES || bytes.length > budget) { stats.skipped++; continue; }
+                    const dataUrl = await dsBytesToDataUrl(bytes, p);
+                    budget -= bytes.length;
+                    convs.forEach(c => c.nodes.forEach(n => n.parts.forEach(pt => (pt.files || []).forEach(f => {
+                        if (f.path === p) f.dataUrl = dataUrl;
+                    }))));
+                    stats.loaded++;
+                } catch (e) {
+                    stats.skipped++;
+                }
+            }
+            return stats;
         }
 
         async function dsReadZipOrJson(file) {
             const name = String(file?.name || '').toLowerCase();
+            const done = (rawList, user, format, extra) => {
+                const conversations = rawList.map(dsNormalizeConv).filter(Boolean)
+                    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+                if (!conversations.length) throw new Error('这个包里没有能导入的对话');
+                return Object.assign({ conversations, user, format }, extra || {});
+            };
+
             if (name.endsWith('.json')) {
                 const text = await file.text();
                 const obj = JSON.parse(text);
+                if (obj && Array.isArray(obj.messages)) {
+                    // 单个 chat_sessions/<id>.json：图片在包外，只能记文件名
+                    return done([obj], null, 'session-json', { files: { total: 0, loaded: 0, skipped: 0, missing: 0 } });
+                }
                 const arr = Array.isArray(obj) ? obj : (Array.isArray(obj?.conversations) ? obj.conversations : null);
-                if (!arr) throw new Error('这个 JSON 不是 DeepSeek 的 conversations.json');
-                return { conversations: arr, user: null };
+                if (!arr) throw new Error('这个 JSON 既不是 conversations.json，也不是单段会话文件');
+                return done(arr, null, 'legacy-json', { files: { total: 0, loaded: 0, skipped: 0, missing: 0 } });
             }
+
             const zip = await openTavernZip(file);
-            let convText = '', userText = '';
+            let convText = '', userText = '', indexText = '';
+            const sessionEntries = [];
             for (const entry of zip.entries) {
-                const base = entry.path.split('/').pop().toLowerCase();
-                if (base === 'conversations.json') convText = await entry.text();
-                else if (base === 'user.json') userText = await entry.text();
+                const path = entry.path;
+                const base = path.split('/').pop().toLowerCase();
+                if (base === 'conversations.json') { convText = await entry.text(); continue; }
+                if (base === 'user.json') { userText = await entry.text(); continue; }
+                if (base === 'chat_session_index.json') { indexText = await entry.text(); continue; }
+                if (/^chat_sessions\/[^/]+\.json$/i.test(path) && !/_files\//i.test(path)) sessionEntries.push(entry);
             }
-            if (!convText) throw new Error('压缩包里没有 conversations.json，确认是从 DeepSeek「导出数据」拿到的包');
-            const arr = JSON.parse(convText);
             let user = null;
             try { user = userText ? JSON.parse(userText) : null; } catch (e) { user = null; }
-            return { conversations: Array.isArray(arr) ? arr : [], user };
+
+            // B. 新格式优先：chat_sessions/*.json
+            if (sessionEntries.length) {
+                const raw = [];
+                for (const entry of sessionEntries) {
+                    try {
+                        const obj = JSON.parse(await entry.text());
+                        if (obj && Array.isArray(obj.messages)) raw.push(obj);
+                    } catch (e) { }
+                }
+                if (!raw.length) throw new Error('chat_sessions 里的文件读不出来，可能导出包不完整');
+                const conversations = raw.map(dsNormalizeConv).filter(Boolean);
+                const files = await dsAttachFiles(zip, conversations);
+                return done(conversations, user, 'v3', { files });
+            }
+
+            // A. 老格式：conversations.json
+            if (convText) {
+                const arr = JSON.parse(convText);
+                const list = Array.isArray(arr) ? arr : (Array.isArray(arr && arr.conversations) ? arr.conversations : []);
+                const conversations = list.map(dsNormalizeConv).filter(Boolean);
+                const files = await dsAttachFiles(zip, conversations);
+                return done(conversations, user, 'legacy', { files });
+            }
+            throw new Error('压缩包里没有 chat_sessions/ 也没有 conversations.json，确认是从 DeepSeek「设置 → 导出数据」拿到的包');
         }
 
         let dsiPanel = null;
@@ -22613,34 +24450,38 @@ ${stickerListText}
             showToast('正在读取导出包…', 'ri-loader-4-line');
             dsReadZipOrJson(file).then(pack => {
                 const convs = pack.conversations.map(c => {
-                    const info = dsConversationToMessages(c, false);
+                    const info = dsConversationToMessages(c, false, false);
                     return {
                         id: c.id || '',
-                        title: String(c.title || '未命名对话').trim() || '未命名对话',
-                        updatedAt: Date.parse(c.updated_at || c.inserted_at || '') || 0,
-                        count: info.messages.length,
-                        branchCount: info.branchCount,
-                        raw: c
+                        title: c.title || '未命名对话',
+                        updatedAt: c.updatedAt || 0,
+                        count: info.messages.filter(m => m.type !== 'image').length,
+                        imageCount: info.messages.filter(m => m.type === 'image').length,
+                        branchCount: c.extraCount || 0,
+                        conv: c
                     };
-                }).filter(c => c.count > 0)
+                }).filter(c => c.count > 0 || c.imageCount > 0)
                   .sort((a, b) => b.updatedAt - a.updatedAt);
 
                 if (!convs.length) {
                     Dlg.alert({
                         title: '没找到可导入的对话',
-                        message: '这个包里没有解析出任何对话内容。\n确认它是从 DeepSeek 网页版「设置 → 数据管理 → 导出数据」得到的 zip（里面应有 conversations.json）。'
+                        message: '这个包里没有解析出任何对话内容。\n确认它是从 DeepSeek 网页版「设置 → 数据管理 → 导出数据」得到的 zip（新版应有 chat_sessions/，老版应有 conversations.json）。'
                     });
                     return;
                 }
-                renderDeepSeekDialog(convs, pack.user);
+                renderDeepSeekDialog(convs, pack.user, pack);
             }).catch(e => {
                 Dlg.alert({ title: '读不了这个文件', message: String(e && e.message || e) });
             });
         }
 
-        function renderDeepSeekDialog(convs, user) {
+        function renderDeepSeekDialog(convs, user, pack) {
             if (dsiPanel) { dsiPanel.remove(); dsiPanel = null; }
             const hasCurrent = !!(currentFriendId && friendsData[currentFriendId] && !isGroupChat(currentFriendId));
+            const fileStats = (pack && pack.files) || { loaded: 0, skipped: 0, missing: 0 };
+            const totalImages = convs.reduce((s, c) => s + c.imageCount, 0);
+            const totalBranch = convs.reduce((s, c) => s + c.branchCount, 0);
             const overlay = document.createElement('div');
             overlay.className = 'tci-ovl';
             overlay.id = 'dsi-panel';
@@ -22652,13 +24493,15 @@ ${stickerListText}
                     </div>
                     <div class="tci-body">
                         <p class="tci-tip">
-                            共解析出 <b style="color:#e6c78a;">${convs.length}</b> 段对话、${convs.reduce((s, c) => s + c.count, 0)} 条消息。
+                            共解析出 <b style="color:#e6c78a;">${convs.length}</b> 段对话、${convs.reduce((s, c) => s + c.count, 0)} 条消息${totalImages ? `、<b style="color:#e6c78a;">${totalImages}</b> 张图片` : ''}。
                             每段对话会变成一条独立的对话记录；用户的提问记成「我」，回答记成角色。
                             导出包里的账号信息（邮箱等）不会被读取。
+                            ${fileStats.missing || fileStats.skipped ? `<br>有 ${fileStats.missing + fileStats.skipped} 个图片/附件在导出包里没有文件本体，只能保留文件名。` : ''}
                         </p>
-                        <div class="tci-row" style="margin-top:0;margin-bottom:8px;">
+                        <div class="tci-row" style="margin-top:0;margin-bottom:8px;flex-wrap:wrap;gap:14px;">
                             <label><input type="checkbox" id="dsi-all" checked> 全选</label>
-                            <label><input type="checkbox" id="dsi-think" checked> 保留思考过程（DeepSeek 的「已深度思考」内容，显示在回复上方）</label>
+                            <label><input type="checkbox" id="dsi-think" checked> 保留思考过程（「已深度思考」内容，显示在回复上方）</label>
+                            <label title="重新生成会留下多版回答，修改提问也会留下旧提问。勾上就把它们一并导入，标成【另一版本】插在原位。"><input type="checkbox" id="dsi-branch" checked> 保留被重新生成 / 改掉的旧版本${totalBranch ? `（共 ${totalBranch} 条）` : ''}</label>
                         </div>
                         <div class="tci-prev" id="dsi-list" style="max-height:38vh;">
                             ${convs.map((c, i) => `
@@ -22666,7 +24509,7 @@ ${stickerListText}
                                     <input type="checkbox" data-dsi-conv="${i}" checked style="width:15px;height:15px;accent-color:#e6c78a;flex:0 0 auto;">
                                     <span style="flex:1;min-width:0;">
                                         <span style="display:block;color:#dcdce0;font-size:.82rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.title)}</span>
-                                        <span style="display:block;color:#8b90a0;font-size:.72rem;margin-top:2px;">${escapeHtml(new Date(c.updatedAt || Date.now()).toLocaleString())} · ${c.count} 条${c.branchCount ? ` · 含 ${c.branchCount} 处分支（只导主线）` : ''}</span>
+                                        <span style="display:block;color:#8b90a0;font-size:.72rem;margin-top:2px;">${escapeHtml(new Date(c.updatedAt || Date.now()).toLocaleString())} · ${c.count} 条${c.imageCount ? ` · ${c.imageCount} 张图片` : ''}${c.branchCount ? ` · 含 ${c.branchCount} 条旧版本` : ''}</span>
                                     </span>
                                 </label>`).join('')}
                         </div>
@@ -22707,11 +24550,12 @@ ${stickerListText}
                 });
                 if (!picked.length) { status.className = 'tci-status err'; status.textContent = '至少选一段对话'; return; }
                 const keepThink = $('#dsi-think').checked;
+                const includeBranches = $('#dsi-branch').checked;
                 const target = $('#dsi-target').value;
                 try {
-                    const result = writeDeepSeekConversations(picked, target, keepThink);
+                    const result = writeDeepSeekConversations(picked, target, { keepThink, includeBranches });
                     close();
-                    showToast(`已导入 ${result.convs} 段对话 / ${result.msgs} 条消息`, 'ri-check-line');
+                    showToast(`已导入 ${result.convs} 段对话 / ${result.msgs} 条消息${result.images ? ` / ${result.images} 张图片` : ''}`, 'ri-check-line');
                     if (result.friendId && result.friendId !== currentFriendId) {
                         try { switchFriend(result.friendId); } catch (e) { }
                     }
@@ -22722,8 +24566,10 @@ ${stickerListText}
             });
         }
 
-        /* 真正落库：每段 DeepSeek 对话 → 一条站内对话线程 */
-        function writeDeepSeekConversations(convs, target, keepThink) {
+        /* 真正落库：每段 DeepSeek 对话 → 一条站内对话线程
+           opts: { keepThink, includeBranches } —— 第三参兼容老写法（直接传布尔） */
+        function writeDeepSeekConversations(convs, target, opts) {
+            const o = (opts && typeof opts === 'object') ? opts : { keepThink: opts !== false };
             let fid = currentFriendId;
             if (target === 'new' || !fid || !friendsData[fid] || isGroupChat(fid)) {
                 // 新建一个「DeepSeek」角色来装这些对话，避免污染当前角色
@@ -22751,10 +24597,10 @@ ${stickerListText}
 
             const existingNames = new Set(fd.threads.map(t => String(t.name || '')));
             let nextThreadId = Math.max(0, ...fd.threads.map(t => Number(t.id) || 0)) + 1;
-            let totalMsgs = 0, totalConvs = 0;
+            let totalMsgs = 0, totalConvs = 0, totalImages = 0;
 
             convs.forEach(conv => {
-                const { messages } = dsConversationToMessages(conv.raw, keepThink);
+                const { messages } = dsConversationToMessages(conv.conv || conv.raw || conv, o.keepThink, o.includeBranches);
                 if (!messages.length) return;
                 let name = conv.title || 'DeepSeek 对话';
                 if (existingNames.has(name)) {
@@ -22765,22 +24611,30 @@ ${stickerListText}
                 existingNames.add(name);
 
                 const used = new Set();
+                let prevTs = 0;
                 const out = messages.map(m => {
                     let id = getNextMessageId();
                     let guard = 0;
                     while (used.has(String(id)) && guard++ < 800) id = getNextMessageId();
                     used.add(String(id));
+                    // 时间戳保持单调：分支合并后顺序可能与原时间交错，倒序会让列表跳来跳去
+                    let ts = Number(m.ts) || 0;
+                    if (!ts || ts <= prevTs) ts = prevTs + 1000;
+                    prevTs = ts;
+                    const isImage = m.type === 'image';
                     const msg = {
                         id,
                         role: m.role,
-                        content: m.text,
-                        type: 'text',
-                        timestamp: m.ts || Date.now(),
+                        content: isImage ? String(m.dataUrl || '') : String(m.text || ''),
+                        type: isImage ? 'image' : 'text',
+                        timestamp: ts,
                         importedFrom: 'deepseek'
                     };
-                    if (m.reasoning) msg.reasoning = m.reasoning;
+                    if (!isImage && m.reasoning) msg.reasoning = m.reasoning;
                     return msg;
-                });
+                }).filter(m => m.type === 'image' ? !!m.content : !!String(m.content || '').trim());
+                if (!out.length) return;
+                totalImages += out.filter(m => m.type === 'image').length;
                 const lastTs = out.length ? out[out.length - 1].timestamp : Date.now();
                 fd.threads.push({ id: nextThreadId++, name: name.slice(0, 60), messages: out, lastActive: lastTs });
                 totalMsgs += out.length;
@@ -22793,7 +24647,7 @@ ${stickerListText}
             try { saveThreadManager(); } catch (e) { }
             try { if (fid === currentFriendId) renderMessages(fid); } catch (e) { }
             try { renderFriendList(); } catch (e) { }
-            return { convs: totalConvs, msgs: totalMsgs, friendId: fid };
+            return { convs: totalConvs, msgs: totalMsgs, images: totalImages, friendId: fid };
         }
 
         // 导入单个角色聊天记录功能
@@ -23930,6 +25784,52 @@ ${stickerListText}
                 characterEditModal.classList.remove('show');
                 resetCreateFormModal();
             }
+        });
+
+        /* 粘贴口令导入：解析 → 走与文件导入完全相同的 createCharacterFromImportData 管线，
+           这样字段兼容、世界书逻辑、默认头像兜底全都是同一套，不会出现「口令进来的角色
+           和文件进来的角色表现不一样」这种割裂。 */
+        async function importCharacterFromCode() {
+            const raw = await Dlg.prompt({
+                title: '粘贴角色口令',
+                message: '把对方发来的那串 MSW1- 开头的字符整段粘进来。\n前后带着说明文字、换行、空格都没关系，会自动跳过。',
+                multiline: true,
+                rows: 6,
+                placeholder: 'MSW1-…………',
+                okText: '解析并导入',
+                cancelText: '取消'
+            });
+            if (raw === null || raw === undefined) return;
+
+            let payload;
+            try {
+                payload = await parseCharShareCode(raw);
+            } catch (e) {
+                Dlg.alert({ title: '口令没解开', message: e?.message || String(e) });
+                return;
+            }
+
+            try {
+                const imported = createCharacterFromImportData(payload);
+                saveCustomFriendsData();
+                saveThreadManager();
+                renderFriendOptions();
+                renderFriendList();
+                switchFriend(imported.id);
+                addFriendModal.classList.remove('show');
+                const noAvatar = !payload.avatar;
+                Dlg.alert({
+                    title: '导入成功',
+                    message: `已通过口令导入「${imported.name}」。` + (noAvatar ? '\n\n这条口令没带头像，可以在角色设置里给它换一张。' : '')
+                });
+            } catch (e) {
+                console.error('[口令导入] 失败:', e);
+                Dlg.alert({ title: '导入失败', message: e?.message || String(e) });
+            }
+        }
+
+        document.getElementById('import-char-code-btn')?.addEventListener('click', () => {
+            importCharacterFromCode();
         });
 
         importCharFileBtn?.addEventListener('click', () => {
@@ -26650,6 +28550,42 @@ ${stickerListText}
             });
         }
 
+        /* 让「已装好、正在等待」的新版本 SW 立刻接管。
+           只在用户主动刷新时调用：如果不调用，它会一直 waiting 到所有标签页关闭，
+           用户就一直用旧缓存（但至少不会被打断）。 */
+        async function activateWaitingServiceWorker(waitMs = 1500) {
+            if (!('serviceWorker' in navigator)) return false;
+            try {
+                const registration = await navigator.serviceWorker.getRegistration();
+                if (!registration) return false;
+                let waiting = registration.waiting;
+                if (!waiting && registration.installing) {
+                    waiting = await new Promise((resolve) => {
+                        const timer = setTimeout(() => resolve(null), 3000);
+                        registration.installing.addEventListener('statechange', (event) => {
+                            if (event.target.state !== 'installed') return;
+                            clearTimeout(timer);
+                            resolve(registration.waiting || event.target);
+                        });
+                    });
+                }
+                if (!waiting) return false;
+                const switched = new Promise((resolve) => {
+                    const timer = setTimeout(resolve, waitMs);
+                    navigator.serviceWorker.addEventListener('controllerchange', () => {
+                        clearTimeout(timer);
+                        resolve();
+                    }, { once: true });
+                });
+                waiting.postMessage({ type: 'SKIP_WAITING' });
+                await switched;
+                return true;
+            } catch (error) {
+                console.warn('[刷新网站] 激活新版本 Service Worker 失败:', error);
+                return false;
+            }
+        }
+
         async function clearOfflineCaches() {
             if (!('caches' in window)) return false;
             const names = await caches.keys();
@@ -26685,6 +28621,8 @@ ${stickerListText}
             window.__myswSkipAutoBackup = true;
             try {
                 if (mode === 'soft') {
+                    // 有新版本在等待时先让它接管，否则刷新后还是旧 SW 的缓存
+                    await activateWaitingServiceWorker();
                     window.location.reload();
                     return;
                 }
@@ -26800,11 +28738,45 @@ ${stickerListText}
             if (enableCompatibilityModeCheckbox.checked && enableMysteryModeCheckbox) {
                 enableMysteryModeCheckbox.checked = false;
             }
+            const compatOn = enableCompatibilityModeCheckbox.checked;
             applyMotionMode({
-                enableCompatibilityMode: enableCompatibilityModeCheckbox.checked,
+                enableCompatibilityMode: compatOn,
                 enableMysteryMode: enableMysteryModeCheckbox?.checked === true,
                 motionLevel: readMotionLevelSelect()
             });
+            showToast(
+                compatOn
+                    ? '已开启兼容模式：动画、磨砂、大面积阴影与平滑滚动全部停用'
+                    : '已关闭兼容模式',
+                compatOn ? 'ri-battery-low-line' : 'ri-battery-charge-line'
+            );
+
+            /* 兼容模式 = 低功耗：顺手把虚拟滚动一起打开 —— 长会话在低端机上的收益
+               最大，而它默认是关的，用户不会自己去翻。
+               用 virtualScrollAutoByCompat 记「这个开关是兼容模式帮我开的」：
+               关掉兼容模式时只回滚这种自动开启，用户自己开的不动。 */
+            try {
+                const raw = JSON.parse(localStorage.getItem('chatSettings') || '{}') || {};
+                let virtualChanged = false;
+                if (compatOn && raw.enableVirtualScroll !== true) {
+                    raw.enableVirtualScroll = true;
+                    raw.virtualScrollAutoByCompat = true;
+                    virtualChanged = true;
+                } else if (!compatOn && raw.virtualScrollAutoByCompat === true) {
+                    raw.enableVirtualScroll = false;
+                    delete raw.virtualScrollAutoByCompat;
+                    virtualChanged = true;
+                }
+                if (virtualChanged) {
+                    setLocalStorageSafely('chatSettings', JSON.stringify(raw), '聊天设置');
+                    if (enableVirtualScrollCheckbox) {
+                        enableVirtualScrollCheckbox.checked = raw.enableVirtualScroll === true;
+                    }
+                    // 两种模式的滚动坐标系不同，切换前必须清高度缓存，否则位置会错一段
+                    vsClearCache();
+                    try { renderMessages(currentFriendId, {}); } catch (e) { }
+                }
+            } catch (e) { }
         });
 
         enableMysteryModeCheckbox?.addEventListener('change', () => {
@@ -26866,6 +28838,25 @@ ${stickerListText}
             });
             // 打开设置弹窗时同步一次展开状态
             syncPromptOptimizationUI();
+        }
+
+        // ========== 按需取餐 Beta 交互 ==========
+        /* 开关只管「要不要这么干」，参数区跟着展开 / 收起。
+           开启时把上面那个「上下文轮数」的语义解释一遍 —— 这两个数字很容易混：
+           关着的时候看「历史上下文轮数」，开着的时候只认这里的「发给模型的轮数」。 */
+        function syncChatBuffetUI() {
+            if (!chatBuffetOptions) return;
+            chatBuffetOptions.style.display = enableChatBuffetCheckbox?.checked ? 'flex' : 'none';
+        }
+
+        if (enableChatBuffetCheckbox) {
+            enableChatBuffetCheckbox.addEventListener('change', () => {
+                syncChatBuffetUI();
+                if (enableChatBuffetCheckbox.checked) {
+                    showToast('按需取餐已开启（Beta）：模型只看最近几轮，更早的记录它自己来查', 'ri-restaurant-2-line');
+                }
+            });
+            syncChatBuffetUI();
         }
 
         // 参数变化后清掉分块缓存，保证预览与实际下发一致
@@ -27157,6 +29148,10 @@ ${stickerListText}
                 if (enableQwenModeCheckbox) enableQwenModeCheckbox.checked = false;
                 if (disableThinkingModeCheckbox) disableThinkingModeCheckbox.checked = false;
                 enableMessageSegmentationCheckbox.checked = false;
+                // 按需取餐（Beta）也回到「关 + 3 轮」
+                if (enableChatBuffetCheckbox) enableChatBuffetCheckbox.checked = false;
+                if (chatBuffetRoundsInput) chatBuffetRoundsInput.value = 3;
+                syncChatBuffetUI();
                 bubbleWidthSlider.value = 85;
                 bubbleWidthPercentInput.value = 85;
                 enableDisplayLimitCheckbox.checked = false;
@@ -27202,7 +29197,9 @@ ${stickerListText}
                     try {
                         const res = await fetch(url, {
                             method: 'POST',
-                            headers: ApiModule.authHeaders(key),
+                            headers: ApiModule.applyCustomHeaders(ApiModule.authHeaders(key), (() => {
+                                try { return JSON.parse(localStorage.getItem('aiChatSettings') || '{}') || {}; } catch (e) { return {}; }
+                            })()),
                             body: JSON.stringify({ model: m, messages: [{role:"user", content:"Hi"}], max_tokens: 5, stream: false })
                         });
                         if (!res.ok) {
@@ -28060,28 +30057,20 @@ ${stickerListText}
         addFriendModal?.addEventListener('click', (e) => { if (e.target === addFriendModal) addFriendModal.classList.remove('show'); });
 
 
-        // 【修复「网站莫名其妙自己刷新」】
-        // 旧逻辑：任意一次 controllerchange 就 location.reload()。
-        // 但首次访问时 SW 装好后 clients.claim() 会把 controller 从 null 变成 SW，
-        // 这同样触发 controllerchange —— 于是「第一次打开」甚至「SW 每次重新接管」
-        // 都会白刷一次页面，用户看到的就是“用着用着莫名其妙刷新了”。
-        // 现在只在「本来已有 SW 在控制本页、且换成了一份不同的 SW」时才刷新：
-        // 这才是真正的版本更新场景；首次安装只静默接管，下次导航自然用新代码。
+        // 【网站不再自己刷新】
+        // 旧逻辑：controllerchange 一响就 location.reload()。再加上 sw.js 装完就
+        // skipWaiting + clients.claim()，于是每次发新版、每个开着的标签页都会被
+        // 强制刷一次 —— 用户看到的就是「用着用着自己刷新了」。
+        // 现在：新版本只在后台装好并停在 waiting，页面完全不受影响；
+        // 只有用户主动点「设置 → 更多 → 刷新网站」时，才先让它接管再重载。
         if ('serviceWorker' in navigator) {
-            let swRefreshing = false;
-            // 进入页面时是否已有 SW 在控制：null 说明这是首次安装，不该刷新
-            const hadController = Boolean(navigator.serviceWorker.controller);
             let lastController = navigator.serviceWorker.controller;
             navigator.serviceWorker.addEventListener('controllerchange', () => {
-                if (swRefreshing) return;
                 const current = navigator.serviceWorker.controller;
-                // 首次安装：只记下来，不刷新
-                if (!hadController) { lastController = current; return; }
-                // 控制器没变（同一份 SW 被重复 claim）：不刷新
-                if (current === lastController) return;
-                swRefreshing = true;
+                if (current === lastController) return;   // 同一份 SW 重复 claim，忽略
                 lastController = current;
-                window.location.reload();
+                // 不刷新。只告知有新版本可用，怎么升级交给用户决定。
+                try { showToast('新版本已就绪，去「设置 → 更多 → 刷新网站」即可更新', 'ri-download-cloud-2-line'); } catch (e) { }
             });
         }
 
@@ -28491,6 +30480,130 @@ function estimateUsageFromContext(messagesContext, aiText) {
             return text;
         }
 
+            /* ==========================================================
+               按需取餐（Beta）——让模型自己翻聊天记录
+               ----------------------------------------------------------
+               平时是「能塞多少塞多少」，开了这个反过来：只发最近几轮 + 旧记录索引，
+               其余它想看就用工具来取。实现细节全在 chat-buffet.js，这里只做三件事：
+                 ① 拼请求（普通 / 带 tools 两种，三套协议都走通）；
+                 ② 认出「模型要取餐」，取到之后追加一轮，最多几次就收手；
+                 ③ 出错就退 —— 探测失败视为模型不支持 tools，一次说完照样聊。
+               这一整段不碰聊天记录：检索只读，取到什么都不会被存下来。
+               ========================================================== */
+        function buffetRounds(chatSettings) {
+            const n = parseInt(chatSettings && chatSettings.chatBuffetRounds, 10);
+            if (!(n > 0)) return 3;
+            return Math.min(30, Math.max(1, n));
+        }
+
+        /* 哪些「地址 + 模型」组合已经证明自己不认 tools。
+           放模块级而不是挂在 apiSettings 上：那个对象每次取配置都是新的一份，
+           挂上去等于没记，下一轮还要再撞一次 400。 */
+        const noToolsEndpoints = new Set();
+        const endpointKeyOf = (apiSettings) => {
+            const url = String((apiSettings && apiSettings.apiUrl) || '').trim();
+            const model = String((apiSettings && apiSettings.modelName) || '').trim();
+            return url + ' | ' + model;
+        };
+
+        /** 一次请求：默认流式；带 tools 时强制非流式（要拿到完整的 tool_calls） */
+        async function buffetSend(apiSettings, messages, cfg) {
+            cfg = cfg || {};
+            /* 这里是另一个 IIFE，取不到 api.js 作用域里的 resolveApiProtocol，
+               所以直接用适配层自己的 detect（它本来就是那一层的实现）。 */
+            const protocol = window.ApiProtocol
+                ? window.ApiProtocol.detect(apiSettings && apiSettings.apiUrl, apiSettings && apiSettings.apiProtocol)
+                : 'openai';
+            const useProtocol = protocol !== 'openai' && window.ApiProtocol;
+
+            const overrides = {
+                max_tokens: cfg.maxTokens,
+                ...(cfg.temperature !== null && cfg.temperature !== undefined ? { temperature: cfg.temperature } : {}),
+                stream: cfg.stream === true
+            };
+            const tools = cfg.tools && cfg.tools.length ? cfg.tools : null;
+            if (tools) {
+                overrides.tools = tools;
+                overrides.tool_choice = 'auto';
+            }
+
+            // 依赖全在 api.js 那个 IIFE 里，这里一律走 ApiModule 取，别指望作用域链
+            const url = ApiModule.buildChatUrl(apiSettings.apiUrl, {
+                protocol,
+                model: apiSettings.modelName,
+                stream: overrides.stream === true
+            });
+
+            // 非 OpenAI 协议交给适配层换算（Claude / Gemini 都支持工具调用，只是字段名不同）
+            const compat = useProtocol
+                ? window.ApiProtocol.buildBody(apiSettings, messages, overrides, protocol)
+                : null;
+            const payload = compat || {
+                model: apiSettings.modelName,
+                messages,
+                ...ApiModule.getGenerationParameters(apiSettings),
+                ...ApiModule.getThinkingOverrides(apiSettings),
+                ...overrides
+            };
+
+            const headers = ApiModule.applyCustomHeaders(
+                ApiModule.mergeHeaders({ 'Content-Type': 'application/json' }, ApiModule.authHeaders(apiSettings.apiKey, protocol)),
+                apiSettings
+            );
+            return ApiModule.withAutoRetry(apiSettings, () => ApiModule.requestJson(url, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify(payload),
+                _protocol: protocol,
+                _urlBase: apiSettings.apiUrl,
+                _model: apiSettings.modelName
+            }));
+        }
+
+        /** 人设尾巴：餐台说明 + 旧记录索引（只有索引，没有原文） */
+        function buffetMenuBlock(cfg) {
+            const B = window.ChatBuffet;
+            if (!B) return '';
+            let block = B.menuText({
+                rounds: cfg.rounds,
+                friendName: cfg.friendName,
+                allFriends: false
+            });
+            const glimpse = B.glimpseText(cfg.olderRows);
+            if (glimpse) block += '\n\n' + glimpse;
+            return block;
+        }
+
+        /** 本地检索。返回字符串；任何异常都变成「没查到」，绝不让它打断这一轮回复 */
+        function buffetFind(note, ctx) {
+            const B = window.ChatBuffet;
+            if (!B) return '［取餐］本机检索不可用，按你手上现有内容回就行。';
+            try {
+                const res = B.find({
+                    notes: (note.queries || []).map(q => ({
+                        query: q,
+                        since: note.since,
+                        until: note.until,
+                        speaker: note.speaker,
+                        limit: note.limit,
+                        allFriends: note.allFriends
+                    })),
+                    friendId: ctx.friendId,
+                    threadId: ctx.threadId,
+                    threadManager,
+                    friends: friendsData,
+                    remarks: (() => {
+                        try { return JSON.parse(localStorage.getItem('friendSettings') || '{}'); } catch (e) { return {}; }
+                    })(),
+                    myName: myUserName
+                });
+                return res && res.text ? res.text : '［取餐］什么都没查到。';
+            } catch (e) {
+                console.warn('[取餐] 检索失败:', e);
+                return '［取餐］检索出错了，这轮先按你手上现有内容回。';
+            }
+        }
+
         async function callAI(userMessage, options = {}) {
             // 请求一开始就把「这条回复属于谁、属于哪条对话」钉死。
             // 用户中途切到别的角色、或在同一角色下开了新对话，
@@ -28625,10 +30738,23 @@ function estimateUsageFromContext(messagesContext, aiText) {
                 history = history.filter(m => !excludedIds.has(String(m.id)));
             }
 
-            const rounds = chatSettings.maxContextRounds;
-            // 0 表示无限制，保留完整历史；大于 0 则限制轮数
-            if (rounds > 0 && history.length > rounds * 2) {
-                history = history.slice(-rounds * 2);
+            /* 按需取餐（Beta）：开关打开时，历史只留最近几轮，剩下的交给模型自己来取。
+               fullHistory 先留一份「没被裁过」的，检索和旧记录索引都从它身上取 ——
+               否则裁完再查，能查到的就只剩刚发的那几条，等于没开这个功能。 */
+            const buffetOn = chatSettings.enableChatBuffet === true
+                && typeof window.ChatBuffet === 'object'
+                && window.ChatBuffet !== null;
+            const fullHistory = history.slice();
+
+            if (buffetOn) {
+                const keep = buffetRounds(chatSettings) * 2;
+                if (history.length > keep) history = history.slice(-keep);
+            } else {
+                const rounds = chatSettings.maxContextRounds;
+                // 0 表示无限制，保留完整历史；大于 0 则限制轮数
+                if (rounds > 0 && history.length > rounds * 2) {
+                    history = history.slice(-rounds * 2);
+                }
             }
 
 
@@ -28716,7 +30842,7 @@ function estimateUsageFromContext(messagesContext, aiText) {
                     const optimized = PromptOptimizer.buildPrompt(systemPrompt, userMessage, history, replyFriendId);
                     effectiveSystemPrompt = optimized.text;
                     if (optimized.stats.applied) {
-                        console.log(`[对话优化] 提示词块 ${optimized.stats.sent}/${optimized.stats.total}，字符 ${optimized.stats.fullLength} → ${optimized.stats.sentLength}（省 ${optimized.stats.saved}）`);
+                        dbgLog(`[对话优化] 提示词块 ${optimized.stats.sent}/${optimized.stats.total}，字符 ${optimized.stats.fullLength} → ${optimized.stats.sentLength}（省 ${optimized.stats.saved}）`);
                     }
                     window.__lastPromptOptimizeStats = optimized.stats;
                 } catch (e) {
@@ -28740,7 +30866,7 @@ function estimateUsageFromContext(messagesContext, aiText) {
                     worldbookBefore = wbCtx.before;
                     worldbookAfter = wbCtx.after;
                     if (wbCtx.hitCount > 0) {
-                        console.log(`[世界书] 本轮激活 ${wbCtx.hitCount} 个条目`);
+                        dbgLog(`[世界书] 本轮激活 ${wbCtx.hitCount} 个条目`);
                     }
                     // 用户人设描述（Persona）
                     const personaData = WorldBook.getPersonaData();
@@ -28768,6 +30894,41 @@ function estimateUsageFromContext(messagesContext, aiText) {
                 try { return window.AiAttributes?.buildPromptContext?.(replyFriendId) || ''; } catch (e) { return ''; }
             })();
             let fullSystemPrompt = worldbookBefore + effectiveSystemPrompt + attributeContext + affinityContext + memoryContext + knowledgeContext + realTimeContext + worldbookAfter + vnEmotionHint;
+
+            /* ================================================================
+               Beta「按需取餐」：本轮只发最近几轮，更早的记录模型自己来查。
+               取餐说明放在插件注入之前 —— 它属于「本轮怎么工作」的说明，
+               插件（如猫娘指令）仍然压在提示词最尾部（模型对尾部指令更敏感）。
+               真正的检索在 messagesContext 拼好之后才做（见下方「先问一句」那块），
+               因为要拿到完整历史才能算出「哪一段没发给你」。
+               人设尾巴 / 打包失败都不能挡住这轮回复，所以整块 try 包住。
+               ================================================================ */
+            if (buffetOn) {
+                try {
+                    // 已发出去的那几轮之前，还有哪些没发
+                    const dropped = Math.max(0, fullHistory.length - history.length);
+                    const olderRows = window.ChatBuffet.collect({
+                        threadManager,
+                        friends: friendsData,
+                        remarks: (() => {
+                            try { return JSON.parse(localStorage.getItem('friendSettings') || '{}'); } catch (e) { return {}; }
+                        })(),
+                        friendId: replyFriendId,
+                        threadId: replyThreadId,
+                        allFriends: false,
+                        myName: myUserName
+                    }).slice(0, dropped);
+
+                    const block = buffetMenuBlock({
+                        rounds: buffetRounds(chatSettings),
+                        friendName: typeof replyDisplayName === 'function' ? replyDisplayName() : '',
+                        olderRows
+                    });
+                    if (block) fullSystemPrompt += '\n\n' + block;
+                } catch (e) {
+                    console.warn('[取餐] 拼取餐说明失败，本轮按普通模式继续:', e);
+                }
+            }
 
             // ========== 插件提示词注入（如「你也是猫娘喵」） ==========
             // 放在所有站内注入之后、表情包说明之前：插件拿到的是「AI 实际会读到的完整人设」，
@@ -28893,8 +31054,84 @@ ${list}
                 ctxForApi = messagesContext;
             }
 
+            // 取餐请求的上下文：从正式上下文出发，取到东西就往里追加，主线一份都不改
+            let buffetMsgs = ctxForApi;
+
+            /* ================= Beta 按需取餐：先问一句「你要不要查」 =================
+               开启后主对话只带最近几轮，模型想看更早的内容得自己来取。流程：
+
+                 hop 0..N  带着 tools 发一次非流式短请求
+                   · 没要取餐 → 这次就是最终答复，直接落库（省掉一次重复调用）
+                   · 要取餐   → 本地检索，把「assistant 的 tool_calls + tool 的结果」追加进
+                                上下文再问一次；最多 BUFFET_HOPS 跳，最后一跳不再给工具
+                   · 端点不认 tools（400/404/422）→ 本次退回原路径（流式照旧），
+                                并把说明里「你可以调工具」那句去掉
+
+               任何一步异常都只是「取餐没成功」，绝不能让这一轮回复发不出去。 */
+            const BUFFET_HOPS = 2;
+            // 声明放在 try 之外：下面几条分支都要读它，作用域不能只活在 try 里
+            let buffetReply = null;     // 取餐流程拿到的最终响应（OpenAI 形状）
+            let buffetNote = null;      // 模型这一轮要求查的关键词（留档 / 调试用）
+            let buffetText = '';        // 取回来的原文
             try {
-                if (chatSettings.enableStreamingInput !== false) {
+                // 这一家已经证明不认 tools 就别再撞了，直接走普通模式
+                const knownNoTools = noToolsEndpoints.has(endpointKeyOf(apiSettings));
+                if (buffetOn && knownNoTools) {
+                    console.info('[取餐] 当前站点此前已判定不支持工具调用，本轮直接走普通模式');
+                }
+                // 取餐只在开关打开时才尝试；关掉时整块跳过，一行都不执行
+                for (let hop = 0; buffetOn && !knownNoTools && hop <= BUFFET_HOPS; hop++) {
+                    // 1) 探测：带 tools 非流式发一次
+                    let data;
+                    try {
+                        data = await buffetSend(apiSettings, buffetMsgs, {
+                            maxTokens: chatSettings.maxTokens,
+                            temperature: codeModeTemp,
+                            stream: false,
+                            tools: [window.ChatBuffet.toolDef()]
+                        });
+                    } catch (err) {
+                        // 2) 端点不认 tools：本轮退回普通路径，不再逼它
+                        console.warn('[取餐] 探测请求失败，本轮按普通模式继续:', err && err.message ? err.message : err);
+                        // 只有「拒绝工具」才算能力问题；超时、余额、鉴权都不该记进黑名单，
+                        // 否则换个模型回来还得手动清缓存才能恢复
+                        if (window.ChatBuffet.isProbeError(err)) noToolsEndpoints.add(endpointKeyOf(apiSettings));
+                        buffetReply = null;
+                        break;
+                    }
+
+                    // 3) 模型没要取餐：这一次的答复就是最终答复（下面非流式分支会直接用它）
+                    const call = window.ChatBuffet.readCall(data);
+                    if (!call.note) {
+                        buffetReply = data;
+                        break;
+                    }
+
+                    // 4) 它要查：本地检索，把结果塞回去再问一次
+                    buffetNote = call.note;
+                    buffetText = buffetFind(call.note, { friendId: replyFriendId, threadId: replyThreadId });
+                    buffetMsgs = buffetMsgs.concat([
+                        {
+                            role: 'assistant',
+                            content: String(call.text || '').trim() || '（我先翻一下之前的记录）',
+                            tool_calls: [{
+                                id: 'buffet_' + hop,
+                                type: 'function',
+                                function: { name: window.ChatBuffet.TOOL, arguments: JSON.stringify(call.note) }
+                            }]
+                        },
+                        // tool_call_id 里带上工具名：Claude 靠 id 配对，Gemini 只认名字，
+                        // 一个字段同时喂饱两家
+                        { role: 'tool', tool_call_id: window.ChatBuffet.TOOL + '#buffet_' + hop, content: buffetText }
+                    ]);
+                }
+            } catch (e) {
+                console.warn('[取餐] 流程异常，本轮按普通模式继续:', e);
+                buffetReply = null;
+            }
+
+            try {
+                if (chatSettings.enableStreamingInput !== false && !buffetReply) {
                     // 流式响应模式
                     const response = await ApiModule.fetchChat(apiSettings, ctxForApi, {
                         max_tokens: chatSettings.maxTokens,
@@ -29290,26 +31527,65 @@ ${list}
                     if (needsRebuild) {
                         // 移除流式期间的临时气泡（连同它可能已挂上的操作按钮）
                         if (messageDiv.isConnected) messageDiv.remove();
-                        if (stillViewingReply()) persistedSegments.forEach((seg, i) => {
-                            const isFirst = i === 0;
-                            if (seg.type === 'text') {
-                                appendMessageToDOM(
-                                    'other', seg.content, 'text',
-                                    friend.avatar, replyDisplayName(),
-                                    false,
-                                    seg.msg?.id || `${tempMsgId}-t${i}`,
-                                    isFirst ? { elapsedMs, tokenUsage, reasoning: finalReasoning, reasoningMs: finalReasoningMs } : {}
-                                );
-                            } else {
-                                appendMessageToDOM(
-                                    'other', seg.sticker.url, 'image',
-                                    friend.avatar, replyDisplayName(),
-                                    false,
-                                    seg.msg?.id || `${tempMsgId}-s${i}`,
-                                    { _stickerRemark: seg.sticker.remark || '' }
-                                );
-                            }
-                        });
+                        if (stillViewingReply()) {
+                            /* 【修复「空气泡」】
+                               流式期间 persistedSegments 是按 chunk 切的，AI 以引号收尾时
+                               （比如 `"……祝你好梦。"`），最后一块只剩一个引号。
+                               逐段 appendMessageToDOM 会把它渲染成一个只有引号的气泡。
+                               这里先把**连续的文本段合并**，再交给 appendMessageToDOM
+                               内部的分段函数统一切分 —— 它自带短段合并，不会再切出残段。 */
+                            const renderGroups = [];
+                            persistedSegments.forEach((seg) => {
+                                if (seg.type === 'text') {
+                                    const tail = renderGroups[renderGroups.length - 1];
+                                    if (tail && tail.type === 'text') {
+                                        tail.content += seg.content;
+                                        if (!tail.msg && seg.msg) tail.msg = seg.msg;
+                                    } else {
+                                        renderGroups.push({ type: 'text', content: seg.content, msg: seg.msg });
+                                    }
+                                } else {
+                                    renderGroups.push({ type: 'sticker', sticker: seg.sticker, msg: seg.msg });
+                                }
+                            });
+                            /* 再兜一道：纯标点/空白的文本段不单独成气泡。
+                               引号、括号经常被切成孤立一段，渲染出来就是一个空气泡；
+                               能并回上一个文本段就并，整条全是标点时原样保留。 */
+                            const hasReadableChar = (text) => /[0-9A-Za-z\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(String(text || ''));
+                            const displayGroups = [];
+                            renderGroups.forEach((group) => {
+                                if (group.type === 'text') {
+                                    const t = String(group.content || '').trim();
+                                    if (!t) return;
+                                    const prev = displayGroups[displayGroups.length - 1];
+                                    if (!hasReadableChar(t) && prev && prev.type === 'text') {
+                                        prev.content = String(prev.content || '') + t;
+                                        return;
+                                    }
+                                }
+                                displayGroups.push(group);
+                            });
+                            (displayGroups.length ? displayGroups : renderGroups).forEach((group, i) => {
+                                const isFirst = i === 0;
+                                if (group.type === 'text') {
+                                    appendMessageToDOM(
+                                        'other', group.content, 'text',
+                                        friend.avatar, replyDisplayName(),
+                                        false,
+                                        group.msg?.id || `${tempMsgId}-t${i}`,
+                                        isFirst ? { elapsedMs, tokenUsage, reasoning: finalReasoning, reasoningMs: finalReasoningMs } : {}
+                                    );
+                                } else {
+                                    appendMessageToDOM(
+                                        'other', group.sticker.url, 'image',
+                                        friend.avatar, replyDisplayName(),
+                                        false,
+                                        group.msg?.id || `${tempMsgId}-s${i}`,
+                                        { _stickerRemark: group.sticker.remark || '' }
+                                    );
+                                }
+                            });
+                        }
                         // appendMessageToDOM 内部已挂好重新回答/引用/TTS 等按钮，无需再手工添加
                         lastRenderedDiv = null;
                         if (typeof scrollToBottom === 'function') scrollToBottom();
@@ -29381,7 +31657,7 @@ ${list}
                             regenerateBtn.innerHTML = '<i class="ri-refresh-line"></i>';
                             regenerateBtn.title = '重新回答';
                             regenerateBtn.addEventListener('click', () => {
-                                console.log('重新回答按钮点击，messageId:', finalMsgId);
+                                dbgLog('重新回答按钮点击，messageId:', finalMsgId);
                                 regenerateAIResponse(finalMsgId);
                             });
                             actionsDiv.appendChild(regenerateBtn);
@@ -29416,18 +31692,25 @@ ${list}
                     }
                 } else {
                     // 非流式响应模式
-                    const response = await ApiModule.fetchChat(apiSettings, ctxForApi, {
-                        max_tokens: chatSettings.maxTokens,
-                        ...(codeModeTemp !== null ? { temperature: codeModeTemp } : {}),
-                        stream: false
-                    });
+                    /* 取餐流程已经拿到答复时不再发请求：它那次非流式调用本身就是这一轮的答复，
+                       重发一遍纯属白烧钱，而且模型第二次给的答案还不一样。 */
+                    let data;
+                    if (buffetReply) {
+                        data = buffetReply;
+                    } else {
+                        const response = await ApiModule.fetchChat(apiSettings, ctxForApi, {
+                            max_tokens: chatSettings.maxTokens,
+                            ...(codeModeTemp !== null ? { temperature: codeModeTemp } : {}),
+                            stream: false
+                        });
 
-                    if (!response.ok) {
-                        const errData = await response.json();
-                        throw new Error(errData.error?.message || `API Error: ${response.status}`);
+                        if (!response.ok) {
+                            const errData = await response.json();
+                            throw new Error(errData.error?.message || `API Error: ${response.status}`);
+                        }
+
+                        data = await response.json();
                     }
-
-                    const data = await response.json();
                     // let：下面「好感度 AI 自主判定」会把末尾的 [AFF:n] 标记剥离后重新赋值
                     let aiResponse = data.choices[0].message.content;
                     const nonStreamUsage = extractUsage(data);

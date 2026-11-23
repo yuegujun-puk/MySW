@@ -10,7 +10,7 @@
     <title>My SW · 纯前端 AI 角色聊天 - 免注册 · 数据不出本机</title>
     <meta name="description" content="My SW 是完全运行在浏览器里的 AI 角色聊天站：免注册，聊天记录与 API Key 只存在于你自己的设备上。自带预置角色与自定义角色，支持世界书、长期记忆、视觉小说舞台、AI 论坛、插件系统、棋局实验室与语音输入；接上任意 OpenAI 兼容 API 即可开聊。">
     <meta name="keywords" content="AI 聊天,AI 角色扮演,纯前端,免注册,数据不出本机,本地存储,崩坏星穹铁道,视觉小说,世界书,长期记忆,插件系统,AI 论坛,二次创作">
-    <meta name="author" content="用的是猫娘">
+    <meta name="author" content="月蛊菌">
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://mysw-yg.pages.dev/">
 
@@ -40,7 +40,7 @@
       "alternateName": "My SW · 纯前端 AI 角色聊天",
       "url": "https://mysw-yg.pages.dev/",
       "description": "完全运行在浏览器本地的 AI 角色聊天应用：免注册，聊天记录与 API Key 只存本机。",
-      "author": { "@type": "Person", "name": "用的是猫娘", "sameAs": ["https://space.bilibili.com/2000097464"] },
+      "author": { "@type": "Person", "name": "月蛊菌", "sameAs": ["https://space.bilibili.com/2000097464"] },
       "applicationCategory": "EntertainmentApplication",
       "operatingSystem": "Web",
       "inLanguage": "zh-CN",
@@ -66,7 +66,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="My SW">
-    <link rel="apple-touch-icon" href="https://bbs-static.miyoushe.com/static/2026/08/11/8ca0cb781565d2bb8350054bc8c57191_5612658286973808923.png?x-oss-process=image/resize,s_150/quality,q_80/auto-orient,0/interlace,1/format,jpg">
+    <link rel="apple-touch-icon" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
     
     <!-- 预加载关键资源 -->
     <link rel="preload" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" as="style">
@@ -84,7 +84,7 @@
             原来会被 CSP 拦成 "Refused to connect"，用户只看到一句笼统的失败。 -->
     <meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' https:; img-src 'self' data: https: blob:; media-src 'self' https: blob: data: http://127.0.0.1:* http://localhost:*; font-src 'self' https: data:; connect-src 'self' https: http://127.0.0.1:* http://localhost:* http://*.local:*; frame-src https: blob:; object-src 'none'; base-uri 'self'; form-action 'self';">
     
-    <link rel="icon" type="image/jpeg" href="https://bbs-static.miyoushe.com/static/2026/08/11/8ca0cb781565d2bb8350054bc8c57191_5612658286973808923.png?x-oss-process=image/resize,s_150/quality,q_80/auto-orient,0/interlace,1/format,jpg">
+    <link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
     <!-- 首屏外链预连接：jsDelivr（remixicon / marked / DOMPurify 等关键资源）与
          bbs-static（头像、站点图标）提前建连，缩短首屏资源等待（Core Web Vitals）。 -->
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
@@ -112,12 +112,18 @@
          style.css / vn-mode.css / ui-polish.css 中的 backdrop-filter。 -->
         <!-- 语音/视频通话与声音工坊（界面由 voice-lab.js 动态创建，样式单独一份） -->
         <script>
-    /* 提前打上 glass-off：main.js 要等所有脚本跑完才 applyMotionMode，
-       若用户上次关过毛玻璃，首屏会先闪一下磨砂再消失。这里同步读一次设置。 */
+    /* 首屏预置：main.js 要等所有脚本跑完才 applyMotionMode。
+       若用户上次关过毛玻璃、或开着兼容模式，首屏会先闪一下磨砂 /
+       先把动画播一遍再被关掉。这里同步读一次设置，提前把类名挂上。 */
     (function () {
         try {
             var s = JSON.parse(localStorage.getItem('chatSettings') || '{}');
             if (s.glassEffectEnabled === false) document.documentElement.classList.add('glass-off');
+            // 兼容模式：预置 compat-preload（等价于 body.compatibility-mode 的整块规则），
+            // 同时打上 glass-off —— 兼容模式本来就会强制停用磨砂。
+            if (s.enableCompatibilityMode === true) {
+                document.documentElement.classList.add('compat-preload', 'glass-off');
+            }
         } catch (e) {}
     })();
     </script>
@@ -130,6 +136,10 @@
     <!-- 绝区零主题（新艾利都 · 绳网风格，只有深色版）：
          同样排在 mysw-core.css 之后；themeMode='zzz' 时 body 挂 zzz-theme。 -->
     <link rel="stylesheet" href="zzz-theme.css">
+    <!-- DeepSeek 网页版主题（配色与几何取自官方开源的 chat-demo）：
+         浅色 themeMode='ds' → body.ds-theme；深色 themeMode='ds-dark' → body.ds-theme.ds-dark-theme。
+         同样必须排在 mysw-core.css 与其它主题之后。 -->
+    <link rel="stylesheet" href="ds-theme.css">
     <script src="i18n.js"></script>
 </head>
 <body>
@@ -572,6 +582,21 @@
                         <textarea id="api-backup-models" rows="2" placeholder="每行一个，或用逗号分隔。例如：&#10;gpt-4o-mini&#10;deepseek-chat"></textarea>
                         <p style="font-size: 0.75em; color: #888; margin: 4px 0 0;">备用模型只在<strong>当前站点</strong>内切换；若开启轮流请求，本站点全部模型失败后会再换下一个站点。</p>
                     </div>
+                    <!-- 自定义请求头：一些中转站用额外头开关联网搜索 / 传组织 ID。
+                         浏览器禁止的字段（Host/Content-Length/Origin 等）会被静默跳过。 -->
+                    <div class="form-group">
+                        <label for="api-custom-headers">自定义请求头 <span style="font-weight:400;color:#888;">（可选）</span></label>
+                        <p style="font-size:0.78em;color:#888;margin:4px 0 6px;line-height:1.7;">
+                            每行一个 <code>名称: 值</code>。用于服务商/中转站要求额外请求头的场景，比如<b>用某个字段开启联网搜索</b>、传组织 ID、给网关带路由标记。
+                            会同时用于聊天、后台小任务与「测试连接」。<br>
+                            浏览器接管的字段（<code>Host</code>、<code>Content-Length</code>、<code>Origin</code>、<code>Cookie</code>、<code>User-Agent</code> 等）填了也会被忽略。
+                        </p>
+                        <textarea id="api-custom-headers" rows="3" spellcheck="false" placeholder="X-Your-Header: value&#10;# 以 # 或 // 开头的行会被忽略"></textarea>
+                        <p style="font-size:0.74em;color:#7f8492;margin:6px 0 0;line-height:1.7;">
+                            全局生效：切换站点后仍然带这些头。不同站点需要不同头时，切到该站点后改这里再保存。<br>
+                            <b>DeepSeek 的联网搜索不是请求头</b>：一是在 Chat Completions 里声明服务端工具 <code>deepseek_web_search</code>（V4.1-Flash 等模型支持，服务端自己搜），二是独立接口 <code>POST /v1/tools/search</code> / <code>/v1/tools/fetch</code>（Bearer 鉴权，按成功请求计费）。如果某个中转把搜索做成请求头开关，才填在这里。
+                        </p>
+                    </div>
                     <div class="form-group ep-block" style="border-top: 1px dashed #444; padding-top: 15px;">
                         <label>站点列表与请求顺序</label>
                         <p style="font-size: 0.8em; color: #888; margin-bottom: 8px;">
@@ -917,11 +942,11 @@
 
                     <!-- 界面主题选择：点一张卡即刻切换并记住（等价于点侧边栏那个循环按钮，
                          但能直接看见「当前是哪一套」，不用一路点过去）。
-                         五套主题的类名映射写在 mysw-core.js applyThemeMode 里，
-                         各主题的皮分别由 sr-theme.css / zzz-theme.css 提供。 -->
+                         七套主题的类名映射写在 mysw-core.js applyThemeMode 里，
+                         各主题的皮分别由 sr-theme.css / zzz-theme.css / ds-theme.css 提供。 -->
                     <div class="form-group" id="theme-picker-box" style="margin-bottom: 15px;">
                         <label>界面主题</label>
-                        <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">点一下就换，主站和论坛同步生效。星铁与绝区零两套是整站换肤（版式、气泡、按钮一起变）。最后一张「自定义」可以手搓专属配色与聊天背景：点卡片直接使用，点右上角小笔进入主题工坊。</p>
+                        <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">点一下就换，主站和论坛同步生效。星铁、绝区零、DeepSeek 三套是整站换肤（版式、气泡、按钮一起变，DeepSeek 有浅色/深色两版）。最后一张「自定义」可以手搓专属配色与聊天背景：点卡片直接使用，点右上角小笔进入主题工坊。</p>
                         <div class="theme-cards" role="radiogroup" aria-label="界面主题">
                             <button type="button" class="theme-card" data-theme="dark" role="radio" aria-checked="false">
                                 <span class="theme-swatch" style="--sw1:#1a1c23;--sw2:#e6c78a"></span>
@@ -942,6 +967,14 @@
                             <button type="button" class="theme-card" data-theme="zzz" role="radio" aria-checked="false">
                                 <span class="theme-swatch" style="--sw1:#0e0e10;--sw2:#aed437"></span>
                                 <b>绝区零</b><small>绳网·深色</small>
+                            </button>
+                            <button type="button" class="theme-card" data-theme="ds" role="radio" aria-checked="false">
+                                <span class="theme-swatch" style="--sw1:#ffffff;--sw2:#3964fe"></span>
+                                <b>DeepSeek</b><small>白底·蓝按钮</small>
+                            </button>
+                            <button type="button" class="theme-card" data-theme="ds-dark" role="radio" aria-checked="false">
+                                <span class="theme-swatch" style="--sw1:#151517;--sw2:#5686fe"></span>
+                                <b>DeepSeek·深</b><small>中性灰阶</small>
                             </button>
                             <button type="button" class="theme-card" data-theme="custom" role="radio" aria-checked="false">
                                 <span class="theme-swatch" id="custom-theme-swatch" style="--sw1:#262933;--sw2:#8a8f9c"></span>
@@ -1018,6 +1051,7 @@
                             对话消息超过 80 条时，只渲染可视区域附近的内容：页面节点数大幅减少，长对话滚动更流畅，消息较少的会话不受影响。
                             勾选后立即生效（会自动重绘一次）并记住选择；若遇到显示异常（空白、位置跳动），取消勾选即可恢复完整渲染。
                         </p>
+                        <p style="font-size: 0.78em; color: #7f93ab; margin: 6px 0 0;">开启「兼容模式」时会自动打开虚拟滚动；关闭兼容模式后会自动还原成你原来的选择。</p>
                     </div>
 
                     <div class="form-group" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
@@ -1093,13 +1127,11 @@
                     <div class="form-group motion-mode-settings" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
                         <label>动效模式</label>
                         <p style="font-size: 0.85em; color: #888; margin-bottom: 10px;">
-                            兼容模式会关闭所有动画与过渡；？？？模式会换成更高级的弹性动效：弹窗从被点的那个按钮里顺滑展开，关闭时再缩回同一个按钮；
-                            标签页弹性滑动、聊天界面错落入场、新消息按方向滑入。全部是「播一次就停」的动效，静止时不占用 GPU，
-                            因此不会像旧版那样把页面拖卡。
+                            兼容模式不只是关动画：磨砂模糊、常驻合成层、大面积阴影、固定背景与 JS 平滑滚动也会一起停掉 —— 低端机真正掉帧的往往就是这些静止开销。？？？模式会换成更高级的弹性动效：弹窗从被点的那个按钮里顺滑展开，关闭时再缩回同一个按钮；标签页弹性滑动、聊天界面错落入场、新消息按方向滑入。全部是「播一次就停」的动效，静止时不占用 GPU，因此不会像旧版那样把页面拖卡。
                         </p>
                         <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; margin-bottom: 10px;">
                             <input type="checkbox" id="enable-compatibility-mode" style="width: 18px; height: 18px;">
-                            <span>兼容模式（关闭全部动画）</span>
+                            <span>兼容模式（低功耗：关动画 + 关磨砂 + 关阴影 + 关平滑滚动）</span>
                         </label>
                         <label style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
                             <input type="checkbox" id="enable-mystery-mode" style="width: 18px; height: 18px;">
@@ -1120,6 +1152,7 @@
                         <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #444;">
                             <input type="checkbox" id="enable-glass-effect" checked style="width: 18px; height: 18px;">
                             <span>毛玻璃效果（背景模糊）</span>
+                            <span id="glass-compat-hint" hidden style="font-size: 0.85em; color: #c9a45f;">· 兼容模式已自动停用</span>
                         </label>
                         <p style="font-size: 0.8em; color: #888; margin: 6px 0 0;">
                             关闭后，全站所有 <code>backdrop-filter</code> 磨砂模糊（侧边栏、聊天头部、弹窗、视觉小说对话框、世界书小弹窗，
@@ -1731,6 +1764,39 @@
                         </div>
                     </div>
 
+                    <!-- 按需取餐 Beta -->
+                    <div class="form-group" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
+                        <label style="display: flex; align-items: center; gap: 10px; font-size: 1.1em; color: #e6c78a;">
+                            <input type="checkbox" id="enable-chat-buffet" style="width: 18px; height: 18px;">
+                            按需取餐 Beta
+                            <span style="font-size: 0.7em; color: #f0b27a; border: 1px solid #f0b27a; border-radius: 999px; padding: 1px 8px;">实验性</span>
+                        </label>
+                        <p style="font-size: 0.85em; color: #aaa; margin-top: 6px; line-height: 1.6;">
+                            开启后，主对话<b style="color:#e6c78a;">只发最近几轮</b>给模型。更早的记录不上桌，但模型知道自己手上少了什么 ——
+                            当它觉得需要（你说「上次」「之前提过」）时，会自己调用检索工具去本机记录里取那几段回来。<br>
+                            <span style="color:#f0b27a;">代价：</span>要多一次请求判断「要不要查」，回复会慢一点点；
+                            模型不老实、或者中转站不支持工具调用时会自动退回普通模式（只是白等一小会儿）。<br>
+                            <span style="color:#8fd694;">好处：</span>长对话的 token 花费大幅下降，而且不会因为上下文太长被模型「忘掉中间」。
+                        </p>
+
+                        <div id="chat-buffet-options" style="margin-top: 12px; padding: 10px; background: rgba(255,255,255,0.03); border: 1px dashed #555; border-radius: 8px; display: none; flex-direction: column; gap: 8px;">
+                            <div>
+                                <label for="chat-buffet-rounds" style="display:block; margin-bottom:6px; color:#e6c78a; font-size:0.9em;">每轮发给模型的最近对话轮数</label>
+                                <input type="number" id="chat-buffet-rounds" value="3" min="1" max="30"
+                                       style="width:100%; padding:8px; background:#2a2a2a; border:1px solid #444; border-radius:5px; color:#fff; box-sizing:border-box;">
+                                <p style="font-size:0.78em; color:#999; margin-top:4px;">
+                                    一问一答算一轮。这个数字只在开启「按需取餐」时生效，上面那个「历史上下文轮数」此时不再起作用。默认 3。
+                                </p>
+                            </div>
+                            <p style="font-size:0.78em; color:#999; line-height:1.6; margin:0;">
+                                <i class="ri-information-line"></i>
+                                检索只在<b>本机</b>进行，只查当前角色名下的对话（模型可以显式要求翻其他角色）；
+                                被「冻结」的消息不会出现在检索结果里。工具调用走的是标准 function calling，
+                                OpenAI / Claude / Gemini 三种协议都支持。
+                            </p>
+                        </div>
+                    </div>
+
                     <!-- 编辑当前对话上下文 -->
                     <div class="form-group" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
                         <label style="color: #e6c78a; font-size: 1.1em;">编辑当前对话上下文</label>
@@ -1885,6 +1951,11 @@
                         <p style="font-size: 0.9em; color: #888; margin-bottom: 12px; line-height: 1.7;">
                             导出角色卡时可以选哪些格式。这里勾的就是<b style="color:#aaa;">默认勾选</b>；下面的「每次导出都询问」关掉后，点导出会直接按这里的勾选导出，不再弹窗（弹窗里勾「以后都用这些格式」也会把这里关掉）。
                         </p>
+                        <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;color:#ccc;margin-bottom:10px;">
+                            <input type="checkbox" id="char-export-fmt-code" style="width:18px;height:18px;margin-top:2px;accent-color:#e6c78a;flex:0 0 auto;">
+                            <span style="line-height:1.6;"><b style="color:#e6c78a;">分享口令 · 文本</b><br>
+                                <small style="color:#888;">压成一串汉字（deflate 压缩 + 每字 13 位打包），贴到聊天框就能发；对方粘回「粘贴口令」即可还原。默认不带头像。</small></span>
+                        </label>
                         <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;color:#ccc;margin-bottom:10px;">
                             <input type="checkbox" id="char-export-fmt-v2" style="width:18px;height:18px;margin-top:2px;accent-color:#e6c78a;flex:0 0 auto;">
                             <span style="line-height:1.6;"><b style="color:#e6c78a;">酒馆 V2 角色卡 · PNG</b><br>
@@ -2614,6 +2685,11 @@
                                 <span><strong>官方网站</strong><small>功能一览、预置角色、界面预览与社区入口，可以直接发给朋友看</small></span>
                                 <em>打开</em>
                             </a>
+                            <a class="more-link" href="production/index.html" target="_blank" rel="noopener">
+                                <i class="ri-id-card-line"></i>
+                                <span><strong>角色卡工坊</strong><small>告诉 AI「这是哪部作品的谁」，或填一份 OC 设定，就能写出人设与一屏开场白；可保存到本站、导出 JSON，或带去 WorkBuddy 继续改</small></span>
+                                <em>去做卡</em>
+                            </a>
                             <a class="more-link" href="plugin-marketplace.html" target="_blank" rel="noopener">
                                 <i class="ri-puzzle-line"></i>
                                 <span><strong>插件市场</strong><small>主站开着时点「一键导入」即可直接装进本站，也可下载 .js 手动导入</small></span>
@@ -2891,6 +2967,9 @@
                             <button class="btn btn-outline" id="import-char-file-btn" style="width: 100%; justify-content: center;">
                                 <i class="ri-file-upload-line"></i> 导入角色卡 / Skill
                             </button>
+                            <button class="btn btn-outline" id="import-char-code-btn" style="width: 100%; justify-content: center; margin-top: 8px;">
+                                <i class="ri-key-2-line"></i> 粘贴口令导入
+                            </button>
                             <input type="file" id="char-import-upload" accept=".json,.zip,.charx,.card,.png,.md,.markdown,.txt,application/json,application/zip,application/x-zip-compressed,image/png,text/markdown" multiple hidden>
                         </div>
                     </div>
@@ -3095,6 +3174,8 @@
          必须排在 mysw-core.js 之前——表情面板初始化时就要读到 window.__MY_SW_STICKER_PACKS -->
     <script src="sticker-builtin.js"></script>
     <script src="api-protocol.js"></script>
+    <!-- 按需取餐（Beta）：纯逻辑模块，只被 mysw-core.js 调用；加载失败时主程序照常跑 -->
+    <script src="chat-buffet.js"></script>
     <script src="mysw-core.js"></script>
     <!-- AI 属性调节器（设置 → AI 配置）：把「智商 165」这类数值翻译成提示词里的文字。
          与 brand-customize.js 一样不做成可关的 optional —— 关掉只会在设置里留一个死面板。 -->
@@ -3114,6 +3195,9 @@
                 // 用户代码空间的工作台版(v2)：与 user-space.js 配套，可单独关闭；
                 // 关闭后空间页会自动回退经典版，不会白屏。
                 'user-space-workbench.js',
+                // 实验室 · Code 工作台：把工作台那套「真正读写文件」的编码 Agent 搬进主站，
+                // 支持并行只读工具、批量改文件、整批撤销与实时预览；独立文件，关掉不影响聊天。
+                'code-lab.js',
                 // 变量与状态栏：{{getvar}}/{{setvar}} 等宏、AI 变量指令、聊天区顶部状态栏
                 'chat-vars.js',
                 // 森林冰火人 / 创意工坊 / 学习辅导：体积大且默认不加载，保持独立文件，
@@ -3142,6 +3226,10 @@
         el3.src = 'chat-vars.js';
         el3.async = false;
         document.body.appendChild(el3);
+        var el4 = document.createElement('script');
+        el4.src = 'code-lab.js';
+        el4.async = false;
+        document.body.appendChild(el4);
     })();
     </script>
     <!-- 森林冰火人默认不加载：按钮点了没反应会被当成坏按钮。

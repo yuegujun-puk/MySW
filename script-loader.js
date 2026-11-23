@@ -92,6 +92,8 @@
           impact: '实验室里的语音通话 / 视频通话与声音工坊不可用（依赖 TTS / STT 两个模块）。' },
         { file: 'code-mode.js', name: 'Code 模式', group: '实验室', required: false,
           impact: '实验室里的 Code 模式开关消失；写代码时会重新受「单条回复上限」的默认值限制（长代码容易被截断）。' },
+        { file: 'code-lab.js', name: 'Code 工作台', group: '实验室', required: false,
+          impact: '实验室里的「Code 工作台」面板消失，AI 无法直接读写项目文件；已保存的项目与对话仍留在本机，重新开启后继续用。' },
         { file: 'prompt-rewriter.js', name: '提示词改写', group: '增强', required: false,
           impact: '「用 AI 改写提示词」入口失效。已写好的提示词仍会照常使用。' },
         { file: 'context-compressor.js', name: '上下文压缩', group: '增强', required: false,

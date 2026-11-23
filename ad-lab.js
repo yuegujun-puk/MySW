@@ -93,6 +93,10 @@
                「明明开了广告却什么都没有」，看着像功能坏了。 */
             scenes: { main: true, forum: true, docs: true, market: true },
             closeSize: 'medium',
+            /* 外观风格：clean = 目前的清爽样子；cn = 国味（直角粗描边 / 红黄撞色 /
+               描边大字 / 滚动公告 / 限时角标 / 立即领取大按钮）。默认 clean，
+               不改老用户看到的样子。 */
+            visualStyle: 'clean',
             order: 'random',
             popupDelaySec: 30,
             seqCounter: 0,
@@ -267,6 +271,78 @@
         return note;
     }
 
+    /* ---------------- 国味风格（visualStyle = 'cn'） ---------------- */
+
+    function cnStyleOn(config) {
+        return String((config && config.visualStyle) || 'clean') === 'cn';
+    }
+
+    /* 最近一次应用的风格。null = 还没读过配置。
+       这里用缓存而不是每次 loadConfig：面板里刚切、还没保存的风格要能即时预览，
+       否则下一条广告读盘时会把类名改回旧值，用户会以为开关没生效。 */
+    var visualStyleCache = null;
+
+    function applyVisualStyle(config) {
+        try {
+            visualStyleCache = cnStyleOn(config) ? 'cn' : 'clean';
+            document.documentElement.classList.toggle('adlab-style-cn', visualStyleCache === 'cn');
+        } catch (e) { /* 极早期没有 documentElement 也不影响广告 */ }
+    }
+
+    /* 面板里切风格：传了 config 就只改内存 + 即时预览（等点「保存」落盘）；
+       没传就当成外部调用，直接读盘改完写回。 */
+    function setVisualStyle(value, config) {
+        var v = value === 'cn' ? 'cn' : 'clean';
+        if (config) {
+            config.visualStyle = v;
+            applyVisualStyle(config);
+            return v;
+        }
+        try {
+            var latest = loadConfig();
+            latest.visualStyle = v;
+            saveConfig(latest);
+            applyVisualStyle(latest);
+        } catch (e) { }
+        return v;
+    }
+
+    var CN_SURNAMES = ['张', '王', '李', '赵', '刘', '陈', '杨', '黄', '周', '吴'];
+    function cnPhone() {
+        var t = String(Math.floor(Math.random() * 9000) + 1000);
+        return rand(CN_SURNAMES) + '**' + t.slice(0, 2) + '**' + t.slice(2);
+    }
+
+    /* 国味装饰：顶部滚动公告 + 右上角「限时」+ 底部「立即领取」大按钮。
+       文案全是本地拼的，不调模型、不花 token；按钮点下去只会告诉你名额抢完了。 */
+    function decorateCn(host, opts) {
+        opts = opts || {};
+        if (!host) return;
+        if (!opts.noMarquee) {
+            var bar = document.createElement('div');
+            bar.className = 'adlab-cn-marquee';
+            bar.textContent = '🔥 恭喜 ' + cnPhone() + ' 刚刚领取成功，仅剩 '
+                + (2 + Math.floor(Math.random() * 8)) + ' 个名额';
+            host.insertBefore(bar, host.firstChild);
+        }
+        /* 「限时」角标：父元素已经是 position:relative，直接绝对定位到右上角 */
+        var flag = document.createElement('div');
+        flag.className = 'adlab-cn-flag';
+        flag.textContent = '限时';
+        host.appendChild(flag);
+        if (opts.noCta) return;
+        var cta = document.createElement('button');
+        cta.type = 'button';
+        cta.className = 'adlab-cn-cta';
+        cta.innerHTML = '立即领取<small>已有 <span class="adlab-cn-count">'
+            + (100 + Math.floor(Math.random() * 900)) + '</span> 人抢到</small>';
+        cta.addEventListener('click', function (e) {
+            e.stopPropagation();
+            toast('领取失败：名额已被抢完，请明天再来', 'ri-error-warning-line');
+        });
+        host.appendChild(cta);
+    }
+
     function makeClose(config, onClick, opts) {
         opts = opts || {};
         var size = opts.size || closeSizePx(config);
@@ -357,6 +433,11 @@
     }
 
     function ensureStyle() {
+        /* 只在第一次读盘；之后由 setVisualStyle / applyVisualStyle 维护缓存，
+           保证面板里未保存的风格切换也能即时生效。 */
+        if (visualStyleCache === null) {
+            try { applyVisualStyle(loadConfig()); } catch (e) { }
+        }
         if (document.getElementById('adlab-style')) return;
         var style = document.createElement('style');
         style.id = 'adlab-style';
@@ -450,7 +531,72 @@
             '@keyframes adlab-lint-drift{from{transform:translate(0,0)}to{transform:translate(3px,-4px)}}',
             '@keyframes adlab-nest-in{from{opacity:.35;transform:scale(.96)}to{opacity:1;transform:none}}',
             '@keyframes adlab-in{from{opacity:0}to{opacity:1}}',
-            '@keyframes adlab-pop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}'
+            '@keyframes adlab-pop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}',
+
+            /* ================================================================
+               国味风格（visualStyle = 'cn'）
+               ————————————————————————————————————————————————
+               目标不是「好看」，是 2013 年那种信息流广告：直角、粗描边、
+               红黄撞色、大号带描边的字，外加滚动公告 / 限时角标 / 大按钮。
+               全部以 html.adlab-style-cn 开头，默认清爽风格一点不受影响。
+               ================================================================ */
+            'html.adlab-style-cn .adlab-splash,html.adlab-style-cn .adlab-popup-mask{background:rgba(0,0,0,.72);backdrop-filter:none;-webkit-backdrop-filter:none;}',
+            'html.adlab-style-cn .adlab-splash-card,html.adlab-style-cn .adlab-popup-card{width:min(340px,92vw);padding:8px 8px 10px;',
+            '  border-radius:3px;border:3px solid #ff3b30;background:#fff6e0;',
+            '  background-image:radial-gradient(circle at 50% -10%,#fffdf2 0%,#ffe9b8 45%,#ffcf6b 100%);',
+            '  box-shadow:0 0 0 2px #ffd400 inset,0 12px 0 rgba(0,0,0,.28);color:#4a1d00;}',
+            'html.adlab-style-cn .adlab-splash-title{margin:2px 0 8px;padding-right:0;font-size:1.32em;font-weight:900;',
+            '  line-height:1.35;color:#d40000;letter-spacing:.01em;',
+            '  text-shadow:1px 1px 0 #fff,2px 2px 0 #ffd400,3px 3px 0 rgba(0,0,0,.18);}',
+            'html.adlab-style-cn .adlab-splash-text{font-size:.95em;font-weight:700;color:#6b2b00;line-height:1.55;}',
+            'html.adlab-style-cn .adlab-media{border-radius:2px;border:2px solid #ffb300;max-height:38vh;}',
+            'html.adlab-style-cn .adlab-badge{border-radius:2px;background:#ff3b30;color:#fff;',
+            '  box-shadow:0 0 0 1px #fff inset;animation:adlab-cn-blink 1.1s steps(2) infinite;}',
+            'html.adlab-style-cn .adlab-close{top:4px;right:4px;width:18px !important;height:18px !important;border-radius:2px;',
+            '  background:rgba(255,255,255,.85);border:1px solid #e0b060;color:#a06a20;font-size:12px;}',
+            'html.adlab-style-cn .adlab-note{margin-top:6px;font-size:10px;color:#8a5a20;opacity:.9;}',
+            'html.adlab-style-cn .adlab-banner{margin:0;padding:6px 10px;border-radius:0;border:0;border-bottom:2px solid #ff3b30;',
+            '  background:#ffe9a8;background-image:linear-gradient(90deg,#fff3c4,#ffd96a 60%,#ffc94a);',
+            '  box-shadow:0 2px 0 rgba(0,0,0,.18);color:#6b2b00;}',
+            'html.adlab-style-cn .adlab-banner-title{color:#d40000;font-weight:900;text-shadow:1px 1px 0 #fff;}',
+            'html.adlab-style-cn .adlab-banner-text{color:#7a3a00;font-weight:700;opacity:1;}',
+            'html.adlab-style-cn .adlab-banner .adlab-cn-marquee{display:none;}',
+            'html.adlab-style-cn .adlab-banner .adlab-cn-cta{width:auto;margin:0;padding:6px 12px;font-size:.8rem;}',
+            'html.adlab-style-cn .adlab-inline{border-radius:0;border:2px solid #ffb300;border-left:6px solid #ff3b30;',
+            '  background:#fffdf3;color:#4a1d00;box-shadow:none;}',
+            'html.adlab-style-cn .adlab-inline-tag{border-radius:0;background:#ff3b30;color:#fff;}',
+            'html.adlab-style-cn .adlab-inline-title{color:#d40000;font-weight:900;}',
+            'html.adlab-style-cn .adlab-float{border-radius:4px;border:2px solid #ffd400;',
+            '  background:#e01b1b;background-image:linear-gradient(180deg,#ff5a3c,#c40000);color:#fff;',
+            '  font-weight:900;text-shadow:0 1px 0 rgba(0,0,0,.35);animation:adlab-cn-pulse 1.5s ease-in-out infinite;}',
+            'html.adlab-style-cn .adlab-float-card{border-radius:3px;border:3px solid #ff3b30;background:#fff6e0;',
+            '  background-image:radial-gradient(circle at 50% -10%,#fffdf2,#ffe9b8 55%,#ffcf6b);color:#4a1d00;}',
+            'html.adlab-style-cn .adlab-toast{border-radius:3px;background:#d40000;color:#fff;}',
+            'html.adlab-style-cn .adlab-cmt{border-top:2px dashed #ffb300;}',
+            'html.adlab-style-cn .adlab-cmt-name{color:#b35a00;opacity:1;}',
+            'html.adlab-style-cn .adlab-cmt-refresh{border-radius:2px;border-color:#ffb300;color:#b35a00;background:#fff;}',
+            'html.adlab-style-cn .adlab-cmt-av{border-radius:2px;}',
+            'html.adlab-style-cn .adlab-nope{color:#a06a20;}',
+            /* 滚动公告条 */
+            'html.adlab-style-cn .adlab-cn-marquee{margin:-8px -8px 8px;padding:4px 8px;background:#d40000;color:#fff600;',
+            '  font-size:11px;font-weight:800;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.02em;}',
+            /* 右上角「限时」角标 */
+            'html.adlab-style-cn .adlab-cn-flag{position:absolute;top:0;right:0;padding:2px 8px 3px;background:#ff3b30;color:#fff;',
+            '  font-size:11px;font-weight:900;letter-spacing:.08em;border-radius:0 0 0 8px;',
+            '  box-shadow:0 2px 6px rgba(0,0,0,.3);animation:adlab-cn-blink 1.3s steps(2) infinite;}',
+            /* 底部大号行动按钮 */
+            'html.adlab-style-cn .adlab-cn-cta{display:block;width:100%;margin:10px 0 2px;padding:10px 12px;',
+            '  border:2px solid #ffd400;border-radius:3px;background:#e01b1b;',
+            '  background-image:linear-gradient(180deg,#ff5a3c,#c40000);color:#fff;font:inherit;font-size:1rem;',
+            '  font-weight:900;letter-spacing:.12em;cursor:pointer;text-shadow:0 1px 0 rgba(0,0,0,.35);',
+            '  box-shadow:0 3px 0 rgba(0,0,0,.28);animation:adlab-cn-pulse 1.6s ease-in-out infinite;}',
+            'html.adlab-style-cn .adlab-cn-cta:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.28);}',
+            'html.adlab-style-cn .adlab-cn-cta small{display:block;font-size:.68em;font-weight:700;opacity:.9;letter-spacing:0;}',
+            'html.adlab-style-cn .adlab-cn-cta .adlab-cn-count{color:#ffe600;}',
+            '@keyframes adlab-cn-blink{50%{opacity:.45}}',
+            '@keyframes adlab-cn-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}',
+            '@media (prefers-reduced-motion: reduce){html.adlab-style-cn .adlab-badge,html.adlab-style-cn .adlab-cn-flag,',
+            '  html.adlab-style-cn .adlab-cn-cta,html.adlab-style-cn .adlab-float{animation:none !important;}}'
         ].join('');
         document.head.appendChild(style);
     }
@@ -705,6 +851,8 @@
         var nope = makeNope(config, ad, type, close);
         if (nope) card.appendChild(nope);
         card.appendChild(makeNote());
+        /* 国味：公告条 + 限时角标 + 立即领取（放在底部小字之后，像广告的落款） */
+        if (cnStyleOn(config)) decorateCn(card);
 
         mask.appendChild(card);
         /* 点遮罩也算关闭：真实垃圾广告里，点哪儿都是「再来一个」 */
@@ -738,6 +886,8 @@
         bar.appendChild(textWrap);
         buildMedia(ad).then(function (media) { if (media) bar.insertBefore(media, bar.firstChild); });
         decorate(bar, config, { onClose: remove, staticClose: true });
+        /* 国味：banner 只加「限时」角标和右端小按钮，不加公告条（横条没地方放） */
+        if (cnStyleOn(config)) decorateCn(bar, { noMarquee: true });
 
         var nope = makeNope(config, ad, 'banner', remove);
         if (nope) { nope.style.marginTop = '0'; nope.style.flexShrink = '0'; bar.appendChild(nope); }
@@ -787,6 +937,7 @@
             if (nope) card.appendChild(nope);
         }
         card.appendChild(makeNote());
+        if (cnStyleOn(config)) decorateCn(card);
         document.body.appendChild(card);
     }
 
@@ -1044,6 +1195,8 @@
         if (nope) body.appendChild(nope);
 
         decorate(wrap, config, { onClose: closeInline, badge: false });
+        /* 国味：内容广告只贴一个「限时」角标（横幅式的 CTA 会撑坏信息流排版） */
+        if (cnStyleOn(config)) decorateCn(wrap, { noMarquee: true, noCta: true });
         return wrap;
     }
 
@@ -1337,6 +1490,11 @@
                 + '</select></label>'
                 + '<label style="display:flex;align-items:center;gap:6px;">弹窗间隔 <input type="number" data-adlab-delay min="5" max="3600" value="' + (config.popupDelaySec || 30) + '" style="width:70px;"> 秒</label>'
                 + '</div>'
+                + '<div class="adlab-row"><b>广告风格</b>'
+                + '<label class="adlab-chip"><input type="radio" name="adlab-visual" value="clean" data-adlab-visual' + (config.visualStyle !== 'cn' ? ' checked' : '') + '> 清爽（默认）</label>'
+                + '<label class="adlab-chip"><input type="radio" name="adlab-visual" value="cn" data-adlab-visual' + (config.visualStyle === 'cn' ? ' checked' : '') + '> 国味（土味弹窗）</label>'
+                + '</div>'
+                + '<p class="adlab-tip">切到「国味」：直角粗红边 + 红黄渐变底，标题变成红字带黄白描边，弹窗顶上加一条「恭喜张**34**刚刚领取成功，仅剩 N 个名额」的滚动公告，右上角贴闪烁的「限时」，底部换成「立即领取」大按钮（点了只会告诉你名额已抢完）；banner 变成贴边的黄条，内容广告变成白底黄边 + 红底「广告」标签，浮标变成红底黄边的方块。改完点「保存」就永久生效。</p>'
                 + '<h4>流氓设置（阴阳国软）</h4>'
                 + '<p class="laboratory-hint" style="margin-top:0;">照着某些国产 App 的祖传手艺抄的。只在本机、只作用于你自己配的广告，勾上就能体验一下被恶心是什么感觉。</p>'
                 + '<div class="adlab-rogue">'
@@ -1425,6 +1583,16 @@
             closeSel.addEventListener('change', function () { config.closeSize = closeSel.value; });
             var delayInput = box.querySelector('[data-adlab-delay]');
             delayInput.addEventListener('change', function () { config.popupDelaySec = Math.max(5, Number(delayInput.value) || 30); });
+            /* 广告风格：即时预览（html 上挂类名），点「保存」时随整份配置落盘 */
+            box.querySelectorAll('[data-adlab-visual]').forEach(function (input) {
+                input.addEventListener('change', function () {
+                    if (!input.checked) return;
+                    config.visualStyle = setVisualStyle(input.value, config);
+                    toast(config.visualStyle === 'cn'
+                        ? '已切到国味风格，点下面「测试弹窗」就能看到'
+                        : '已切回清爽风格', 'ri-advertisement-line');
+                });
+            });
 
             /* ---- 流氓设置 ---- */
             var closePxInput = box.querySelector('[data-adlab-close-px]');

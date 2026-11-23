@@ -167,3 +167,644 @@
     background: inherit;
     border-top-color: var(--forum-line, #454955);
 }
+
+/* ============================================================
+   浅色主题（body.light-theme）
+   ————————————————————————————————————————————
+   论坛此前只有「默认深色 + 星铁 + 绝区零」三套：星铁 / 绝区零由
+   sr-theme.css / zzz-theme.css 里的 body.forum-page.* 规则接管，
+   而浅色主题一直没有变量覆盖，所以切到浅色后这里仍是深蓝底。
+   下面把变量与写死颜色的几处（弹窗 / 输入框 / 私信 / 评论）一次补齐。
+   ============================================================ */
+body.light-theme.forum-page {
+    --forum-bg: #eef1f7;
+    --forum-panel: #ffffff;
+    --forum-panel2: #f4f6fb;
+    --forum-text: #20242c;
+    --forum-muted: #5a6070;
+    --forum-gold: #8a6d2f;
+    --forum-line: #d8dce6;
+    --forum-font-family: 'Microsoft YaHei', 'PingFang SC', Arial, sans-serif;
+}
+body.light-theme .forum-side,
+body.light-theme .forum-right,
+body.light-theme .forum-side-bottom,
+body.light-theme .forum-right section,
+body.light-theme .comments,
+body.light-theme .role-row,
+body.light-theme .profile-user-row { border-color: #d8dce6; }
+body.light-theme .forum-nav:hover,
+body.light-theme .forum-nav.active { background: #e4e9f2; color: #8a6d2f; }
+body.light-theme .hot-item { color: #20242c; border-bottom-color: #e0e6ef; }
+body.light-theme .post-card { border-color: #d8dce6; }
+body.light-theme .comment { background: #f4f6fb; }
+body.light-theme .forum-modal { background: rgba(30, 34, 44, .36); }
+body.light-theme .forum-dialog {
+    background: #fff;
+    border-color: #d8dce6;
+    box-shadow: 0 18px 48px rgba(30, 34, 44, .16);
+}
+body.light-theme .forum-dialog h2 { color: #8a6d2f; }
+body.light-theme .forum-close { color: #5a6070; }
+body.light-theme .forum-dialog input,
+body.light-theme .forum-dialog textarea,
+body.light-theme .forum-dialog select,
+body.light-theme .forum-search input,
+body.light-theme .forum-toolbar select,
+body.light-theme .dm-composer textarea { background: #fff; border-color: #cfd6e2; color: #20242c; }
+body.light-theme .forum-dialog .modal-actions { background: #fff; border-top-color: #d8dce6; }
+body.light-theme .forum-ghost-btn { background: #fff; border-color: #d8dce6; color: #4a5060; }
+body.light-theme .forum-filter-tip { background: #fff; border-color: #d8dce6; color: #5a6070; }
+body.light-theme .forum-settings-section { border-color: #d8dce6; }
+body.light-theme .dm-layout { background: #f4f6fb; border-color: #d8dce6; }
+body.light-theme .dm-contacts,
+body.light-theme .dm-head,
+body.light-theme .dm-composer { border-color: #d8dce6; }
+body.light-theme .dm-messages { background: #eef1f7; }
+body.light-theme .dm-composer { background: #f4f6fb; }
+body.light-theme .dm-contact:hover,
+body.light-theme .dm-contact.active { background: #e4e9f2; }
+body.light-theme .dm-bubble.other { background: #e4e9f2; color: #20242c; }
+body.light-theme .dm-bubble.mine { background: #d8c9a2; color: #20242c; }
+body.light-theme #forum-toast { background: #fff; color: #20242c; border-color: #8a6d2f; }
+
+/* ============================================================
+   论坛 v3 · 视觉与手感升级
+   ------------------------------------------------------------
+   旧版是「能用」的贴吧风：纯色底、平卡片、hover 只换边框色，
+   点完按钮整块重绘没有任何过渡，和主站那种有光影、有层次的
+   观感差一截。这里全部追加在文件末尾，靠「同特异性后者胜出」
+   覆盖前面的压缩式旧规则，不改任何 DOM 契约（data-* 一个没动），
+   forum.js 的点击委托逻辑完全不受影响。
+   颜色一律走 var(--forum-*)，浅色 / 星铁 / 绝区零皮肤仍能跟着换。
+   ============================================================ */
+
+:root {
+  --fm-radius: 14px;
+  --fm-ease: cubic-bezier(.22, 1.12, .28, 1);
+  --fm-line: rgba(255, 255, 255, .07);
+  --fm-line-strong: rgba(255, 255, 255, .14);
+  --fm-hover: rgba(255, 255, 255, .045);
+  --fm-glow: rgba(230, 199, 138, .3);
+}
+
+/* ---------- 1. 页面底色：两团柔光，别再用一块死板的纯色 ---------- */
+body.forum-page {
+  background:
+    radial-gradient(1100px 520px at 10% -12%, rgba(230, 199, 138, .10), transparent 62%),
+    radial-gradient(900px 460px at 90% -6%, rgba(120, 160, 255, .075), transparent 64%),
+    var(--forum-bg);
+  background-attachment: fixed;
+}
+body.forum-page ::selection { background: rgba(230, 199, 138, .28); color: var(--forum-text); }
+
+/* 滚动条细化，别让系统白条破坏整体色调 */
+.forum-feed::-webkit-scrollbar,
+.forum-side::-webkit-scrollbar,
+.forum-right::-webkit-scrollbar,
+.dm-messages::-webkit-scrollbar,
+.forum-dialog::-webkit-scrollbar { width: 8px; height: 8px; }
+.forum-feed::-webkit-scrollbar-track,
+.forum-side::-webkit-scrollbar-track,
+.forum-right::-webkit-scrollbar-track,
+.dm-messages::-webkit-scrollbar-track,
+.forum-dialog::-webkit-scrollbar-track { background: transparent; }
+.forum-feed::-webkit-scrollbar-thumb,
+.forum-side::-webkit-scrollbar-thumb,
+.forum-right::-webkit-scrollbar-thumb,
+.dm-messages::-webkit-scrollbar-thumb,
+.forum-dialog::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(255, 255, 255, .14); }
+.forum-feed::-webkit-scrollbar-thumb:hover,
+.forum-right::-webkit-scrollbar-thumb:hover,
+.forum-dialog::-webkit-scrollbar-thumb:hover { background: rgba(230, 199, 138, .45); }
+
+/* ---------- 2. 左右侧栏：加一层竖向渐隐 ---------- */
+.forum-side {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .035), transparent 42%), var(--forum-panel);
+  border-right: 1px solid var(--fm-line);
+  padding: 18px 12px;
+}
+.forum-right {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .03), transparent 42%), var(--forum-panel);
+  border-left: 1px solid var(--fm-line);
+}
+.forum-brand {
+  margin: 2px 4px 22px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--fm-line);
+  font-size: 1.28rem;
+  letter-spacing: .5px;
+}
+.forum-brand > i { color: var(--forum-gold); filter: drop-shadow(0 0 10px var(--fm-glow)); }
+.forum-brand a {
+  display: inline-flex; align-items: center; gap: 4px;
+  border-color: var(--fm-line-strong); color: var(--forum-muted);
+  transition: border-color .18s, color .18s, background .18s;
+}
+.forum-brand a:hover { border-color: var(--forum-gold); color: var(--forum-gold); background: rgba(230, 199, 138, .08); }
+
+/* 导航：金色竖条由中间「长出来」，hover 轻推一下 */
+.forum-nav {
+  position: relative;
+  margin-bottom: 2px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  opacity: .82;
+  transition: background .18s ease, color .18s ease, opacity .18s ease, transform .18s var(--fm-ease);
+}
+.forum-nav::before {
+  content: ""; position: absolute; left: 0; top: 50%;
+  width: 3px; height: 0; border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, #f7e6bd, var(--forum-gold));
+  box-shadow: 0 0 10px var(--fm-glow);
+  transform: translateY(-50%);
+  transition: height .24s var(--fm-ease);
+}
+.forum-nav i { font-size: 1.06rem; transition: transform .18s var(--fm-ease); }
+.forum-nav:hover { background: var(--fm-hover); opacity: 1; transform: translateX(2px); }
+.forum-nav:hover i { transform: scale(1.08); }
+.forum-nav.active {
+  background: linear-gradient(90deg, rgba(230, 199, 138, .18), rgba(230, 199, 138, .03));
+  color: var(--forum-gold);
+  opacity: 1;
+  box-shadow: inset 0 0 0 1px rgba(230, 199, 138, .22);
+}
+.forum-nav.active::before { height: 58%; }
+.forum-nav.active i { filter: drop-shadow(0 0 7px var(--fm-glow)); }
+.forum-side-bottom { border-top: 1px solid var(--fm-line); padding-top: 10px; }
+.forum-side-bottom button { color: var(--forum-muted); font-size: .92rem; transition: background .18s, color .18s; }
+.forum-side-bottom button:hover { background: var(--fm-hover); color: var(--forum-gold); }
+
+/* ---------- 3. 顶栏：金色渐变标题 + 细分隔线 ---------- */
+.forum-main { padding: 22px 24px 18px; }
+.forum-main header { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--fm-line); }
+.forum-main h1 {
+  font-size: 1.5rem; letter-spacing: .4px; line-height: 1.25;
+  background: linear-gradient(94deg, var(--forum-text), var(--forum-gold) 62%, #c9a45f);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+.forum-main header p { margin-top: 6px; line-height: 1.6; max-width: 74ch; }
+
+/* 主按钮：香槟金渐变 + 悬停扫光 */
+.forum-primary {
+  position: relative; overflow: hidden;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 16px; border-radius: 10px;
+  background: linear-gradient(135deg, #f3e0b4, var(--forum-gold) 46%, #c9a45f);
+  color: #241f13; font-weight: 700;
+  box-shadow: 0 10px 24px -12px rgba(230, 199, 138, .75), inset 0 1px 0 rgba(255, 255, 255, .5);
+  transition: transform .16s var(--fm-ease), box-shadow .16s, filter .16s;
+}
+.forum-primary::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(110deg, transparent 32%, rgba(255, 255, 255, .5) 46%, transparent 62%);
+  transform: translateX(-130%);
+  transition: transform .62s ease;
+}
+.forum-primary:hover { filter: brightness(1.04); transform: translateY(-1px); box-shadow: 0 14px 30px -12px rgba(230, 199, 138, .9), inset 0 1px 0 rgba(255, 255, 255, .6); }
+.forum-primary:hover::after { transform: translateX(130%); }
+.forum-primary:active { transform: translateY(0) scale(.975); }
+
+/* ---------- 4. 工具栏：一条玻璃横条 ---------- */
+.forum-toolbar {
+  gap: 8px; padding: 8px;
+  border: 1px solid var(--fm-line); border-radius: var(--fm-radius);
+  background: rgba(255, 255, 255, .028);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.forum-search input { background: rgba(0, 0, 0, .18); border-color: var(--fm-line-strong); transition: border-color .18s, box-shadow .18s, background .18s; }
+.forum-search input:focus { background: rgba(0, 0, 0, .26); border-color: var(--forum-gold); box-shadow: 0 0 0 3px rgba(230, 199, 138, .16); }
+.forum-toolbar select { background: rgba(0, 0, 0, .18); border-color: var(--fm-line-strong); transition: border-color .18s, box-shadow .18s; }
+.forum-toolbar select:hover { border-color: rgba(230, 199, 138, .5); }
+.forum-ghost-btn { background: rgba(255, 255, 255, .03); border-color: var(--fm-line-strong); transition: border-color .16s, color .16s, background .16s, transform .16s var(--fm-ease); }
+.forum-ghost-btn:hover { background: rgba(230, 199, 138, .1); border-color: var(--forum-gold); color: var(--forum-gold); }
+
+/* ---------- 5. 阅读进度条（JS 会动态插到 body 顶部） ---------- */
+#forum-progress { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 70; pointer-events: none; }
+#forum-progress i {
+  display: block; height: 100%; width: 0; border-radius: 0 2px 2px 0;
+  background: linear-gradient(90deg, var(--forum-gold), #f7e6bd);
+  box-shadow: 0 0 12px rgba(230, 199, 138, .8);
+  transition: width .1s linear;
+}
+
+/* ---------- 6. 帖子卡片：有厚度、有悬停反馈、有错开入场 ---------- */
+.forum-feed { padding: 4px 2px 44px; }
+.forum-feed > .post-card { max-width: 940px; margin: 0 auto 14px; }
+
+.post-card {
+  position: relative;
+  overflow: hidden;
+  padding: 18px 20px;
+  border: 1px solid var(--fm-line);
+  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .048), rgba(255, 255, 255, .012) 44%), var(--forum-panel);
+  box-shadow: 0 14px 34px -26px rgba(0, 0, 0, .95);
+  transition: transform .24s var(--fm-ease), border-color .24s, box-shadow .24s;
+}
+/* 左侧金色细条：hover 时从中间展开，给"这张卡被拎起来了"的暗示 */
+.post-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 0;
+  border-radius: 0 3px 3px 0;
+  background: linear-gradient(180deg, #f7e6bd, var(--forum-gold));
+  box-shadow: 0 0 12px var(--fm-glow);
+  transform: translateY(-50%);
+  transition: height .3s var(--fm-ease);
+  pointer-events: none;
+}
+.post-card:hover {
+  transform: translateY(-2px);
+  border-color: rgba(230, 199, 138, .38);
+  box-shadow: 0 20px 44px -26px rgba(0, 0, 0, 1), 0 0 0 1px rgba(230, 199, 138, .1);
+}
+.post-card:hover::before { height: 46%; }
+.post-card:focus-within { border-color: rgba(230, 199, 138, .45); }
+
+/* 入场：按 --i 错开，fill-mode 用 backwards（用 both 会锁死 transform，hover 抬不起来） */
+@keyframes fmCardIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.forum-feed > .post-card {
+  animation: fmCardIn .42s var(--fm-ease) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+/* 作者行 */
+.post-author img {
+  border: 1px solid var(--fm-line-strong);
+  transition: transform .2s var(--fm-ease), border-color .2s, box-shadow .2s;
+}
+.post-author img:hover {
+  transform: scale(1.06);
+  border-color: var(--forum-gold);
+  box-shadow: 0 0 0 3px rgba(230, 199, 138, .18);
+}
+.post-author b { font-size: .95rem; }
+.post-author small { line-height: 1.7; }
+
+.forum-tag {
+  transition: border-color .16s, color .16s;
+  letter-spacing: .2px;
+}
+.post-card:hover .board-tag { border-color: var(--forum-gold); }
+
+.post-card h2 {
+  margin: 12px 0 0;
+  font-size: 1.08rem;
+  line-height: 1.5;
+  letter-spacing: .2px;
+  transition: color .18s;
+}
+.post-card:hover h2 { color: var(--forum-gold); }
+
+.post-text { margin-top: 8px; line-height: 1.78; color: var(--forum-text); }
+/* 预览态：最后一行淡淡淡出，比硬切更像"还有下文" */
+.post-preview .post-clamp {
+  -webkit-mask-image: linear-gradient(180deg, #000 68%, rgba(0, 0, 0, .35) 100%);
+  mask-image: linear-gradient(180deg, #000 68%, rgba(0, 0, 0, .35) 100%);
+}
+.post-image {
+  margin-top: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--fm-line);
+  transition: transform .3s var(--fm-ease), border-color .2s;
+}
+.post-card:hover .post-image { border-color: var(--fm-line-strong); }
+
+.post-meta-line { gap: 14px; margin-top: 14px; }
+.post-meta-line span { display: inline-flex; align-items: center; gap: 4px; }
+.post-meta-line i { color: rgba(230, 199, 138, .62); }
+
+/* 操作按钮：从"裸文字"变成可点的小胶囊 */
+.post-actions { gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--fm-line); }
+.post-actions button {
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .035);
+  color: var(--forum-muted);
+  font-size: .82rem;
+  transition: background .16s, color .16s, border-color .16s, transform .16s var(--fm-ease);
+}
+.post-actions button:hover {
+  background: rgba(230, 199, 138, .11);
+  border-color: rgba(230, 199, 138, .3);
+  color: var(--forum-gold);
+  transform: translateY(-1px);
+}
+.post-actions button:active { transform: scale(.95); }
+.post-actions button.liked {
+  color: #ff8fb0;
+  background: rgba(255, 143, 176, .1);
+  border-color: rgba(255, 143, 176, .3);
+}
+.post-actions button.liked i { animation: fmHeartPop .52s var(--fm-ease); }
+.post-actions button.bookmarked {
+  color: #ffcf62;
+  background: rgba(255, 207, 98, .1);
+  border-color: rgba(255, 207, 98, .28);
+}
+.post-actions button.post-delete:hover {
+  background: rgba(240, 107, 120, .12);
+  border-color: rgba(240, 107, 120, .4);
+  color: #f06b78;
+}
+@keyframes fmHeartPop {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.42) rotate(-7deg); }
+  62% { transform: scale(.92) rotate(3deg); }
+  100% { transform: scale(1); }
+}
+
+/* ---------- 7. 筛选条 / 空状态 ---------- */
+.forum-filter-tip {
+  max-width: 940px;
+  margin: 0 auto 12px;
+  padding: 9px 12px;
+  border: 1px solid rgba(230, 199, 138, .24);
+  border-radius: 12px;
+  background: rgba(230, 199, 138, .07);
+  color: var(--forum-text);
+  font-size: .84rem;
+}
+.empty {
+  max-width: 940px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 52px 22px;
+  border: 1px dashed var(--fm-line-strong);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .018);
+  color: var(--forum-muted);
+  text-align: center;
+  line-height: 1.8;
+}
+.empty > i {
+  font-size: 2.1rem;
+  color: rgba(230, 199, 138, .45);
+  filter: drop-shadow(0 0 14px rgba(230, 199, 138, .25));
+}
+.empty p { margin: 0; max-width: 40ch; }
+
+/* ---------- 8. 右侧排行：前三名金银铜 ---------- */
+.forum-right section { margin-bottom: 20px; }
+.forum-right h3 {
+  font-size: .92rem;
+  letter-spacing: .3px;
+  padding-bottom: 8px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--fm-line);
+}
+.forum-right h3 i { color: var(--forum-gold); }
+
+.hot-item, .active-item { padding: 10px 6px; border-radius: 9px; transition: background .16s, color .16s, transform .16s var(--fm-ease); }
+.hot-item:hover, .active-item:hover { background: var(--fm-hover); transform: translateX(2px); }
+.hot-item em, .active-item em {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, .06);
+  color: var(--forum-muted);
+  font-style: normal;
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.hot-item:nth-of-type(1) em, .active-item:nth-of-type(1) em {
+  background: linear-gradient(135deg, #fbeaba, #e6c78a);
+  color: #2a2313;
+  box-shadow: 0 0 12px rgba(230, 199, 138, .45);
+}
+.hot-item:nth-of-type(2) em, .active-item:nth-of-type(2) em { background: linear-gradient(135deg, #e8edf6, #b9c3d4); color: #262c38; }
+.hot-item:nth-of-type(3) em, .active-item:nth-of-type(3) em { background: linear-gradient(135deg, #e7c4a3, #c08a5c); color: #2c1f12; }
+.hot-item small { color: var(--forum-muted); font-size: .72rem; }
+.active-item img { border: 1px solid var(--fm-line-strong); }
+
+/* ---------- 9. 弹窗输入：和其它控件一个语气 ---------- */
+.forum-dialog input, .forum-dialog textarea, .forum-dialog select {
+  transition: border-color .18s, box-shadow .18s;
+}
+.forum-dialog input:focus, .forum-dialog textarea:focus, .forum-dialog select:focus {
+  border-color: var(--forum-gold);
+  box-shadow: 0 0 0 3px rgba(230, 199, 138, .14);
+  outline: none;
+}
+.forum-secondary {
+  border-radius: 10px;
+  transition: border-color .16s, color .16s, background .16s, transform .16s var(--fm-ease);
+}
+.forum-secondary:hover { border-color: var(--forum-gold); color: var(--forum-gold); }
+.forum-secondary:active { transform: scale(.97); }
+
+/* ---------- 10. 帖子详情：正文给足呼吸感 ---------- */
+.post-detail { padding: 24px 26px; }
+.post-detail h2 { margin-top: 14px; font-size: 1.4rem; line-height: 1.45; }
+.post-detail .post-text { margin-top: 12px; font-size: 1rem; line-height: 1.92; }
+.post-detail .post-actions { margin-top: 16px; }
+.post-detail-toolbar { margin-bottom: 14px; }
+.post-detail-toolbar .forum-ghost-btn { padding: 6px 14px; border-radius: 999px; }
+.post-detail-toolbar .forum-ghost-btn.on { color: var(--forum-gold); border-color: rgba(230, 199, 138, .45); background: rgba(230, 199, 138, .08); }
+
+/* ---------- 11. 评论区：楼层徽章 + 楼中楼缩进带 ---------- */
+.comments { margin-top: 20px; }
+.comments > h3 {
+  font-size: .98rem;
+  padding-bottom: 9px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--fm-line);
+}
+.comments > h3 i { color: var(--forum-gold); }
+.comment {
+  padding: 10px 12px;
+  border-radius: 12px;
+  transition: background .18s ease;
+}
+.comment:hover { background: rgba(255, 255, 255, .028); }
+.comment > img {
+  border: 1px solid var(--fm-line-strong);
+  transition: transform .2s var(--fm-ease), border-color .2s;
+}
+.comment > img:hover { transform: scale(1.06); border-color: var(--forum-gold); }
+.comment-head b { font-size: .9rem; }
+.floor-tag {
+  background: rgba(230, 199, 138, .12);
+  border: 1px solid rgba(230, 199, 138, .3);
+  color: var(--forum-gold);
+  border-radius: 6px;
+  font-weight: 600;
+}
+.comment-text { font-size: .92rem; line-height: 1.75; }
+.comment-children {
+  margin-top: 8px;
+  padding-left: 10px;
+  border-left: 2px solid rgba(230, 199, 138, .22);
+}
+.comment-nested {
+  background: rgba(255, 255, 255, .028);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.comment-nested:hover { background: rgba(255, 255, 255, .045); }
+.comment-actions button { transition: color .16s, transform .16s var(--fm-ease); }
+.comment-actions button:hover { transform: translateX(1px); }
+.comment-composer {
+  border: 1px solid var(--fm-line-strong);
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .045), transparent 70%), var(--forum-panel2);
+  padding: 12px;
+}
+.comment-composer textarea {
+  background: rgba(0, 0, 0, .22);
+  border-color: var(--fm-line-strong);
+  border-radius: 10px;
+  transition: border-color .18s, box-shadow .18s;
+}
+.comment-composer textarea:focus { border-color: var(--forum-gold); box-shadow: 0 0 0 3px rgba(230, 199, 138, .14); }
+.comment-composer-actions .forum-primary { padding: 8px 16px; font-size: .84rem; }
+
+/* ---------- 12. 个人主页头部 / 统计 ---------- */
+.profile-stat-plain { line-height: 1.8; }
+
+/* ---------- 13. 窄屏：留白收紧，不要把卡片挤成一条线 ---------- */
+@media (max-width: 900px) {
+  .forum-main { padding: 16px 14px 22px; }
+  .forum-main header { margin-bottom: 12px; padding-bottom: 12px; }
+  .forum-main h1 { font-size: 1.3rem; }
+  .post-card { padding: 15px 15px; border-radius: 14px; }
+  .post-detail { padding: 18px 16px; }
+  .forum-feed { padding-bottom: 84px; }
+}
+@media (max-width: 560px) {
+  .post-card h2 { font-size: 1.02rem; }
+  .post-card:hover { transform: none; }   /* 触屏没有 hover，避免点完留在抬起态 */
+  .post-card::before { display: none; }
+  .post-actions { gap: 6px; }
+  .post-actions button { padding: 6px 9px; }
+  .post-detail h2 { font-size: 1.18rem; }
+  .post-detail .post-text { font-size: .96rem; line-height: 1.85; }
+  .empty { padding: 40px 16px; }
+  .forum-filter-tip { font-size: .8rem; }
+}
+
+/* ---------- 14. 浅色主题：新加的白色光晕在浅底上会发灰，单独覆盖 ----------
+   只针对纯浅色主题；星铁（sr / sr-dark）与绝区零由各自的皮肤文件接管，
+   这里用 :not(.sr-theme) 排除，免得和纸质风皮肤打架。 */
+body.light-theme:not(.sr-theme) {
+  --fm-line: rgba(20, 26, 38, .09);
+  --fm-line-strong: rgba(20, 26, 38, .17);
+  --fm-hover: rgba(20, 26, 38, .05);
+  --fm-glow: rgba(170, 132, 56, .22);
+}
+body.light-theme:not(.sr-theme).forum-page {
+  background:
+    radial-gradient(1000px 480px at 8% -12%, rgba(230, 199, 138, .22), transparent 62%),
+    radial-gradient(820px 420px at 92% -6%, rgba(120, 160, 255, .12), transparent 64%),
+    var(--forum-bg);
+  background-attachment: fixed;
+}
+body.light-theme:not(.sr-theme) .forum-side,
+body.light-theme:not(.sr-theme) .forum-right { background: var(--forum-panel); }
+body.light-theme:not(.sr-theme) .forum-main h1 {
+  background: linear-gradient(94deg, #23282f, #8a6d2f 72%);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+}
+body.light-theme:not(.sr-theme) .post-card {
+  background: linear-gradient(180deg, #fff, #f8fafd 46%);
+  box-shadow: 0 14px 30px -26px rgba(30, 40, 60, .45);
+}
+body.light-theme:not(.sr-theme) .post-card:hover { box-shadow: 0 18px 34px -24px rgba(30, 40, 60, .5); }
+body.light-theme:not(.sr-theme) .forum-toolbar { background: rgba(255, 255, 255, .72); }
+body.light-theme:not(.sr-theme) .forum-search input,
+body.light-theme:not(.sr-theme) .forum-toolbar select { background: #fff; }
+body.light-theme:not(.sr-theme) .post-actions button {
+  background: rgba(20, 26, 38, .045);
+  color: #545c6a;
+}
+body.light-theme:not(.sr-theme) .post-actions button:hover {
+  background: rgba(230, 199, 138, .22);
+  color: #6b5320;
+}
+body.light-theme:not(.sr-theme) .post-actions button.liked { color: #d94f78; background: rgba(217, 79, 120, .1); border-color: rgba(217, 79, 120, .28); }
+body.light-theme:not(.sr-theme) .post-actions button.bookmarked { color: #8a6a12; background: rgba(201, 164, 95, .16); border-color: rgba(201, 164, 95, .34); }
+body.light-theme:not(.sr-theme) .hot-item,
+body.light-theme:not(.sr-theme) .active-item { color: #23282f; }
+body.light-theme:not(.sr-theme) .hot-item em,
+body.light-theme:not(.sr-theme) .active-item em { background: rgba(20, 26, 38, .07); color: #5a6270; }
+body.light-theme:not(.sr-theme) .hot-item:nth-of-type(1) em,
+body.light-theme:not(.sr-theme) .active-item:nth-of-type(1) em { background: linear-gradient(135deg, #f7e2ad, #d9b878); color: #2a2313; }
+body.light-theme:not(.sr-theme) .post-text { color: #23282f; }
+body.light-theme:not(.sr-theme) .comment:hover { background: rgba(20, 26, 38, .035); }
+body.light-theme:not(.sr-theme) .comment-nested { background: rgba(20, 26, 38, .03); }
+body.light-theme:not(.sr-theme) .comment-text { color: #23282f; }
+body.light-theme:not(.sr-theme) .empty { background: rgba(20, 26, 38, .022); color: #5a6270; }
+body.light-theme:not(.sr-theme) .comment-composer { background: linear-gradient(180deg, rgba(255, 255, 255, .9), #f4f6fa); }
+body.light-theme:not(.sr-theme) .comment-composer textarea { background: #fff; color: #23282f; }
+body.light-theme:not(.sr-theme) .forum-nav.active { color: #6b5320; }
+
+/* ---------- 15. 尊重「减少动态效果」 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .forum-feed > .post-card { animation: none !important; }
+  .post-card:hover,
+  .forum-nav:hover,
+  .post-actions button:hover,
+  .hot-item:hover,
+  .active-item:hover { transform: none; }
+  .forum-primary::after { display: none; }
+  .post-actions button.liked i { animation: none; }
+  #forum-progress i { transition: none; }
+}
+
+/* ---------- 16. 渐变标题兜底 ----------
+   不支持 background-clip:text 的浏览器会忽略裁剪，只留下「透明文字」，
+   整行标题会凭空消失。这里显式退回普通字色。 */
+@supports not (background-clip: text) {
+  .forum-main h1 {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    color: var(--forum-text);
+  }
+}
+
+/* ---------- 17. 正文排版 ----------
+   AI 生成的帖子正文是多行文本，此前没有 pre-wrap，换行全被折叠成一段，
+   读起来像一坨字；列表预览也没有行数上限，一篇长贴能把一屏占满。
+   这里统一：正文保留换行、预览最多 4 行、标题最多 2 行。 */
+.post-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  letter-spacing: .1px;
+}
+.post-clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+.post-card h2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* 移动端别用 fixed 背景（iOS 上滚动会重绘、发卡） */
+@media (max-width: 900px) {
+  body.forum-page { background-attachment: scroll; }
+}

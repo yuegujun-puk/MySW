@@ -9,16 +9,16 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "https://bbs-static.miyoushe.com/static/2026/08/11/8ca0cb781565d2bb8350054bc8c57191_5612658286973808923.png?x-oss-process=image/resize,s_150/quality,q_80/auto-orient,0/interlace,1/format,jpg",
-      "sizes": "150x150",
-      "type": "image/jpeg",
-      "purpose": "any maskable"
+      "src": "https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "https://bbs-static.miyoushe.com/static/2026/08/11/8ca0cb781565d2bb8350054bc8c57191_5612658286973808923.png?x-oss-process=image/resize,s_512/quality,q_80/auto-orient,0/interlace,1/format,jpg",
+      "src": "https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png",
       "sizes": "512x512",
-      "type": "image/jpeg",
-      "purpose": "any maskable"
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "categories": ["entertainment", "social"],

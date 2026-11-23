@@ -18,12 +18,12 @@
 </script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https: http://127.0.0.1:* http://localhost:* http://*.local:*; object-src 'none'; base-uri 'self'; form-action 'self'"><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css"><link rel="stylesheet" href="mysw-core.css"><link rel="stylesheet" href="forum.css"><!-- 主题皮肤：必须在 forum.css 之后加载（同特异性下后者胜出）。
      星铁（sr / sr-dark）与绝区零（zzz）两套皮肤都靠 body 上的类名切换，
-     由下面的内联脚本在读 localStorage 后立刻挂上，避免首屏闪一下默认深色。 --><link rel="stylesheet" href="sr-theme.css"><link rel="stylesheet" href="zzz-theme.css"><script>(function(){try{var s=JSON.parse(localStorage.getItem('chatSettings')||'{}');if(s.glassEffectEnabled===false)document.documentElement.classList.add('glass-off');}catch(e){}})();</script><script src="i18n.js"></script></head><body class="forum-page">
+     由下面的内联脚本在读 localStorage 后立刻挂上，避免首屏闪一下默认深色。 --><link rel="stylesheet" href="sr-theme.css"><link rel="stylesheet" href="zzz-theme.css"><link rel="stylesheet" href="ds-theme.css"><script>(function(){try{var s=JSON.parse(localStorage.getItem('chatSettings')||'{}');if(s.glassEffectEnabled===false)document.documentElement.classList.add('glass-off');if(s.enableCompatibilityMode===true)document.documentElement.classList.add('compat-preload','glass-off');}catch(e){}})();</script><script src="i18n.js"></script><link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png"></head><body class="forum-page">
 <!-- 主题引导：论坛是独立页面，不加载 mysw-core.js，所以这里自己读一次
      themeMode 并把 body 类名挂好（与主站 applyThemeMode 的映射完全一致，
      主站切完主题跳转到论坛不会有任何色差）。
      6 种取值：dark 深色 / light 浅色 / sr 星铁·浅 / sr-dark 星铁·深 / zzz 绝区零 / custom 自定义 -->
-<script>(function(){try{var m=localStorage.getItem('themeMode')||'dark';var b=document.body;var t=null;if(m==='custom'){try{t=JSON.parse(localStorage.getItem('myCustomTheme')||'null');}catch(e){t=null;}if(t&&t.base==='light')b.classList.add('light-theme');b.classList.add('custom-theme');}else{b.classList.toggle('light-theme',m==='light'||m==='sr');}b.classList.toggle('sr-theme',m==='sr'||m==='sr-dark');b.classList.toggle('sr-dark-theme',m==='sr-dark');b.classList.toggle('zzz-theme',m==='zzz');document.documentElement.setAttribute('data-theme-mode',m);if(m==='custom'){function H(v){return typeof v==='string'&&/^#[0-9a-f]{3,8}$/i.test(v)?v:'';}var v=t&&t.vars||{};var css='body.custom-theme{';var map={'--forum-bg':H(v.bgPrimary),'--forum-panel':H(v.bgSecondary),'--forum-panel2':H(v.bgTertiary),'--forum-text':H(v.textPrimary),'--forum-muted':H(v.textSecondary),'--forum-gold':H(v.accent)};for(var k in map){if(map[k])css+=k+':'+map[k]+';';}css+='}';if(css.length>24){var st=document.createElement('style');st.id='forum-custom-theme-style';st.textContent=css;document.head.appendChild(st);}}}catch(e){}})();</script>
+<script>(function(){try{var m=localStorage.getItem('themeMode')||'dark';var b=document.body;var t=null;if(m==='custom'){try{t=JSON.parse(localStorage.getItem('myCustomTheme')||'null');}catch(e){t=null;}if(t&&t.base==='light')b.classList.add('light-theme');b.classList.add('custom-theme');}else{b.classList.toggle('light-theme',m==='light'||m==='sr'||m==='ds');}b.classList.toggle('sr-theme',m==='sr'||m==='sr-dark');b.classList.toggle('sr-dark-theme',m==='sr-dark');b.classList.toggle('zzz-theme',m==='zzz');b.classList.toggle('ds-theme',m==='ds'||m==='ds-dark');b.classList.toggle('ds-dark-theme',m==='ds-dark');document.documentElement.setAttribute('data-theme-mode',m);if(m==='custom'){function H(v){return typeof v==='string'&&/^#[0-9a-f]{3,8}$/i.test(v)?v:'';}var v=t&&t.vars||{};var css='body.custom-theme{';var map={'--forum-bg':H(v.bgPrimary),'--forum-panel':H(v.bgSecondary),'--forum-panel2':H(v.bgTertiary),'--forum-text':H(v.textPrimary),'--forum-muted':H(v.textSecondary),'--forum-gold':H(v.accent)};for(var k in map){if(map[k])css+=k+':'+map[k]+';';}css+='}';if(css.length>24){var st=document.createElement('style');st.id='forum-custom-theme-style';st.textContent=css;document.head.appendChild(st);}}}catch(e){}})();</script>
 <div class="forum-shell"><aside class="forum-side"><div class="forum-brand"><i class="ri-discuss-fill"></i> 论坛 <a href="index.html"><i class="ri-message-3-line"></i> 短信</a></div><button class="forum-nav active" data-view="feed"><i class="ri-home-5-line"></i> 推荐</button><button class="forum-nav" data-view="hot"><i class="ri-fire-line"></i> 热门榜</button><button class="forum-nav" data-view="following"><i class="ri-user-heart-line"></i> 关注动态</button><button class="forum-nav" data-view="bookmarks"><i class="ri-bookmark-line"></i> 我的收藏</button><button class="forum-nav" data-view="profile"><i class="ri-user-3-line"></i> 我的主页</button><button class="forum-nav" data-view="messages"><i class="ri-mail-line"></i> 私信</button><div class="forum-side-bottom"><button id="forum-theme" title="切换界面主题（深色 / 浅色 / 星铁·浅 / 星铁·深 / 绝区零 / 自定义）"><i class="ri-palette-line"></i> <span id="forum-theme-label">界面主题</span></button><button id="forum-settings"><i class="ri-settings-4-line"></i> 论坛设置</button><button id="forum-roles"><i class="ri-group-line"></i> 论坛角色</button></div></aside>
 <main class="forum-main"><header><div><h1 id="forum-title">推荐帖子</h1><p id="forum-subtitle">与你的角色一起聊聊吧</p></div><button class="forum-primary" id="new-post"><i class="ri-quill-pen-line"></i> 发帖</button></header>
 <div class="forum-toolbar" id="forum-toolbar">
@@ -43,8 +43,8 @@
    自定义主题的「工坊」在主站设置页里；论坛循环到 custom 但还没有
    搓过主题时自动跳过（并提示去主站创建），避免切到一个空主题。 */
 (function () {
-    var ORDER = ['dark', 'light', 'sr', 'sr-dark', 'zzz', 'custom'];
-    var LABELS = { dark: '深色', light: '浅色', sr: '星铁·浅', 'sr-dark': '星铁·深', zzz: '绝区零', custom: '自定义' };
+    var ORDER = ['dark', 'light', 'sr', 'sr-dark', 'zzz', 'ds', 'ds-dark', 'custom'];
+    var LABELS = { dark: '深色', light: '浅色', sr: '星铁·浅', 'sr-dark': '星铁·深', zzz: '绝区零', ds: 'DeepSeek', 'ds-dark': 'DeepSeek·深', custom: '自定义' };
     var btn = document.getElementById('forum-theme');
     var label = document.getElementById('forum-theme-label');
     if (!btn) return;
@@ -77,6 +77,8 @@
         b.classList.toggle('sr-theme', mode === 'sr' || mode === 'sr-dark');
         b.classList.toggle('sr-dark-theme', mode === 'sr-dark');
         b.classList.toggle('zzz-theme', mode === 'zzz');
+        b.classList.toggle('ds-theme', mode === 'ds' || mode === 'ds-dark');
+        b.classList.toggle('ds-dark-theme', mode === 'ds-dark');
         b.classList.toggle('custom-theme', mode === 'custom');
         applyCustom(mode); // custom 时注入变量；非 custom 时只负责清掉之前注入的样式
         document.documentElement.setAttribute('data-theme-mode', mode);

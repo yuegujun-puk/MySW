@@ -2233,10 +2233,18 @@
             /* 手机视图：侧边栏是浮层，显示栏内关闭按钮 */
             .sidebar-header .sidebar-close-btn { display: flex; }
 
-            /* 同上：为右上角悬浮的切换视图按钮预留 62px，避免遮挡垃圾桶按钮 */
+            /* 为左侧悬浮的菜单按钮预留 50px。
+               右侧不再留 62px：切换视图按钮已经移到第一行（见下方 flex 顺序），
+               再留一块空白会把第一行右半截浪费掉，标题行只剩下一小条可用宽度，
+               后面的工具键被逐行挤到第二行、第三行去。 */
+            /* 用分向写法：padding 简写会把上面 ds-theme 等主题里声明的
+               padding-left（给悬浮菜单让出的 50px）覆盖掉，标题就会顶到屏幕上。 */
             .chat-header {
                 min-height: 56px;
-                padding: 12px max(62px, calc(env(safe-area-inset-right) + 62px)) 12px max(50px, env(safe-area-inset-left));
+                padding-top: 12px;
+                padding-bottom: 12px;
+                padding-right: max(12px, env(safe-area-inset-right));
+                padding-left: max(50px, env(safe-area-inset-left));
                 font-size: 1em;
                 gap: 8px;
             }
@@ -2254,11 +2262,34 @@
             }
 
             /* 手机上聊天头部按钮较多（全屏/摘要/统计/清空），横排会互相挤压；
-               允许换行并让名字区优先收缩，避免出现按钮被挤出屏幕或「错位」观感。 */
+               允许换行并让名字区优先收缩，避免出现按钮被挤出屏幕或「错位」观感。
+               第一行固定是「菜单（悬浮）→ 标题 → 名字 → 视图切换」，其余工具键
+               用 order 排到第二行，这样第一行永远是完整的一行，不再出现
+               一堆图标全堆在标题旁边、名字被挤没的情况。 */
             .chat-header {
                 flex-wrap: wrap;
                 row-gap: 6px;
             }
+            /* 第一行只放会话标题，工具键整组自然落到第二行靠右。
+               改之前的状态：标题 + 名字 + 一堆图标挤在一行，第二行再甩出
+               两三个图标，标题还被挤成一条竖线（手机上看起来就是错位）。
+               名字（#my-display-name）在 DOM 里嵌在工具键那一组 div 里面，
+               用 order 提不出来，所以手机上直接不显示 —— 顶栏已经有会话名，
+               改自己名字在「设置 → 账号」里还有入口。 */
+            .chat-header > #current-friend-name,
+            .chat-header > h2 {
+                order: 1;
+                flex: 0 1 auto;
+                width: auto;
+                max-width: 46vw;
+            }
+            .chat-header #my-display-name { display: none; }
+            /* 直接在第二行开头强制换行：占位块再怎么缩，只要这一行还塞得下
+               一个图标，浏览器就不会换行。这里把「换行」变成确定的排版指令。 */
+            /* 视图切换按钮（绝对定位）在视觉上是第一行最右，顺序上放最后不影响布局 */
+            .chat-header > #view-toggle-btn { order: 9; }
+            /* 其余按钮整组排到第二行，靠右，允许内部继续换行 */
+            .chat-header > div { order: 3; }
             .chat-header > div {
                 display: flex;
                 flex-wrap: wrap;
@@ -4048,14 +4079,63 @@ body.light-theme .search-section-header {
 
 /* ========================================
    动效模式：兼容模式 / ？？？模式
+   ----------------------------------------------------------------
+   兼容模式 = 低功耗渲染管线。
+   只关 animation / transition 远远不够 —— 低端机与集显笔记本真正掉帧的，
+   大多是「静止不动」的那些贵属性。这里一次性收掉五类：
+     1. 磨砂模糊  backdrop-filter 每帧都要采样背后像素，滚动时最贵
+     2. 合成层提示 will-change 常驻会长期占着显存
+     3. 固定背景  background-attachment: fixed 滚动时整屏重绘
+     4. 大面积阴影 弹窗 / 侧栏 / 抽屉那几十 px 的模糊外阴影
+     5. 平滑滚动  CSS 侧在这里，JS 侧（scrollTo / scrollIntoView）
+                 由 mysw-core.js 的 installCompatScrollPatch 降级为瞬时
+   html.compat-preload 是首屏预置：index.html 的 <head> 里按已存设置
+   提前挂上，否则启动会先把动画播一遍再被关掉。
+   注意：阴影只收「大面板」，按钮 / 输入框的小阴影保留 ——
+   全去掉会让层级彻底消失，界面糊成一片，反而更难用。
  */
 body.compatibility-mode,
 body.compatibility-mode *,
 body.compatibility-mode *::before,
-body.compatibility-mode *::after {
+body.compatibility-mode *::after,
+html.compat-preload,
+html.compat-preload *,
+html.compat-preload *::before,
+html.compat-preload *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+    /* 磨砂：连「毛玻璃效果」开关一起兜住，不必再让用户单独去关 */
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    /* 静止画面不需要合成层提示，长期挂着只是白占显存 */
+    will-change: auto !important;
+}
+
+/* 固定背景：滚动时整屏重绘，是长列表掉帧最常见的隐形来源 */
+body.compatibility-mode,
+html.compat-preload body {
+    background-attachment: scroll !important;
+}
+
+/* 大面积外阴影：只针对弹窗 / 侧栏 / 抽屉 / Toast 这类大面板。
+   选择器列的是站内主要面板类名，未命中的页面不受影响。 */
+body.compatibility-mode .modal-content,
+body.compatibility-mode .modal-overlay > *,
+body.compatibility-mode .sidebar,
+body.compatibility-mode .chat-header,
+body.compatibility-mode .context-menu,
+body.compatibility-mode .toast,
+body.compatibility-mode .laboratory-panel,
+body.compatibility-mode .vn-dialogue-box,
+html.compat-preload .modal-content,
+html.compat-preload .sidebar,
+html.compat-preload .chat-header,
+html.compat-preload .context-menu,
+html.compat-preload .toast,
+html.compat-preload .laboratory-panel,
+html.compat-preload .vn-dialogue-box {
+    box-shadow: none !important;
 }
 
 /* ============================================================
@@ -7229,7 +7309,7 @@ body.mystery-mode .settings-tabs .mo-tab-pill {
     left: 0;
     width: var(--mo-pill-w, 0px);
     border-radius: 999px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, .16), rgba(255, 255, 255, .05));
+    background: rgba(255, 255, 255, .10);
     border: 1px solid rgba(230, 199, 138, .5);
     box-shadow: 0 6px 18px rgba(0, 0, 0, .38), 0 0 0 1px rgba(255, 255, 255, .04) inset;
     transform: translate3d(var(--mo-pill-x, 0px), 0, 0);
@@ -8517,7 +8597,7 @@ body.light-theme .lt-diagram { background: #fffdf9; border-color: #d3c6b1; }
     padding: 10px 14px;
     border: 1px solid rgba(230, 199, 138, .55);
     border-radius: 999px;
-    background: linear-gradient(180deg, #4a4030, #38311f);
+    background: #443b2b;
     color: #f3dcae;
     font-size: .9rem;
     cursor: pointer;
@@ -8898,16 +8978,16 @@ body.light-theme .lt-diagram { background: #fffdf9; border-color: #d3c6b1; }
         .plugin-perm-head:hover { background: rgba(230, 199, 138, .1); border-color: rgba(230, 199, 138, .34); }
         .plugin-perm-head > i:first-child { font-size: 1.15rem; flex: 0 0 auto; }
         .plugin-perm-head-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-        .plugin-perm-head-text b { font-size: .96em; color: #f0dfb8; }
+        .plugin-perm-head-text b { font-size: .96em; color: #ecebe6; }
         .plugin-perm-head-text small { font-size: .74em; color: #93939d; }
         .plugin-perm-sum {
             flex: 0 0 auto;
             font-size: .74em;
             padding: 2px 9px;
             border-radius: 999px;
-            background: rgba(230, 199, 138, .13);
-            border: 1px solid rgba(230, 199, 138, .22);
-            color: #cbb98f;
+            background: rgba(255, 255, 255, .06);
+            border: 1px solid rgba(255, 255, 255, .12);
+            color: #c9c9d2;
             white-space: nowrap;
         }
         .plugin-perm-caret { flex: 0 0 auto; transition: transform .18s ease; font-size: 1.05rem; }
@@ -8934,9 +9014,9 @@ body.light-theme .lt-diagram { background: #fffdf9; border-color: #d3c6b1; }
             margin-left: 6px;
             vertical-align: 1px;
         }
-        .perm-risk.low { color: #8fd6a4; background: rgba(98, 199, 132, .14); border: 1px solid rgba(98, 199, 132, .3); }
-        .perm-risk.mid { color: #f0cc86; background: rgba(230, 180, 90, .14); border: 1px solid rgba(230, 180, 90, .3); }
-        .perm-risk.high { color: #f09393; background: rgba(230, 100, 100, .14); border: 1px solid rgba(230, 100, 100, .32); }
+        .perm-risk.low { color: #9dc4a6; background: rgba(126, 176, 140, .10); border: 1px solid rgba(126, 176, 140, .22); }
+        .perm-risk.mid { color: #cdb98f; background: rgba(196, 168, 110, .10); border: 1px solid rgba(196, 168, 110, .22); }
+        .perm-risk.high { color: #d29a9a; background: rgba(196, 110, 110, .10); border: 1px solid rgba(196, 110, 110, .24); }
         .plugin-perm-foot {
             margin: 14px 0 2px;
             padding: 9px 11px;
@@ -8947,7 +9027,7 @@ body.light-theme .lt-diagram { background: #fffdf9; border-color: #d3c6b1; }
             border: 1px dashed rgba(255, 255, 255, .12);
             border-radius: 8px;
         }
-        .plugin-perm-foot i { color: #8fa8d8; }
+        .plugin-perm-foot i { color: #b5a582; }
 
         .plugin-scan-tip {
             margin-top: 8px;
@@ -9091,7 +9171,9 @@ body.light-theme .lt-diagram { background: #fffdf9; border-color: #d3c6b1; }
  */
         .theme-cards {
             display: grid;
-            /* 5 张卡一行放得下就一行（96px 会挤成 4+1，把最小宽度收到 84px） */
+            /* 8 张卡（深色/浅色/星铁×2/绝区零/DeepSeek×2/自定义）在设置面板
+               约 340px 的可用宽度里自动排水：76px 一列正好 4 列两行。
+               标题一律 nowrap（见下），所以不再靠缩小字号去迁就列宽。 */
             grid-template-columns: repeat(auto-fit, minmax(76px, 1fr));
             gap: 8px;
         }
@@ -9112,8 +9194,22 @@ body.light-theme .lt-diagram { background: #fffdf9; border-color: #d3c6b1; }
             transition: border-color .15s, transform .15s, background .15s;
         }
         .theme-card:hover { border-color: var(--accent-gold, #e6c78a); transform: translateY(-1px); }
-        .theme-card b { font-size: .88em; font-weight: 700; white-space: nowrap; }
-        .theme-card small { font-size: .68em; opacity: .62; white-space: nowrap; }
+        /* 标题与副标题都不折行（折行会让同一行卡片高低不齐）。
+           「DeepSeek·深」比「星铁·深」「绝区零」长一截，nowrap + 卡片内边距
+           收窄一点就能放下；真到更窄的容器（手机上）再由 max-width 媒体查询
+           把字号降一档，而不是让它溢出卡片。 */
+        .theme-card b {
+            font-size: .84em;
+            font-weight: 700;
+            white-space: nowrap;
+            letter-spacing: -0.01em;
+        }
+        .theme-card small { font-size: .66em; opacity: .62; white-space: nowrap; }
+        @media (max-width: 520px) {
+            .theme-card { padding: 8px; }
+            .theme-card b { font-size: .78em; }
+            .theme-card small { font-size: .62em; }
+        }
         .theme-swatch {
             width: 100%;
             height: 22px;
@@ -10253,4 +10349,217 @@ img.bubble.message-image {
     background: #fff !important;
     border-radius: 10px;
     box-shadow: 0 2px 10px rgba(0,0,0,.25);
+}
+
+/* ==================================================================
+   主题跟随补丁
+   浅色主题下弹窗遮罩原来是 rgba(0,0,0,.7)，白底上会扣出一块死黑；
+   改成柔和灰蓝。星铁浅主题的特异性更高（body.sr-theme .modal-overlay），
+   不会被这条盖掉。
+   ================================================================== */
+body.light-theme .modal-overlay { background: rgba(30, 34, 44, 0.36); }
+
+/* ==================================================================
+   自定义主题 · 界面贴纸
+   ——————————————————————————————————————————————————————————
+   贴在「界面」上的装饰图（不是聊天表情包）。
+   层本身 pointer-events:none，所以只碍眼、不挡任何操作。
+   ================================================================== */
+.mysw-theme-stickers {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.mysw-theme-sticker {
+    position: absolute;
+    max-width: none;
+    height: auto;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+    filter: drop-shadow(0 8px 20px rgba(0, 0, 0, .32));
+}
+
+/* ---- 工坊里的贴纸列表 ---- */
+.ctw-stickers {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px dashed rgba(255, 255, 255, .12);
+}
+
+.ctw-stickers-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+}
+
+.ctw-stickers-sub {
+    font-size: .74em;
+    color: var(--text-muted, #8b8f9a);
+}
+
+.ctw-sticker-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.ctw-sticker-empty {
+    margin: 0;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px dashed rgba(255, 255, 255, .14);
+    color: var(--text-muted, #8b8f9a);
+    font-size: .76em;
+    text-align: center;
+}
+
+.ctw-sticker {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    padding: 8px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .035);
+    border: 1px solid rgba(255, 255, 255, .08);
+}
+
+.ctw-sticker-thumb {
+    width: 46px;
+    height: 46px;
+    flex: 0 0 46px;
+    object-fit: contain;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, .25);
+}
+
+.ctw-sticker-ctrl {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: .76em;
+    color: var(--text-secondary, #aaa);
+}
+
+.ctw-sticker-ctrl label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.ctw-sticker-ctrl select {
+    padding: 3px 6px;
+    border-radius: 6px;
+    background: var(--bg-tertiary, #2d303a);
+    color: inherit;
+    border: 1px solid rgba(255, 255, 255, .14);
+    font: inherit;
+}
+
+.ctw-sticker-ctrl input[type=range] { width: 82px; }
+
+.ctw-sticker-del {
+    margin-left: auto;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    background: transparent;
+    color: #e07b7b;
+    cursor: pointer;
+}
+
+.ctw-sticker-del:hover {
+    background: rgba(224, 92, 92, .14);
+    border-color: rgba(224, 92, 92, .45);
+}
+
+/* ==================================================================
+   主题贴纸 · 拖拽摆放模式
+   ————————————————————————————————————————————————————————————————
+   进入 body.ctw-placing 后：
+   · 工坊面板退成半透明且不吃点击，贴纸层升到面板之上；
+   · 只有贴纸本体 pointer-events:auto，其余区域仍然点穿；
+   · 顶部浮一条提示条，点「完成摆放」或按 Esc 退出。
+   ================================================================== */
+body.ctw-placing .ctw-modal { pointer-events: none; }
+body.ctw-placing .ctw-dialog { opacity: .22; }
+
+body.ctw-placing .mysw-theme-stickers { z-index: 9400; }
+
+body.ctw-placing .mysw-theme-sticker {
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
+    outline: 1px dashed rgba(230, 199, 138, .55);
+    outline-offset: 3px;
+}
+
+body.ctw-placing .mysw-theme-sticker.dragging {
+    cursor: grabbing;
+    outline-style: solid;
+    outline-color: var(--accent-gold, #e6c78a);
+    filter: drop-shadow(0 16px 36px rgba(0, 0, 0, .55));
+}
+
+.ctw-place-bar {
+    position: fixed;
+    left: 50%;
+    top: 16px;
+    transform: translateX(-50%);
+    z-index: 9500;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    border-radius: 999px;
+    background: rgba(18, 20, 28, .94);
+    border: 1px solid var(--accent-gold, #e6c78a);
+    color: #e9ecf3;
+    font-size: .84em;
+    line-height: 1.2;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, .55);
+    white-space: nowrap;
+}
+
+.ctw-place-bar i { color: var(--accent-gold, #e6c78a); }
+
+.ctw-place-bar button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent-gold, #e6c78a);
+    color: #1b1408;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.ctw-place-bar button:hover { filter: brightness(1.08); }
+
+.ctw-sticker-drag {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    background: transparent;
+    color: var(--accent-gold, #e6c78a);
+    cursor: pointer;
+}
+
+.ctw-sticker-drag:hover {
+    background: rgba(230, 199, 138, .14);
+    border-color: rgba(230, 199, 138, .45);
 }

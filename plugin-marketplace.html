@@ -28,6 +28,8 @@
     try {
         var s = JSON.parse(localStorage.getItem('chatSettings') || '{}');
         if (s.glassEffectEnabled === false) document.documentElement.classList.add('glass-off');
+        /* 兼容模式（与主站共用同一设置项） */
+        if (s.enableCompatibilityMode === true) document.documentElement.classList.add('compat-preload', 'glass-off');
     } catch (e) { }
 })();
 </script>
@@ -61,6 +63,47 @@
     --radius-xl: 16px;
     --font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     --font-mono: 'Consolas', Monaco, 'Courier New', monospace;
+}
+
+/* ---------------- 主题跟随（light / sr / sr-dark / zzz） ----------------
+   插件市场是独立页面，引导脚本按 themeMode 往 body 挂类名，这里重定义变量，
+   顶栏 / 卡片 / 表单 / 弹窗全部跟着换色。自定义主题不在这里处理。 */
+body.light-theme {
+    --bg-primary: #eef1f7; --bg-secondary: #fff; --bg-tertiary: #e9edf5; --bg-card: #fff;
+    --text-primary: #20242c; --text-secondary: #4a5060; --text-muted: #7a8090;
+    --accent-gold: #8a6d2f; --accent-gold-rgb: 138, 109, 47;
+    --accent-blue: #2f6fd0; --accent-green: #1f7a4d;
+    --border-color: rgba(0, 0, 0, .12); --border-soft: rgba(0, 0, 0, .18);
+    --shadow-md: 0 4px 12px rgba(30, 34, 44, .1); --shadow-lg: 0 10px 30px rgba(30, 34, 44, .16);
+    background-image: none;
+}
+body.sr-theme {
+    --bg-primary: #10141f; --bg-secondary: #f4f2f0; --bg-tertiary: #e5e5e5; --bg-card: #f4f2f0;
+    --text-primary: #101114; --text-secondary: #3c3e44; --text-muted: #6b6b6b;
+    --accent-gold: #8c7345; --accent-gold-rgb: 140, 115, 69;
+    --accent-blue: #3f6fae; --accent-green: #3f7a58;
+    --border-color: rgba(89, 85, 86, .4); --border-soft: rgba(89, 85, 86, .55);
+    --shadow-md: 0 6px 18px rgba(20, 24, 38, .3); --shadow-lg: 0 18px 48px rgba(20, 24, 38, .45);
+    background-image: url('sr-assets/sr-bg-main.webp');
+    background-size: cover; background-position: center; background-attachment: fixed;
+}
+body.sr-theme.sr-dark-theme {
+    --bg-primary: #0b0e16; --bg-secondary: #161822; --bg-tertiary: #1d2030; --bg-card: #161822;
+    --text-primary: #eef0f4; --text-secondary: #b9bcc4; --text-muted: #8f96a3;
+    --accent-gold: #d3bb8b; --accent-gold-rgb: 211, 187, 139;
+    --accent-blue: #8db6ff; --accent-green: #8fdcb4;
+    --border-color: rgba(255, 255, 255, .16); --border-soft: rgba(255, 255, 255, .24);
+    --shadow-md: 0 6px 18px rgba(0, 0, 0, .5); --shadow-lg: 0 18px 48px rgba(0, 0, 0, .65);
+    background-image: none;
+}
+body.zzz-theme {
+    --bg-primary: #0a0a0b; --bg-secondary: #0e0e10; --bg-tertiary: #121214; --bg-card: #121214;
+    --text-primary: #f5f5f7; --text-secondary: #c8c8ce; --text-muted: #8a8a92;
+    --accent-gold: #aed437; --accent-gold-rgb: 174, 212, 55;
+    --accent-blue: #6fa8ff; --accent-green: #aed437;
+    --border-color: rgba(255, 255, 255, .12); --border-soft: rgba(255, 255, 255, .22);
+    --shadow-md: 0 10px 28px rgba(0, 0, 0, .65); --shadow-lg: 0 24px 60px rgba(0, 0, 0, .8);
+    background-image: none;
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -544,7 +587,7 @@ a:hover { color: var(--accent-gold); }
 
 .btn-primary {
     flex: 1 1 auto;
-    background: linear-gradient(135deg, #e6c78a, #cfa95f);
+    background: #e6c78a;
     color: #241c0d;
     box-shadow: 0 4px 14px rgba(var(--accent-gold-rgb), .22);
 }
@@ -880,6 +923,20 @@ kbd {
    全部清掉，并把半透明的卡片底色改成不透明，避免"模糊没了但后面
    还是透出来一片"。
    ============================================================ */
+/* 兼容模式（设置 → 界面外观）：本页不加载 mysw-core.css，规则在这里补一份。
+   与 html.glass-off 同时出现时以本段为准，观感与主站一致。 */
+html.compat-preload,
+html.compat-preload *,
+html.compat-preload *::before,
+html.compat-preload *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    will-change: auto !important;
+}
+
 html.glass-off,
 html.glass-off *,
 html.glass-off *::before,
@@ -895,8 +952,11 @@ html.glass-off .mp-toolbar {
 }
 </style>
 <script src="i18n.js"></script><script src="ad-lab.js" defer></script>
+<link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
 </head>
 <body>
+<script>/* 主题引导：插件市场是独立页，按 themeMode 挂 body 类名，与主站一致。 */
+(function(){try{var m=localStorage.getItem('themeMode')||'dark';var b=document.body;b.classList.toggle('light-theme',m==='light'||m==='sr');b.classList.toggle('sr-theme',m==='sr'||m==='sr-dark');b.classList.toggle('sr-dark-theme',m==='sr-dark');b.classList.toggle('zzz-theme',m==='zzz');document.documentElement.setAttribute('data-theme-mode',m);}catch(e){}})();</script>
 
 <!-- ============ 顶栏 ============ -->
 <header class="topbar">

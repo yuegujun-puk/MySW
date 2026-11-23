@@ -1,0 +1,1780 @@
+/**
+ * ds-theme.css — MySW「DeepSeek 网页版」主题（浅色 / 深色两版）
+ * ------------------------------------------------------------------
+ * 配色与几何**不是瞎调的**，全部取自 DeepSeek 官方开源的 web 聊天界面
+ * （chat-demo：src/app/theme.css、components/*.module.css）：
+ *
+ *   底 / 层       bg-base #FFFFFF            layer-2 / 3 = #434347 / #353438（深色态）
+ *     · 浅色 bg-base #FFFFFF、layer-2/3 都是 #FFFFFF、skeleton rgba(0,0,0,.04)
+ *     · 深色 bg-base rgb(21,21,23)、layer-2 rgb(44,44,46)、layer-3 rgb(53,54,56)
+ *   文字          label-primary #0F1115（深色 #F9FAFB）/ secondary #61666B / tertiary #81858C
+ *   强调          brand-primary #3964FE（深色 #5686FE）
+ *                 brand-text 是「蓝字落在浅蓝/灰底上」的那一档，比 brand-primary
+ *                 压深一档（深色态提亮一档），保证 12~14px 小字也过 WCAG AA
+ *   我方气泡      --dsw-specific-bubble：浅色 #EDF3FE、深色 rgb(44,44,46)；圆角 22px
+ *   助手消息      **没有气泡**，正文直接铺在底色上（AssistantMessage 里只有 markdown 与底部操作条）
+ *   侧栏          261px 宽、底色 = sidebar-fill（浅 #F9FAFB / 深 #1B1B1C），
+ *                 与主体只有一条 border-l1（rgba(0,0,0,.04) / rgba(255,255,255,.06)）之隔
+ *   会话项        高 40px、圆角 12px；选中 = sidebar-nav-item-active-accent
+ *                 （浅 #E4EDFD / 深 #353438）+ 文字转 brand-primary-invert
+ *   输入框        24px 圆角、1px border-l2-darkmode-thin、\`specific-input-major\` 底色
+ *                 （浅 #FFFFFF / 深 #2C2C2E），内部 textarea 16px/24px 行高
+ *   发送键        34px 正圆、brand-primary 底、白图标
+ *   代码          行内 markdown-inline-code（浅 #EBEEF2 / 深 #2C2C2E），
+ *                 代码块 markdown-code-block（浅 #F9FAFB / 深 #1B1B1C）+ 12px 圆角
+ *
+ * 版式上与其它第三方游戏主题相反：**不换皮、不加装饰、不留缝**——
+ * DeepSeek 网页端就是一块白/黑画布，侧栏与主体仅隔一条细线。
+ *
+ * 挂 body.ds-theme（浅） / body.ds-theme.ds-dark-theme（深），
+ * 必须在 mysw-core.css 之后加载。
+ */
+
+/* ==================================================================
+   1. 设计令牌（两版共用，按 body 上的类切换色值）
+ */
+body.ds-theme {
+    /* —— 浅色（默认） —— */
+    --ds-bg-base: #ffffff;
+    --ds-bg-layer-2: #ffffff;
+    --ds-bg-layer-3: #ffffff;
+    --ds-bg-skeleton: rgba(0, 0, 0, 0.04);
+    --ds-sidebar-fill: #f9fafb;
+
+    --ds-line-l1: rgba(0, 0, 0, 0.04);
+    --ds-line-l2: rgba(0, 0, 0, 0.10);
+    --ds-line-l3: rgba(0, 0, 0, 0.12);
+
+    --ds-ink: #0f1115;
+    --ds-ink-2: #565b62;
+    --ds-ink-3: #6f737b;
+    --ds-ink-dim: #e1e5ee;
+
+    --ds-brand: #3964fe;
+    --ds-brand-hover: #5686fe;
+    --ds-brand-text: #2a51d6;
+    --ds-brand-soft: #e4edfd;
+    --ds-brand-tint: #edf3fe;
+
+    --ds-bubble-mine: #edf3fe;
+    --ds-hover: rgba(38, 49, 72, 0.06);
+    --ds-hover-accent: rgba(38, 49, 72, 0.14);
+    --ds-active: rgba(38, 49, 72, 0.10);
+    --ds-elevated: #ffffff;
+    --ds-input: #ffffff;
+
+    --ds-code-inline: #ebeef2;
+    --ds-code-block: #f9fafb;
+    --ds-code-banner: #f9fafb;
+
+    --ds-danger: #ec1313;
+    --ds-toast: #353438;
+
+    --ds-scroll: rgba(0, 0, 0, 0.08);
+    --ds-scroll-hover: rgba(0, 0, 0, 0.15);
+
+    /* 圆角：官方只用 12 / 22 / 24 / 100px 这几档 */
+    --ds-r-item: 12px;
+    --ds-r-bubble: 22px;
+    --ds-r-input: 24px;
+    --ds-r-pill: 100px;
+    --ds-r-code: 12px;
+
+    /* 覆盖主站根变量 */
+    --bg-primary: var(--ds-bg-base);
+    --bg-secondary: var(--ds-bg-layer-2);
+    --bg-tertiary: var(--ds-bg-layer-3);
+    --bg-sidebar: var(--ds-sidebar-fill);
+    --text-primary: var(--ds-ink);
+    --text-secondary: var(--ds-ink-2);
+    --text-muted: var(--ds-ink-3);
+    /* 主站的「强调色」被侧栏高亮、按钮、徽标等一起继承，
+       设成 DeepSeek 蓝就等于整站刷蓝；官方界面里蓝只出现在品牌位与主按钮，
+       所以这里给中性墨色，蓝色只逐处点名使用。 */
+    --accent-gold: var(--ds-ink);
+    --accent-gold-rgb: 15, 17, 21;
+    --border-color: var(--ds-line-l2);
+    --border-light: var(--ds-line-l1);
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.10);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 12px;
+    --radius-xl: 22px;
+    --font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', sans-serif;
+
+    --float-btn-bg: rgba(255, 255, 255, 0.92);
+    --float-btn-bg-hover: #ffffff;
+    --float-btn-border: rgba(0, 0, 0, 0.10);
+    --float-btn-text: #61666b;
+    --float-btn-text-hover: #0f1115;
+}
+
+/* —— 深色 —— */
+body.ds-theme.ds-dark-theme {
+    --ds-bg-base: #151517;
+    --ds-bg-layer-2: #2c2c2e;
+    --ds-bg-layer-3: #353438;
+    --ds-bg-skeleton: rgba(255, 255, 255, 0.08);
+    --ds-sidebar-fill: #1b1b1c;
+
+    --ds-line-l1: rgba(255, 255, 255, 0.06);
+    --ds-line-l2: rgba(255, 255, 255, 0.12);
+    --ds-line-l3: rgba(255, 255, 255, 0.16);
+
+    --ds-ink: #f9fafb;
+    --ds-ink-2: #cfd3d6;
+    --ds-ink-3: #adb2b8;
+    --ds-ink-dim: #434347;
+
+    --ds-brand: #5686fe;
+    --ds-brand-hover: #3964fe;
+    --ds-brand-text: #7fa8ff;
+    --ds-brand-soft: #353438;
+    --ds-brand-tint: #282832;
+
+    --ds-bubble-mine: #2c2c2e;
+    --ds-hover: rgba(255, 255, 255, 0.08);
+    --ds-hover-accent: rgba(255, 255, 255, 0.24);
+    --ds-active: rgba(255, 255, 255, 0.14);
+    --ds-elevated: #434347;
+    --ds-input: #2c2c2e;
+
+    --ds-code-inline: #2c2c2e;
+    --ds-code-block: #1b1b1c;
+    --ds-code-banner: #2c2c2e;
+
+    --ds-danger: #f25a5a;
+    --ds-toast: #434347;
+
+    --ds-scroll: rgba(255, 255, 255, 0.15);
+    --ds-scroll-hover: rgba(255, 255, 255, 0.24);
+
+    --accent-gold-rgb: 249, 250, 251;
+    --shadow-lg: 0 12px 32px rgba(0, 0, 0, 0.5);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.3);
+
+    --float-btn-bg: rgba(44, 44, 46, 0.92);
+    --float-btn-bg-hover: #353438;
+    --float-btn-border: rgba(255, 255, 255, 0.12);
+    --float-btn-text: #cfd3d6;
+    --float-btn-text-hover: #f9fafb;
+}
+
+body.ds-theme.mysw-custom-font-on { --my-custom-font: 'MySWCustomUIFont'; }
+
+/* ==================================================================
+   2. 画布与外壳
+   官方是「一整块色底 + 一条细线分隔」，没有卡片、没有阴影、没有外留白。
+ */
+body.ds-theme,
+body.ds-theme.light-theme {
+    background: var(--ds-bg-base);
+    color: var(--ds-ink);
+    font-family: var(--font-family);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+body.ds-theme .app-container {
+    background: var(--ds-bg-base);
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+}
+
+body.ds-theme.fullscreen-mode .app-container { border: none; border-radius: 0; box-shadow: none; }
+
+body.ds-theme ::-webkit-scrollbar { width: 8px; height: 8px; }
+body.ds-theme ::-webkit-scrollbar-track { background: transparent; }
+body.ds-theme ::-webkit-scrollbar-thumb {
+    background: var(--ds-scroll);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+body.ds-theme ::-webkit-scrollbar-thumb:hover { background: var(--ds-scroll-hover); background-clip: padding-box; }
+body.ds-theme ::selection { background: var(--ds-brand-soft); color: var(--ds-ink); }
+body.ds-theme.ds-dark-theme ::selection { background: rgba(86, 134, 254, 0.35); color: #f9fafb; }
+
+/* ==================================================================
+   3. 侧栏（261px、灰白底、右边界一条发丝线）
+ */
+body.ds-theme .sidebar {
+    width: 261px;
+    background: var(--ds-sidebar-fill);
+    background-image: none;
+    border: none;
+    border-right: 1px solid var(--ds-line-l1);
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--ds-ink);
+    padding: 6px 12px 10px;
+}
+
+body.ds-theme .sidebar-header {
+    background: transparent;
+    border-bottom: none;
+    box-shadow: none;
+    color: var(--ds-ink);
+    padding: 12px 2px 10px 4px;
+    margin: 0 0 8px;
+    height: auto;
+}
+
+body.ds-theme .sidebar-header::before { display: none; }
+
+/* 品牌名：官方 appName 是 20px/600 + brand-primary 颜色 */
+body.ds-theme .sidebar-header > i,
+body.ds-theme #sidebar-brand-icon {
+    color: var(--ds-brand);
+    font-size: 20px;
+    width: 22px;
+}
+
+body.ds-theme .sidebar-title,
+body.ds-theme #sidebar-brand-title {
+    color: var(--ds-brand);
+    font-size: 20px;
+    line-height: 22px;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+body.ds-theme .sidebar-header a,
+body.ds-theme .forum-entry {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--ds-r-item);
+    color: var(--ds-ink-2) !important;
+    padding: 4px 8px;
+    box-shadow: none;
+}
+
+body.ds-theme .forum-entry:hover {
+    background: var(--ds-hover);
+    border-color: transparent;
+    color: var(--ds-ink) !important;
+}
+
+body.ds-theme .icon-btn,
+body.ds-theme .small-icon-btn {
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    color: var(--ds-ink-2);
+    box-shadow: none;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+body.ds-theme .icon-btn:hover,
+body.ds-theme .small-icon-btn:hover {
+    background: var(--ds-hover);
+    color: var(--ds-ink);
+    border: none;
+}
+
+body.ds-theme #theme-toggle-btn { color: var(--ds-ink-2); }
+body.ds-theme #theme-toggle-btn:hover { color: var(--ds-ink); }
+
+/* 搜索框：官方是一个无边的浅灰圆角块，聚焦时白底 + 蓝细边 */
+body.ds-theme .search-box-container { margin: 4px 0 10px; }
+
+body.ds-theme .search-box {
+    background: var(--ds-hover);
+    border: 1px solid transparent;
+    border-radius: var(--ds-r-item);
+    color: var(--ds-ink);
+    padding: 8px 12px 8px 34px;
+    font-size: 14px;
+}
+
+body.ds-theme .search-box::placeholder { color: var(--ds-ink-3); }
+body.ds-theme .search-box:hover { background: var(--ds-hover-accent); }
+body.ds-theme .search-box:focus {
+    background: var(--ds-input);
+    border-color: var(--ds-brand);
+    box-shadow: 0 0 0 1px var(--ds-brand);
+    outline: none;
+}
+
+body.ds-theme .search-icon { left: 12px; color: var(--ds-ink-3); }
+
+/* 侧栏分组标题：小号、次级灰，不加底色 */
+body.ds-theme .friend-group-header {
+    background: transparent;
+    border: none;
+    padding: 10px 8px 6px;
+}
+
+body.ds-theme .friend-group-header .group-title {
+    color: var(--ds-ink-3);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+}
+
+body.ds-theme .friend-group-header .group-title i { color: var(--ds-ink-3); }
+body.ds-theme .friend-group-header .group-count {
+    background: var(--ds-hover);
+    color: var(--ds-ink-3);
+    border-radius: var(--ds-r-pill);
+    font-size: 11px;
+}
+
+body.ds-theme .friend-group-header .group-menu-btn {
+    color: var(--ds-ink-3);
+    border-radius: 8px;
+}
+body.ds-theme .friend-group-header .group-menu-btn:hover { background: var(--ds-hover); color: var(--ds-ink); }
+
+/* 会话项：40px 高、12px 圆角；选中是浅蓝底 + 蓝字（官方 SessionItem） */
+body.ds-theme .friend-item {
+    border-radius: var(--ds-r-item);
+    background: transparent;
+    border: none;
+    color: var(--ds-ink);
+    padding: 9px 6px 9px 10px;
+    min-height: 40px;
+    margin: 1px 0;
+    box-shadow: none;
+}
+
+body.ds-theme .friend-item:hover { background: var(--ds-hover); }
+
+body.ds-theme .friend-item.active {
+    background: var(--ds-brand-soft);
+    box-shadow: none;
+    border: none;
+}
+
+body.ds-theme .friend-item.active .friend-name,
+body.ds-theme .friend-item.active span {
+    color: var(--ds-brand) !important;
+    font-weight: 500;
+}
+
+body.ds-theme .friend-item.active i { color: var(--ds-brand) !important; }
+
+body.ds-theme .friend-name {
+    color: var(--ds-ink);
+    font-size: 14px;
+    line-height: 22px;
+    font-weight: 400;
+}
+
+/* 最后一条消息预览（次级灰、比名字小一号） */
+body.ds-theme .friend-item .last-message,
+body.ds-theme .friend-item small {
+    color: var(--ds-ink-3);
+    font-size: 12px;
+}
+
+body.ds-theme .friend-avatar {
+    border-radius: 50%;
+    border: none;
+    box-shadow: none;
+}
+
+body.ds-theme .friend-item.active .friend-avatar {
+    box-shadow: 0 0 0 2px var(--ds-brand-tint);
+    border: none;
+}
+
+body.ds-theme .unread-badge,
+body.ds-theme .friend-unread {
+    background: var(--ds-brand);
+    color: #ffffff;
+    border-radius: var(--ds-r-pill);
+    box-shadow: none;
+    font-weight: 600;
+}
+
+body.ds-theme .friend-pin,
+body.ds-theme .friend-pin i { color: var(--ds-ink-3); }
+
+body.ds-theme .sidebar-footer,
+body.ds-theme .sidebar-tools {
+    background: transparent;
+    border-top: 1px solid var(--ds-line-l1);
+}
+
+body.ds-theme .sidebar-tools button,
+body.ds-theme .sidebar-tools .tool-btn {
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    color: var(--ds-ink-2);
+}
+body.ds-theme .sidebar-tools button:hover,
+body.ds-theme .sidebar-tools .tool-btn:hover {
+    background: var(--ds-hover);
+    color: var(--ds-ink);
+}
+
+body.ds-theme .sidebar .count-label,
+body.ds-theme .sidebar .group-label,
+body.ds-theme .sidebar .section-title {
+    color: var(--ds-ink-3);
+    font-size: 12px;
+}
+
+/* ==================================================================
+   4. 聊天区与顶栏
+ */
+body.ds-theme .chat-area,
+body.ds-theme .chat-area:not(.has-custom-bg),
+body.ds-theme .chat-area.has-custom-bg {
+    background: var(--ds-bg-base) !important;
+    border: none;
+    border-radius: 0;
+    margin: 0;
+    box-shadow: none;
+}
+
+/* 聊天区不能盖一层纹理/遮罩 —— 官方就是纯色 */
+body.ds-theme .chat-area::before,
+body.ds-theme .chat-area::after { display: none !important; }
+
+body.ds-theme .chat-header {
+    background: var(--ds-bg-base);
+    border-bottom: none;
+    border-radius: 0;
+    box-shadow: none;
+    color: var(--ds-ink);
+    /* 左内距跟着「窄屏预留位」走：宽屏 18px，窄屏 50px（给菜单按钮让位）。
+       写在宽屏规则里而不是窄屏里覆盖，是为了避免简写和 max() 打架。 */
+    padding: 12px max(18px, env(safe-area-inset-right)) 6px max(18px, env(safe-area-inset-left));
+    min-height: 60px;
+    height: 60px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+@media (max-width: 768px) {
+    body.ds-theme .chat-header {
+        padding-left: max(50px, env(safe-area-inset-left));
+        padding-right: 10px;
+    }
+}
+
+body.ds-theme .chat-header::before,
+body.ds-theme .chat-header::after { display: none; }
+
+/* 会话标题：14px 加粗（官方 .title 用 font-s-strong-14） */
+body.ds-theme #current-friend-name,
+body.ds-theme .chat-header h2,
+body.ds-theme .chat-header .chat-title {
+    color: var(--ds-ink);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+body.ds-theme #my-display-name {
+    color: var(--ds-ink-2);
+    font-size: 13px;
+    font-weight: 400;
+}
+
+body.ds-theme .chat-header .icon-btn {
+    color: var(--ds-ink-2);
+    border-radius: 10px;
+}
+body.ds-theme .chat-header .icon-btn:hover { background: var(--ds-hover); color: var(--ds-ink); }
+
+body.ds-theme .chat-search-bar {
+    background: var(--ds-bg-layer-2);
+    border: 1px solid var(--ds-line-l1);
+    border-radius: var(--ds-r-item);
+}
+
+body.ds-theme .offline-banner { background: rgba(236, 19, 19, 0.08); color: var(--ds-danger); }
+
+/* 消息列表：官方正文最大宽度 840px 居中，左右 44px 内距 */
+body.ds-theme .chat-messages {
+    background: transparent;
+    padding-left: max(16px, calc((100% - 840px) / 2));
+    padding-right: max(16px, calc((100% - 840px) / 2));
+}
+
+/* ==================================================================
+   5. 消息
+   助手：无气泡，正文直接铺在底色上（和官方一样）；
+   我方：浅蓝 #EDF3FE 气泡、22px 圆角、16px/24px 字号行高。
+ */
+body.ds-theme .message { padding-bottom: 16px; }
+
+body.ds-theme .message .bubble,
+body.ds-theme .message.other .bubble {
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    color: var(--ds-ink) !important;
+    text-shadow: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    font-size: 16px;
+    line-height: 24px;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+body.ds-theme .message.mine .bubble {
+    background: var(--ds-bubble-mine) !important;
+    background-color: var(--ds-bubble-mine) !important;
+    border-radius: var(--ds-r-bubble) !important;
+    padding: 10px 16px !important;
+    color: var(--ds-ink) !important;
+    box-shadow: none !important;
+    font-size: 16px;
+    line-height: 24px;
+}
+
+/* 昵称：官方助手消息不显示昵称（标题在顶栏），这里压成小号次级灰，不抢眼 */
+body.ds-theme .nickname {
+    color: var(--ds-ink-3);
+    font-size: 12px;
+    font-weight: 500;
+    text-shadow: none;
+    opacity: 0.9;
+}
+
+body.ds-theme .message.mine .nickname { color: var(--ds-ink-3); }
+
+body.ds-theme .avatar {
+    border-radius: 50%;
+    border: none;
+    box-shadow: none;
+    background: var(--ds-bg-skeleton);
+}
+
+body.ds-theme .message.mine .avatar { box-shadow: none; border: none; }
+
+body.ds-theme .message-meta,
+body.ds-theme .message-time,
+body.ds-theme .message .meta {
+    color: var(--ds-ink-3);
+    font-size: 12px;
+    text-shadow: none;
+}
+
+/* 系统消息 / 分隔提示：居中细字，无框 */
+body.ds-theme .message.system,
+body.ds-theme .message.system .bubble {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    color: var(--ds-ink-3) !important;
+    font-size: 12px;
+}
+body.ds-theme .message.system .bubble i { color: var(--ds-ink-3); }
+
+/* 消息操作条：图标式灰键，hover 才浮出 */
+body.ds-theme .message-actions { gap: 6px; }
+
+body.ds-theme .message-actions button,
+body.ds-theme .message-actions .ccp-msg-btn,
+body.ds-theme .message-actions .ct-msg-btn,
+body.ds-theme .message-actions .regenerate-btn {
+    background: transparent;
+    border: none;
+    border-radius: 8px;
+    color: var(--ds-ink-3);
+    box-shadow: none;
+    padding: 4px 6px;
+    opacity: 0.85;
+}
+
+body.ds-theme .message-actions button:hover,
+body.ds-theme .message-actions .ccp-msg-btn:hover,
+body.ds-theme .message-actions .ct-msg-btn:hover,
+body.ds-theme .message-actions .regenerate-btn:hover {
+    background: var(--ds-hover);
+    color: var(--ds-ink);
+    border: none;
+}
+
+body.ds-theme .message-image {
+    border-radius: var(--ds-r-item);
+    border: 1px solid var(--ds-line-l1);
+    box-shadow: none;
+}
+
+/* 思考块：官方是一条可折叠的灰字条，没有彩色边框 */
+body.ds-theme details,
+body.ds-theme .thinking-block,
+body.ds-theme .reasoning-block {
+    background: transparent;
+    border: none;
+    color: var(--ds-ink-2);
+}
+
+body.ds-theme details summary { color: var(--ds-ink-2); font-size: 13px; }
+
+/* ==================================================================
+   6. 气泡内富文本 / Markdown
+ */
+body.ds-theme .bubble,
+body.ds-theme .bubble p,
+body.ds-theme .bubble li { color: var(--ds-ink); }
+
+body.ds-theme .bubble h1,
+body.ds-theme .bubble h2,
+body.ds-theme .bubble h3,
+body.ds-theme .bubble h4 { color: var(--ds-ink); }
+
+body.ds-theme .bubble a,
+body.ds-theme .message.mine .bubble a {
+    color: var(--ds-brand-text);
+    text-decoration: none;
+    border-bottom: none;
+}
+body.ds-theme .bubble a:hover { text-decoration: underline; }
+
+body.ds-theme .bubble code,
+body.ds-theme .message.mine .bubble code {
+    background: var(--ds-code-inline) !important;
+    color: var(--ds-ink) !important;
+    border: none;
+    border-radius: 6px;
+    padding: 1px 5px;
+    font-size: 0.875em;
+    font-family: Menlo, Monaco, Consolas, 'Cascadia Mono', 'DejaVu Sans Mono', 'Courier New', monospace;
+}
+
+body.ds-theme .bubble pre,
+body.ds-theme .message .bubble pre {
+    background: var(--ds-code-block) !important;
+    border: 1px solid var(--ds-line-l1);
+    border-radius: var(--ds-r-code);
+    color: var(--ds-ink);
+    box-shadow: none;
+}
+
+body.ds-theme .bubble pre code,
+body.ds-theme .message .bubble pre code {
+    background: transparent !important;
+    color: var(--ds-ink) !important;
+    padding: 0;
+    border-radius: 0;
+}
+
+body.ds-theme .bubble blockquote {
+    border-left: 3px solid var(--ds-line-l3);
+    background: transparent;
+    color: var(--ds-ink-2);
+}
+
+body.ds-theme .bubble table { border-color: var(--ds-line-l2); }
+body.ds-theme .bubble th,
+body.ds-theme .bubble td { border-color: var(--ds-line-l2); }
+body.ds-theme .bubble th { background: var(--ds-code-block); color: var(--ds-ink); }
+
+body.ds-theme .bubble hr { border-color: var(--ds-line-l2); }
+
+/* ==================================================================
+   7. 输入区
+   官方：一个 24px 圆角的输入胶囊（白底 + 发丝边），底部一排圆形/胶囊工具键，
+   右侧 34px 蓝色正圆发送键。
+ */
+body.ds-theme .chat-input-area {
+    background: var(--ds-bg-base);
+    border-top: none;
+    box-shadow: none;
+    padding: 8px 16px 14px;
+    position: relative;
+}
+
+/* 输入区上方一层透明→底色的渐变，消息滚到底时不至于硬切 */
+body.ds-theme .chat-input-area::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: -28px;
+    height: 28px;
+    background: linear-gradient(to bottom, transparent, var(--ds-bg-base));
+    pointer-events: none;
+}
+
+body.ds-theme .chat-input-area textarea,
+body.ds-theme .chat-input-area input:not([type='range']):not([type='checkbox']):not([type='radio']) {
+    background: var(--ds-input) !important;
+    border: 1px solid var(--ds-line-l2) !important;
+    border-radius: var(--ds-r-input) !important;
+    color: var(--ds-ink) !important;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.02), 0 2px 4px rgba(0, 0, 0, 0.04);
+    font-size: 16px;
+    line-height: 24px;
+    padding: 12px 16px;
+    caret-color: var(--ds-brand-text);
+}
+
+body.ds-theme .chat-input-area textarea::placeholder,
+body.ds-theme .chat-input-area input::placeholder { color: var(--ds-ink-3); }
+
+body.ds-theme .chat-input-area textarea:hover,
+body.ds-theme .chat-input-area input:hover { border-color: var(--ds-line-l3) !important; }
+
+body.ds-theme .chat-input-area textarea:focus,
+body.ds-theme .chat-input-area input:focus {
+    border-color: var(--ds-brand) !important;
+    box-shadow: 0 0 0 1px var(--ds-brand), 0 4px 10px rgba(0, 0, 0, 0.03);
+    outline: none;
+}
+
+/* 发送键：34px 正圆、品牌蓝、白图标；禁用态 40% 透明 */
+body.ds-theme #send-btn {
+    background: var(--ds-brand);
+    border: none;
+    border-radius: 50%;
+    color: #ffffff !important;
+    box-shadow: none;
+    flex: 0 0 auto;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.2s ease, opacity 0.2s ease;
+}
+
+body.ds-theme #send-btn i { color: #ffffff !important; font-size: 18px; }
+
+body.ds-theme #send-btn:hover {
+    background: var(--ds-brand-hover);
+    color: #ffffff !important;
+    box-shadow: none;
+}
+
+body.ds-theme #send-btn:disabled,
+body.ds-theme #send-btn.disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* 输入区两侧的小工具键：无边框方形圆角，hover 浅灰 */
+body.ds-theme .chat-input-area .icon-btn,
+body.ds-theme .chat-input-area .small-icon-btn {
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    color: var(--ds-ink-2);
+    width: 34px;
+    height: 34px;
+}
+
+body.ds-theme .chat-input-area .icon-btn:hover,
+body.ds-theme .chat-input-area .small-icon-btn:hover {
+    background: var(--ds-hover);
+    color: var(--ds-ink);
+    border: none;
+}
+
+/* 附件预览：官方是 64px、16px 圆角的小方块 */
+body.ds-theme .pending-attachments { gap: 10px; }
+
+body.ds-theme .pending-attachment-item {
+    border-radius: 16px;
+    border: 1px solid var(--ds-line-l2);
+    background: var(--ds-bg-skeleton);
+    overflow: hidden;
+}
+
+body.ds-theme .pending-attachment-icon { color: var(--ds-ink-3); }
+
+/* 上下文 / 变量条：一行细字，无底色 */
+body.ds-theme .context-token-bar,
+body.ds-theme .vars-bar,
+body.ds-theme #chat-vars-bar,
+body.ds-theme .cv-bar {
+    background: transparent;
+    border: none;
+    color: var(--ds-ink-3);
+    font-size: 12px;
+}
+
+body.ds-theme .context-token-bar a,
+body.ds-theme .context-token-bar button { color: var(--ds-brand-text); }
+
+body.ds-theme .scroll-to-bottom-btn {
+    background: var(--ds-elevated);
+    border: 1px solid var(--ds-line-l2);
+    color: var(--ds-ink-2);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+body.ds-theme .scroll-to-bottom-btn:hover { background: var(--ds-bg-layer-2); color: var(--ds-ink); }
+body.ds-theme .scroll-to-bottom-btn .stb-badge { background: var(--ds-brand); color: #fff; }
+
+/* ==================================================================
+   8. 通用控件：按钮 / 表单 / 开关
+ */
+body.ds-theme .btn,
+body.ds-theme button.primary-btn {
+    border-radius: var(--ds-r-item);
+    border: 1px solid var(--ds-line-l2);
+    background: var(--ds-elevated);
+    color: var(--ds-ink);
+    box-shadow: none;
+    font-size: 14px;
+    font-weight: 500;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+body.ds-theme .btn:hover,
+body.ds-theme button.primary-btn:hover {
+    background: var(--ds-hover);
+    border-color: var(--ds-line-l3);
+    color: var(--ds-ink);
+    box-shadow: none;
+}
+
+body.ds-theme .btn.btn-primary,
+body.ds-theme .btn.btn-success,
+body.ds-theme .btn.btn-test {
+    background: var(--ds-brand);
+    border-color: var(--ds-brand);
+    color: #ffffff;
+}
+
+body.ds-theme .btn.btn-primary:hover,
+body.ds-theme .btn.btn-success:hover,
+body.ds-theme .btn.btn-test:hover {
+    background: var(--ds-brand-hover);
+    border-color: var(--ds-brand-hover);
+    color: #ffffff;
+}
+
+body.ds-theme .btn.btn-outline,
+body.ds-theme .btn.btn-secondary {
+    background: transparent;
+    border-color: var(--ds-line-l2);
+    color: var(--ds-ink-2);
+}
+body.ds-theme .btn.btn-outline:hover,
+body.ds-theme .btn.btn-secondary:hover {
+    background: var(--ds-hover);
+    color: var(--ds-ink);
+    border-color: var(--ds-line-l3);
+}
+
+body.ds-theme .btn.btn-danger {
+    background: transparent;
+    border-color: rgba(236, 19, 19, 0.35);
+    color: var(--ds-danger);
+}
+body.ds-theme .btn.btn-danger:hover {
+    background: rgba(236, 19, 19, 0.08);
+    border-color: var(--ds-danger);
+    color: var(--ds-danger);
+}
+
+body.ds-theme input:not([type='range']):not([type='checkbox']):not([type='radio']),
+body.ds-theme textarea,
+body.ds-theme select {
+    background: var(--ds-input);
+    border: 1px solid var(--ds-line-l2);
+    border-radius: var(--ds-r-item);
+    color: var(--ds-ink);
+    box-shadow: none;
+}
+
+body.ds-theme input::placeholder,
+body.ds-theme textarea::placeholder { color: var(--ds-ink-3); }
+
+body.ds-theme input:focus,
+body.ds-theme textarea:focus,
+body.ds-theme select:focus {
+    border-color: var(--ds-brand) !important;
+    box-shadow: 0 0 0 1px var(--ds-brand);
+    outline: none;
+}
+
+body.ds-theme input[type='checkbox'],
+body.ds-theme input[type='radio'] { accent-color: var(--ds-brand); }
+
+body.ds-theme input[type='range'] { accent-color: var(--ds-brand); }
+
+body.ds-theme .switch,
+body.ds-theme .toggle-switch {
+    background: var(--ds-ink-dim);
+    border-radius: var(--ds-r-pill);
+    border: none;
+}
+body.ds-theme .switch.on,
+body.ds-theme .switch.checked,
+body.ds-theme .toggle-switch.on,
+body.ds-theme .toggle-switch.checked { background: var(--ds-brand); }
+
+body.ds-theme .badge,
+body.ds-theme .tag,
+body.ds-theme .chip {
+    background: var(--ds-hover);
+    border: 1px solid var(--ds-line-l2);
+    color: var(--ds-ink-2);
+    border-radius: var(--ds-r-pill);
+}
+body.ds-theme .badge-danger {
+    background: rgba(236, 19, 19, 0.1);
+    border-color: transparent;
+    color: var(--ds-danger);
+}
+
+body.ds-theme .card,
+body.ds-theme .panel {
+    background: var(--ds-bg-layer-2);
+    border: 1px solid var(--ds-line-l1);
+    border-radius: var(--ds-r-item);
+    box-shadow: none;
+}
+
+/* ==================================================================
+   9. 设置面板 / 弹窗 / 菜单
+ */
+body.ds-theme .settings-panel,
+body.ds-theme .settings-group,
+body.ds-theme .modal-content,
+body.ds-theme .modal-body,
+body.ds-theme .popup-window {
+    background: var(--ds-bg-layer-2);
+    color: var(--ds-ink);
+    border: 1px solid var(--ds-line-l1);
+    border-radius: 16px;
+    box-shadow: var(--shadow-lg);
+}
+
+body.ds-theme .modal-overlay { background: rgba(0, 0, 0, 0.35); backdrop-filter: blur(2px); }
+body.ds-theme.ds-dark-theme .modal-overlay { background: rgba(0, 0, 0, 0.55); }
+
+body.ds-theme .modal-header,
+body.ds-theme .modal-footer {
+    background: transparent;
+    border-color: var(--ds-line-l1);
+    color: var(--ds-ink);
+}
+
+body.ds-theme .modal-header::before { display: none; }
+
+body.ds-theme .modal-content h2,
+body.ds-theme .modal-content h3,
+body.ds-theme .modal-body h3,
+body.ds-theme .modal-header h2,
+body.ds-theme .modal-body h3[style*='e6c78a'],
+body.ds-theme .modal-content h3[style*='e6c78a'] {
+    color: var(--ds-ink) !important;
+    font-weight: 600;
+}
+
+body.ds-theme .settings-tabs,
+body.ds-theme .settings-group-title,
+body.ds-theme .fold-panel-title { color: var(--ds-ink-2); }
+
+body.ds-theme .tab-button {
+    color: var(--ds-ink-2);
+    border-radius: 10px;
+    background: transparent;
+}
+body.ds-theme .tab-button:hover { background: var(--ds-hover); color: var(--ds-ink); }
+body.ds-theme .tab-button.active { background: var(--ds-hover); color: var(--ds-brand-text); font-weight: 600; }
+body.ds-theme .tab-button.active::after { background: var(--ds-brand); }
+
+body.ds-theme .close-modal { color: var(--ds-ink-2); border-radius: 8px; }
+body.ds-theme .close-modal:hover { background: var(--ds-hover); color: var(--ds-ink); }
+
+body.ds-theme .context-menu,
+body.ds-theme .dropdown-menu,
+body.ds-theme .avatar-context-menu,
+body.ds-theme .mention-menu,
+body.ds-theme .global-search-results,
+body.ds-theme .sh-menu {
+    background: var(--ds-bg-layer-2);
+    border: 1px solid var(--ds-line-l2);
+    border-radius: var(--ds-r-item);
+    box-shadow: var(--shadow-lg);
+    color: var(--ds-ink);
+    overflow: hidden;
+}
+
+body.ds-theme .context-menu-item,
+body.ds-theme .dropdown-item,
+body.ds-theme .avatar-menu-item,
+body.ds-theme .mention-menu-item,
+body.ds-theme .command-item,
+body.ds-theme .search-result-item {
+    color: var(--ds-ink);
+    background: transparent;
+    border-radius: 8px;
+}
+
+body.ds-theme .context-menu-item:hover,
+body.ds-theme .dropdown-item:hover,
+body.ds-theme .avatar-menu-item:hover,
+body.ds-theme .mention-menu-item:hover,
+body.ds-theme .mention-menu-item.active,
+body.ds-theme .command-item:hover,
+body.ds-theme .search-result-item:hover {
+    background: var(--ds-hover);
+    color: var(--ds-ink);
+}
+
+body.ds-theme .mention-menu-text small,
+body.ds-theme .search-result-group-title,
+body.ds-theme .search-result-item small { color: var(--ds-ink-3); }
+
+body.ds-theme .toast,
+body.ds-theme .notification {
+    background: var(--ds-toast);
+    color: #f9fafb;
+    border-radius: var(--ds-r-item);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+
+body.ds-theme .typing-indicator,
+body.ds-theme .typing-dot { background: var(--ds-ink-3); }
+body.ds-theme .typing-dot { background: var(--ds-ink-dim); }
+
+body.ds-theme .loading-spinner { border-color: var(--ds-line-l2); border-top-color: var(--ds-brand); }
+
+body.ds-theme .empty-state,
+body.ds-theme .co-hint { color: var(--ds-ink-3); }
+
+/* ==================================================================
+   10. 主题卡片（设置页里自己也要长得像 DeepSeek）
+ */
+body.ds-theme .theme-card {
+    background: var(--ds-bg-layer-2);
+    border: 1px solid var(--ds-line-l2);
+    border-radius: var(--ds-r-item);
+    color: var(--ds-ink);
+    box-shadow: none;
+}
+body.ds-theme .theme-card:hover { border-color: var(--ds-line-l3); background: var(--ds-code-block); }
+body.ds-theme .theme-card.active { border-color: var(--ds-brand); box-shadow: 0 0 0 1px var(--ds-brand); }
+body.ds-theme .theme-card.active::after { background: var(--ds-brand); color: #fff; }
+body.ds-theme .theme-card small { color: var(--ds-ink-3); }
+body.ds-theme .theme-swatch { border-radius: 8px; border: 1px solid var(--ds-line-l2); }
+
+/* ==================================================================
+   11. 角色卡 / 市场 / 论坛（主站内的这些面板一并换色）
+ */
+body.ds-theme .character-card,
+body.ds-theme .character-item,
+body.ds-theme .market-card,
+body.ds-theme .plugin-card,
+body.ds-theme .cm-card,
+body.ds-theme .si-card,
+body.ds-theme .plugin-settings-item,
+body.ds-theme .option-btn,
+body.ds-theme .quick-reply-btn {
+    background: var(--ds-bg-layer-2);
+    border: 1px solid var(--ds-line-l1);
+    border-radius: var(--ds-r-item);
+    color: var(--ds-ink);
+    box-shadow: none;
+}
+
+body.ds-theme .character-card:hover,
+body.ds-theme .character-item:hover,
+body.ds-theme .market-card:hover,
+body.ds-theme .plugin-card:hover,
+body.ds-theme .cm-card:hover,
+body.ds-theme .si-card:hover,
+body.ds-theme .plugin-settings-item:hover,
+body.ds-theme .option-btn:hover,
+body.ds-theme .quick-reply-btn:hover {
+    background: var(--ds-code-block);
+    border-color: var(--ds-line-l2);
+}
+
+body.ds-theme .character-item.active {
+    background: var(--ds-brand-soft);
+    border-color: var(--ds-brand);
+    color: var(--ds-brand-text);
+}
+body.ds-theme .character-item.active span { color: var(--ds-brand-text); }
+
+body.ds-theme .si-card span,
+body.ds-theme .si-key { color: var(--ds-ink-2); }
+
+body.ds-theme .quick-replies { background: transparent; }
+body.ds-theme .quick-reply-btn { border-radius: var(--ds-r-pill); }
+
+/* 变量 / 状态栏里的键值对 */
+body.ds-theme .vars-bar .var-key,
+body.ds-theme .vartag-key { color: var(--ds-ink-3); }
+
+/* ==================================================================
+   12. 视觉小说模式（VN）
+   底子那套是深蓝夜空 + 金框，这里改成 DeepSeek 的「白底黑字 + 蓝强调」，
+   深色态自然继承底色的反相。
+ */
+body.ds-theme .vn-stage {
+    background: var(--ds-bg-base);
+    background-image: none;
+    border-radius: 0;
+    box-shadow: none;
+    border: none;
+}
+
+body.ds-theme .vn-dialogue-box {
+    background: var(--ds-bg-layer-2);
+    border: 1px solid var(--ds-line-l2);
+    border-radius: var(--ds-r-input);
+    box-shadow: var(--shadow-lg);
+    color: var(--ds-ink);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+body.ds-theme .vn-dialogue-box::after { display: none; }
+body.ds-theme .vn-dialogue-box.is-latest { border-color: var(--ds-brand); }
+body.ds-theme .vn-dialogue-box.is-latest::before { background: var(--ds-brand); }
+
+body.ds-theme .vn-name { color: var(--ds-ink); font-weight: 600; }
+body.ds-theme .vn-name--mine { color: var(--ds-brand-text); }
+body.ds-theme .vn-name--sys { color: var(--ds-ink-3); }
+body.ds-theme .vn-name-avatar { border-radius: 50%; }
+body.ds-theme .vn-text { color: var(--ds-ink); }
+body.ds-theme .vn-hint { color: var(--ds-ink-3); }
+
+body.ds-theme .vn-chip,
+body.ds-theme .vn-badge {
+    background: var(--ds-hover);
+    border: 1px solid var(--ds-line-l2);
+    color: var(--ds-ink-2);
+    border-radius: var(--ds-r-pill);
+}
+body.ds-theme .vn-chip:hover { background: var(--ds-hover-accent); color: var(--ds-ink); }
+body.ds-theme .vn-chip.active { background: var(--ds-brand-soft); border-color: var(--ds-brand); color: var(--ds-brand-text); }
+body.ds-theme .vn-chip.vn-exit { color: var(--ds-danger); border-color: transparent; }
+
+body.ds-theme .vn-log-panel {
+    background: var(--ds-bg-layer-2);
+    border: 1px solid var(--ds-line-l2);
+    border-radius: var(--ds-r-item);
+    box-shadow: var(--shadow-lg);
+}
+body.ds-theme .vn-log-item,
+body.ds-theme .vn-log-text { color: var(--ds-ink-2); }
+
+body.ds-theme .vn-choice-item {
+    background: var(--ds-bg-layer-2);
+    border: 1px solid var(--ds-line-l2);
+    border-radius: var(--ds-r-input);
+    color: var(--ds-ink);
+}
+body.ds-theme .vn-choice-item:hover {
+    border-color: var(--ds-brand);
+    background: var(--ds-brand-tint);
+}
+body.ds-theme .vn-choice-item:focus-visible { box-shadow: 0 0 0 2px var(--ds-brand); }
+body.ds-theme .vn-choice-key {
+    background: var(--ds-hover);
+    border-radius: 6px;
+    color: var(--ds-ink-2);
+}
+body.ds-theme .vn-choice-tip,
+body.ds-theme .vn-page-ind { color: var(--ds-ink-3); }
+
+body.ds-theme .vn-controls button {
+    background: var(--ds-elevated);
+    border: 1px solid var(--ds-line-l2);
+    color: var(--ds-ink-2);
+    border-radius: var(--ds-r-pill);
+}
+body.ds-theme .vn-controls button:hover { background: var(--ds-hover); color: var(--ds-ink); }
+
+body.ds-theme .vn-em-pop {
+    background: var(--ds-bg-layer-2);
+    border: 1px solid var(--ds-line-l2);
+    box-shadow: var(--shadow-lg);
+}
+body.ds-theme .vn-em-item { color: var(--ds-ink); }
+body.ds-theme .vn-em-item:hover { background: var(--ds-hover); }
+
+/* ==================================================================
+   13. 悬浮按钮（窄屏的菜单 / 视图切换）
+ */
+body.ds-theme .mobile-menu-btn,
+body.ds-theme .view-toggle-btn {
+    background: var(--float-btn-bg);
+    border: 1px solid var(--float-btn-border);
+    color: var(--float-btn-text);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+body.ds-theme .mobile-menu-btn:hover,
+body.ds-theme .view-toggle-btn:hover {
+    background: var(--float-btn-bg-hover);
+    color: var(--float-btn-text-hover);
+}
+
+/* ==================================================================
+   14. 窄屏
+ */
+@media (max-width: 768px) {
+    /* 窄屏顶栏：标题、工具键、搜索框三行叠着，60px 不够用，
+       高度交给内容自然撑开（同步浮动按钮位置的脚本读的是实际 rect，不受影响）。
+       靠左的内距直接写 left，别用简写（简写会把 .chat-header 的 max(50px, …)
+       左侧内距盖掉，菜单按钮就会压到标题上）。 */
+    body.ds-theme .chat-header {
+        height: auto;
+        min-height: 0;
+        padding-top: 8px;
+        padding-bottom: 6px;
+        padding-right: 10px;
+        padding-left: max(50px, env(safe-area-inset-left));
+        flex-wrap: wrap;
+        row-gap: 6px;
+    }
+    /* 第一行标题居中显示（基础样式给 #current-friend-name 加了 flex:1，
+       在这里会把名字和图标全挤到右边去，标题反而孤零零贴在左边） */
+    body.ds-theme .chat-header > #current-friend-name,
+    body.ds-theme .chat-header > h2 { flex: 0 1 auto; }
+    body.ds-theme .chat-header > #my-display-name { flex: 0 0 auto; }
+    body.ds-theme .chat-header h2,
+    body.ds-theme #current-friend-name { font-size: 14px; }
+    body.ds-theme .sidebar { width: min(84vw, 300px); }
+    body.ds-theme .chat-messages { padding-left: 12px; padding-right: 12px; }
+    body.ds-theme .chat-input-area { padding: 6px 10px 10px; }
+    body.ds-theme #send-btn { width: 32px; height: 32px; min-width: 32px; }
+    body.ds-theme .message.mine .bubble { border-radius: 20px !important; }
+}
+
+/* ==================================================================
+   15. 兜底与旧样式覆盖
+   底子那套 CSS 里有些规则带 !important、有些比本文件更早但选择器权重更高，
+   尤其是 light-theme 那段（body.light-theme .friend-item 之类）和写死颜色的类。
+   DeepSeek 主题是「一整块平铺色 + 发丝线」的风格，这些地方必须翻成中性灰阶，
+   否则会出现浅黄色卡片、暗色选中块残留这类串味。
+   —— 本节放在文件末尾，靠「同权重后定义」取胜；确是底子用了 !important 的才跟着用。
+ */
+
+/* 15.1 主题互斥：ds 系列已经接管了配色，把 light-theme 的暖色卡片全部翻白 */
+body.ds-theme.light-theme .friend-item,
+body.ds-theme.light-theme .friend-option,
+body.ds-theme.light-theme .command-card,
+body.ds-theme.light-theme .import-char-section,
+body.ds-theme.light-theme .import-drawer,
+body.ds-theme.light-theme .settings-nav,
+body.ds-theme.light-theme .settings-content {
+    background: transparent;
+    border-color: transparent;
+}
+
+body.ds-theme.light-theme .import-drawer,
+body.ds-theme.light-theme .settings-content {
+    background: var(--ds-bg-base);
+    border-color: var(--ds-line-l1);
+}
+
+body.ds-theme.light-theme .friend-item.active { background: var(--ds-brand-soft); }
+body.ds-theme.light-theme .friend-item:hover { background: var(--ds-hover); }
+
+/* 15.2 会话项：base 用 padding + 光晕描边做选中态，这里统一成 40px 小圆角行 */
+body.ds-theme .friend-list { margin-bottom: 12px; }
+
+body.ds-theme .friend-item,
+body.ds-theme .friend-item:hover,
+body.ds-theme .friend-item.active {
+    border-left: none;
+    border-radius: var(--ds-r-item);
+    box-shadow: none;
+    min-height: 40px;
+    padding: 8px 8px 8px 10px;
+    margin-bottom: 1px;
+    transition: background-color 0.12s ease;
+}
+
+body.ds-theme .friend-item.active {
+    background: var(--ds-brand-soft);
+    border-left: none;
+}
+
+/* 深色态选中项：用一层低透明度的品牌蓝兜底（而不是白 24% 叠灰），
+   蓝字压在这种底上仍有 6:1 以上，和浅色态「浅蓝底 + 蓝字」是同一种语感 */
+body.ds-theme.ds-dark-theme .friend-item.active { background: rgba(86, 134, 254, 0.18); }
+body.ds-theme.ds-dark-theme .friend-item.active .friend-name,
+body.ds-theme.ds-dark-theme .friend-item.active span { color: #9db8ff !important; }
+body.ds-theme.ds-dark-theme .friend-item.active i { color: #9db8ff !important; }
+
+/* 头像：base 用 2px transparent 边做选中描边，这里改成品牌色细环 */
+body.ds-theme .friend-avatar {
+    width: 32px;
+    height: 32px;
+    margin-right: 10px;
+    border: none;
+    border-radius: 50%;
+    background-color: var(--ds-bg-skeleton);
+    box-shadow: 0 0 0 1px var(--ds-line-l1);
+}
+
+body.ds-theme .friend-item.active .friend-avatar { box-shadow: 0 0 0 1px var(--ds-line-l2); }
+body.ds-theme .friend-avatar.lazy-avatar,
+body.ds-theme .friend-avatar.lazy-avatar.lazy-avatar--static {
+    background: var(--ds-bg-skeleton);
+    animation: none;
+}
+
+/* 15.3 侧栏底部工具条：官方是一排 32px 线性图标键，没有分隔阴影 */
+body.ds-theme .sidebar-footer {
+    margin-top: auto;
+    padding: 8px 2px 2px;
+    background: transparent;
+    border-top: 1px solid var(--ds-line-l1);
+}
+
+body.ds-theme .sidebar-footer button,
+body.ds-theme .sidebar-footer .icon-btn,
+body.ds-theme .sidebar-footer .small-icon-btn {
+    background: transparent;
+    border: none;
+    border-radius: 10px;
+    color: var(--ds-ink-2);
+    box-shadow: none;
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+body.ds-theme .sidebar-footer button:hover,
+body.ds-theme .sidebar-footer .icon-btn:hover {
+    background: var(--ds-hover);
+    color: var(--ds-ink);
+}
+
+/* 15.4 搜索框：base 是下划线感应式，这里保持胶囊灰块 */
+body.ds-theme .search-box-container .search-box:focus-within { box-shadow: none; }
+body.ds-theme .search-box { box-shadow: none !important; }
+
+/* 15.5 顶栏里的功能按钮：去金边、去发光 */
+body.ds-theme .chat-header .icon-btn,
+body.ds-theme .chat-header .small-icon-btn,
+body.ds-theme .chat-header .header-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--ds-ink-2);
+    box-shadow: none;
+    border-radius: 10px;
+}
+body.ds-theme .chat-header .icon-btn:hover,
+body.ds-theme .chat-header .small-icon-btn:hover,
+body.ds-theme .chat-header .header-btn:hover {
+    background: var(--ds-hover);
+    color: var(--ds-ink);
+    border-color: transparent;
+}
+
+/* 15.6 消息里凡是硬编码金色/发光的地方，一律改次级灰或品牌蓝 */
+body.ds-theme .message .nickname i,
+body.ds-theme .message .nickname .role-tag { color: var(--ds-ink-3) !important; }
+
+body.ds-theme .message .bubble strong,
+body.ds-theme .message .bubble b { color: var(--ds-ink); }
+
+body.ds-theme .message .bubble em,
+body.ds-theme .message .bubble i { color: var(--ds-ink-2); }
+
+/* 我方气泡里的引用块和代码块：底色要比气泡深一档，否则会糊成一片 */
+body.ds-theme .message.mine .bubble pre { background: var(--ds-bg-base) !important; }
+body.ds-theme .message.mine .bubble code { background: rgba(38, 49, 72, 0.06) !important; }
+body.ds-theme.ds-dark-theme .message.mine .bubble code { background: rgba(255, 255, 255, 0.10) !important; }
+body.ds-theme.ds-dark-theme .message.mine .bubble pre { background: var(--ds-code-block) !important; }
+
+/* 15.7 输入区：base 那套 focus 有金色光圈 */
+body.ds-theme .input-wrapper,
+body.ds-theme .chat-input-area .input-wrapper {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+
+body.ds-theme .chat-input-area .input-wrapper:focus-within {
+    box-shadow: none;
+    border-color: transparent;
+}
+
+/* 15.8 提示条 / 系统横条：换成品牌蓝浅底 + 蓝字，不要金色 */
+body.ds-theme .tip-bar,
+body.ds-theme .notice-bar,
+body.ds-theme .info-banner,
+body.ds-theme .update-banner {
+    background: var(--ds-brand-tint);
+    border: 1px solid var(--ds-brand-soft);
+    border-radius: var(--ds-r-item);
+    color: var(--ds-ink-2);
+}
+body.ds-theme .tip-bar i,
+body.ds-theme .info-banner i { color: var(--ds-brand-text); }
+
+/* 15.9 代码块的语言标签 / 复制按钮 */
+body.ds-theme .bubble pre .code-lang,
+body.ds-theme .bubble pre .code-copy-btn,
+body.ds-theme .code-block-header {
+    background: transparent;
+    border: none;
+    color: var(--ds-ink-3);
+}
+body.ds-theme .code-block-header {
+    background: var(--ds-code-banner);
+    border-bottom: 1px solid var(--ds-line-l1);
+    border-radius: var(--ds-r-code) var(--ds-r-code) 0 0;
+}
+
+/* 15.10 滚动条：base 在侧栏里套了深色轨道，这里统一 */
+body.ds-theme .friend-list::-webkit-scrollbar-track { background: transparent; }
+body.ds-theme .friend-list::-webkit-scrollbar-thumb { background-color: var(--ds-scroll); }
+body.ds-theme .friend-list::-webkit-scrollbar-thumb:hover { background-color: var(--ds-scroll-hover); }
+
+/* 15.11 选区与拖拽高亮 */
+body.ds-theme .friend-item.reordering {
+    opacity: 0.6;
+    outline: 1px dashed var(--ds-line-l3);
+    background: var(--ds-hover);
+}
+
+/* 15.12 底部版权条：官方没有，这里压到最淡，只留可用性 */
+body.ds-theme .footer-note,
+body.ds-theme .copyright-bar,
+body.ds-theme .site-footer {
+    color: var(--ds-ink-3);
+    font-size: 11px;
+    opacity: 0.75;
+}
+
+/* ==================================================================
+   16. 论坛（forum.html）与角色卡市场（character.html）
+   这两个页面不加载 mysw-core.js，靠 body.forum-page / body.market-page 上的
+   ds-theme 类生效，配色走它们各自的变量表（--forum-* / --mk-*）。
+   这一步只做「变量对齐 + 少数写死颜色的部件」，版式维持原样。
+
+   注意顺序：这里必须写在 15 节之后，否则 body.ds-theme.light-theme 里
+   针对 .settings-content 之类的规则会盖掉论坛的变量块（同权重时后定义者胜）。
+ */
+body.forum-page.ds-theme {
+    --forum-bg: #ffffff;
+    --forum-panel: #f9fafb;
+    --forum-panel2: #ffffff;
+    --forum-text: #16181d;
+    --forum-muted: #5f646c;
+    --forum-gold: #3964fe;
+    --forum-line: #e8eaef;
+    --forum-font-family: var(--font-family, inherit);
+}
+
+body.forum-page.ds-theme.ds-dark-theme {
+    --forum-bg: #151517;
+    --forum-panel: #1b1b1c;
+    --forum-panel2: #212123;
+    --forum-text: #f3f4f6;
+    --forum-muted: #a8adb4;
+    --forum-gold: #7fa8ff;
+    --forum-line: #2f3033;
+}
+
+/* 三栏用发丝线分隔，没有阴影 */
+body.forum-page.ds-theme .forum-shell { gap: 0; }
+body.forum-page.ds-theme .forum-side { border-right: 1px solid var(--forum-line); }
+body.forum-page.ds-theme .forum-right { border-left: 1px solid var(--forum-line); }
+body.forum-page.ds-theme .forum-side-bottom,
+body.forum-page.ds-theme .forum-right section { border-color: var(--forum-line); }
+
+/* 左侧导航：12px 圆角行，选中浅蓝底 + 蓝字（和主站会话项同一语感） */
+body.forum-page.ds-theme .forum-nav,
+body.forum-page.ds-theme .forum-side-bottom button {
+    border-radius: 12px;
+    border: none;
+    color: var(--forum-text);
+    font-weight: 400;
+    padding: 10px 12px;
+}
+
+body.forum-page.ds-theme .forum-nav:hover,
+body.forum-page.ds-theme .forum-side-bottom button:hover {
+    background: rgba(38, 49, 72, 0.06);
+    color: var(--forum-text);
+}
+
+body.forum-page.ds-theme .forum-nav.active {
+    background: #e4edfd;
+    color: #2a51d6;
+    font-weight: 500;
+}
+body.forum-page.ds-theme.ds-dark-theme .forum-nav:hover,
+body.forum-page.ds-theme.ds-dark-theme .forum-side-bottom button:hover { background: rgba(255, 255, 255, 0.08); }
+body.forum-page.ds-theme.ds-dark-theme .forum-nav.active {
+    background: rgba(86, 134, 254, 0.18);
+    color: #9db8ff;
+}
+
+body.forum-page.ds-theme .forum-brand { color: var(--forum-gold); font-weight: 600; letter-spacing: 0; }
+body.forum-page.ds-theme .forum-brand i { color: var(--forum-gold); }
+body.forum-page.ds-theme .forum-brand a {
+    color: var(--forum-muted);
+    border: 1px solid var(--forum-line);
+    border-radius: 100px;
+    background: transparent;
+}
+body.forum-page.ds-theme .forum-brand a:hover { color: var(--forum-text); border-color: #c9cdd6; }
+
+/* 主区：去掉装饰，标题只留一行加粗 */
+body.forum-page.ds-theme .forum-main h1,
+body.forum-page.ds-theme .forum-main header h1 { color: var(--forum-text); font-weight: 600; }
+
+body.forum-page.ds-theme .forum-main header p { color: var(--forum-muted); }
+
+/* 主按钮 = 官方那颗蓝圆角键；次按钮 = 描边键 */
+body.forum-page.ds-theme .forum-primary {
+    background: #3964fe;
+    color: #ffffff;
+    border-radius: 12px;
+    font-weight: 500;
+    border: none;
+}
+body.forum-page.ds-theme .forum-primary:hover { background: #5686fe; }
+
+body.forum-page.ds-theme .forum-secondary {
+    background: transparent;
+    border: 1px solid var(--forum-line);
+    color: var(--forum-text);
+    border-radius: 12px;
+    font-weight: 500;
+}
+body.forum-page.ds-theme .forum-secondary:hover { background: rgba(38, 49, 72, 0.06); border-color: #c9cdd6; }
+body.forum-page.ds-theme.ds-dark-theme .forum-secondary:hover { background: rgba(255, 255, 255, 0.08); border-color: #3a3c40; }
+
+/* 搜索 / 下拉：胶囊灰底，聚焦蓝框 */
+body.forum-page.ds-theme .forum-main input:not([type='range']):not([type='checkbox']),
+body.forum-page.ds-theme .forum-main select,
+body.forum-page.ds-theme .forum-dialog input,
+body.forum-page.ds-theme .forum-dialog textarea,
+body.forum-page.ds-theme .forum-dialog select,
+body.forum-page.ds-theme .dm-composer textarea {
+    background: var(--forum-panel2);
+    border: 1px solid var(--forum-line);
+    border-radius: 12px;
+    color: var(--forum-text);
+}
+body.forum-page.ds-theme .forum-main input:focus,
+body.forum-page.ds-theme .forum-main select:focus,
+body.forum-page.ds-theme .forum-dialog input:focus,
+body.forum-page.ds-theme .forum-dialog textarea:focus {
+    border-color: #3964fe;
+    box-shadow: 0 0 0 1px #3964fe;
+    outline: none;
+}
+
+/* 帖子卡片：白底 + 发丝边，圆角 12 */
+body.forum-page.ds-theme .post-card {
+    background: var(--forum-panel2);
+    border: 1px solid var(--forum-line);
+    border-radius: 12px;
+    box-shadow: none;
+}
+body.forum-page.ds-theme .post-card .post-text { color: var(--forum-text); }
+body.forum-page.ds-theme .post-preview:hover { border-color: #c9cdd6; }
+body.forum-page.ds-theme .comments { border-top-color: var(--forum-line); }
+body.forum-page.ds-theme .comments h3 { color: var(--forum-text); font-weight: 600; }
+body.forum-page.ds-theme .comment { background: var(--forum-panel); border-radius: 10px; }
+body.forum-page.ds-theme .hot-item { color: var(--forum-text); border-bottom-color: var(--forum-line); }
+body.forum-page.ds-theme .hot-item em { color: #3964fe; }
+body.forum-page.ds-theme.ds-dark-theme .hot-item em { color: #7fa8ff; }
+body.forum-page.ds-theme .profile-user-row,
+body.forum-page.ds-theme .role-row,
+body.forum-page.ds-theme .dm-edit-list .context-item { border-bottom-color: var(--forum-line); }
+body.forum-page.ds-theme .profile-user-row:hover { background: rgba(38, 49, 72, 0.06); }
+body.forum-page.ds-theme.ds-dark-theme .profile-user-row:hover { background: rgba(255, 255, 255, 0.08); }
+
+/* 私信：三块底色拉平，气泡换品牌蓝 */
+body.forum-page.ds-theme .dm-layout { background: var(--forum-bg); border-color: var(--forum-line); border-radius: 12px; }
+body.forum-page.ds-theme .dm-messages { background: var(--forum-bg); }
+body.forum-page.ds-theme .dm-head,
+body.forum-page.ds-theme .dm-composer { background: var(--forum-panel2); border-color: var(--forum-line); }
+body.forum-page.ds-theme .dm-contacts { border-right-color: var(--forum-line); }
+body.forum-page.ds-theme .dm-contact:hover,
+body.forum-page.ds-theme .dm-contact.active { background: rgba(38, 49, 72, 0.06); }
+body.forum-page.ds-theme.ds-dark-theme .dm-contact:hover,
+body.forum-page.ds-theme.ds-dark-theme .dm-contact.active { background: rgba(255, 255, 255, 0.08); }
+body.forum-page.ds-theme .dm-bubble.other { background: var(--forum-panel2); color: var(--forum-text); border: 1px solid var(--forum-line); }
+body.forum-page.ds-theme .dm-bubble.mine { background: #edf3fe; color: #16181d; }
+body.forum-page.ds-theme.ds-dark-theme .dm-bubble.mine { background: #2c2c2e; color: #f3f4f6; }
+
+/* 弹窗：白底、12px 圆角、无发光 */
+body.forum-page.ds-theme .forum-modal { background: rgba(0, 0, 0, 0.35); }
+body.forum-page.ds-theme.ds-dark-theme .forum-modal { background: rgba(0, 0, 0, 0.55); }
+body.forum-page.ds-theme .forum-dialog {
+    background: var(--forum-panel2);
+    border: 1px solid var(--forum-line);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+body.forum-page.ds-theme .forum-dialog h2 { color: var(--forum-text); font-weight: 600; font-size: 1.05rem; }
+body.forum-page.ds-theme .forum-dialog .modal-actions { background: var(--forum-panel2); border-top-color: var(--forum-line); }
+body.forum-page.ds-theme .forum-settings-section { border: 1px dashed var(--forum-line); border-radius: 12px; }
+body.forum-page.ds-theme .forum-settings-section > b { color: var(--forum-text); }
+body.forum-page.ds-theme .forum-close { color: var(--forum-muted); }
+body.forum-page.ds-theme #forum-toast {
+    background: #353438;
+    color: #ffffff;
+    border: none;
+    border-radius: 100px;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2);
+}
+
+/* ------------------------------------------------------------------
+   角色卡市场
+ */
+body.market-page.ds-theme {
+    --mk-bg: #ffffff;
+    --mk-panel: #ffffff;
+    --mk-panel2: #f9fafb;
+    --mk-line: #e8eaef;
+    --mk-text: #16181d;
+    --mk-muted: #5f646c;
+    --mk-gold: #3964fe;
+}
+
+body.market-page.ds-theme.ds-dark-theme {
+    --mk-bg: #151517;
+    --mk-panel: #1b1b1c;
+    --mk-panel2: #212123;
+    --mk-line: #2f3033;
+    --mk-text: #f3f4f6;
+    --mk-muted: #a8adb4;
+    --mk-gold: #7fa8ff;
+}
+
+body.market-page.ds-theme .market-topbar {
+    background: rgba(255, 255, 255, 0.92);
+    border-bottom: 1px solid var(--mk-line);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: none;
+}
+body.market-page.ds-theme.ds-dark-theme .market-topbar { background: rgba(21, 21, 23, 0.92); }
+
+body.market-page.ds-theme .market-brand { color: var(--mk-gold); font-weight: 600; }
+body.market-page.ds-theme .market-brand i { color: var(--mk-gold); }
+body.market-page.ds-theme .market-brand span { color: var(--mk-muted); }
+
+body.market-page.ds-theme .market-nav a {
+    color: var(--mk-muted);
+    border: 1px solid transparent;
+    border-radius: 100px;
+    padding: 4px 12px;
+}
+body.market-page.ds-theme .market-nav a:hover { color: var(--mk-text); border-color: var(--mk-line); background: var(--mk-panel2); }
+
+body.market-page.ds-theme .market-tab {
+    background: transparent;
+    border: 1px solid var(--mk-line);
+    border-radius: 100px;
+    color: var(--mk-muted);
+}
+body.market-page.ds-theme .market-tab.active {
+    background: #e4edfd;
+    border-color: transparent;
+    color: #2a51d6;
+    font-weight: 500;
+}
+body.market-page.ds-theme.ds-dark-theme .market-tab.active { background: rgba(86, 134, 254, 0.18); color: #9db8ff; }
+
+body.market-page.ds-theme .mk-card,
+body.market-page.ds-theme .mk-c-card {
+    background: var(--mk-panel2);
+    border: 1px solid var(--mk-line);
+    border-radius: 12px;
+    box-shadow: none;
+}
+body.market-page.ds-theme .mk-card:hover,
+body.market-page.ds-theme .mk-c-card:hover { border-color: #c9cdd6; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05); }
+body.market-page.ds-theme.ds-dark-theme .mk-card:hover,
+body.market-page.ds-theme.ds-dark-theme .mk-c-card:hover { border-color: #3a3c40; }
+
+body.market-page.ds-theme .mk-btn,
+body.market-page.ds-theme .market-btn {
+    border-radius: 12px;
+    border: 1px solid var(--mk-line);
+    background: var(--mk-panel2);
+    color: var(--mk-text);
+}
+body.market-page.ds-theme .mk-btn.primary,
+body.market-page.ds-theme .market-btn.primary {
+    background: #3964fe;
+    border-color: #3964fe;
+    color: #ffffff;
+}
+body.market-page.ds-theme .mk-btn.primary:hover,
+body.market-page.ds-theme .market-btn.primary:hover { background: #5686fe; border-color: #5686fe; }
+
+body.market-page.ds-theme .mk-search input,
+body.market-page.ds-theme .market-search input,
+body.market-page.ds-theme .mk-modal input,
+body.market-page.ds-theme .mk-modal textarea,
+body.market-page.ds-theme .mk-modal select {
+    background: var(--mk-panel2);
+    border: 1px solid var(--mk-line);
+    border-radius: 12px;
+    color: var(--mk-text);
+}
+body.market-page.ds-theme .mk-modal {
+    background: var(--mk-panel);
+    border: 1px solid var(--mk-line);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+}
+
+/* 市场卡上的小动作键（去聊天 / 改分组 / 移出 / 删除）：
+   原样式写死 #2b2f3a 深底，浅色主题下会变成一排黑疙瘩 —— 这里换成描边键 */
+body.market-page.ds-theme .market-card .mk-actions button {
+    background: transparent;
+    border: 1px solid var(--mk-line);
+    color: var(--mk-text);
+    border-radius: 8px;
+    font-size: 0.76rem;
+}
+body.market-page.ds-theme .market-card .mk-actions button:hover {
+    border-color: #3964fe;
+    color: #2a51d6;
+    background: #edf3fe;
+}
+body.market-page.ds-theme .market-card .mk-actions button.primary {
+    border-color: rgba(57, 100, 254, 0.45);
+    color: #2a51d6;
+}
+body.market-page.ds-theme .market-card .mk-actions button.danger:hover {
+    border-color: #ec1313;
+    color: #ec1313;
+    background: rgba(236, 19, 19, 0.06);
+}
+body.market-page.ds-theme.ds-dark-theme .market-card .mk-actions button {
+    border-color: var(--mk-line);
+    color: var(--mk-text);
+}
+body.market-page.ds-theme.ds-dark-theme .market-card .mk-actions button:hover {
+    border-color: #5686fe;
+    color: #9db8ff;
+    background: rgba(86, 134, 254, 0.14);
+}
+body.market-page.ds-theme.ds-dark-theme .market-card .mk-actions button.primary { border-color: rgba(86, 134, 254, 0.5); color: #9db8ff; }
+
+/* 市场页的提示条（黄色底那条）：换成品牌蓝浅底 */
+body.market-page.ds-theme .market-tip {
+    background: #edf3fe;
+    border: 1px solid #dbe7fd;
+    color: #2a51d6;
+    border-radius: 12px;
+}
+body.market-page.ds-theme.ds-dark-theme .market-tip {
+    background: rgba(86, 134, 254, 0.14);
+    border-color: rgba(86, 134, 254, 0.3);
+    color: #9db8ff;
+}

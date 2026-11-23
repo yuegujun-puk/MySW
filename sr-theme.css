@@ -1659,3 +1659,57 @@ body.sr-theme .adlab-inline-tag { background: var(--sr-gold-deep); color: #fff; 
 body.sr-theme .adlab-inline-text { color: var(--sr-ink-2); }
 body.sr-theme.sr-dark-theme .adlab-inline { background: rgba(255, 255, 255, .06); color: #eef0f4; }
 body.sr-theme.sr-dark-theme .adlab-inline-text { color: #c3c6cd; }
+
+/* ==================================================================
+   主题跟随补丁（追加于文件末尾，同特异性下后者胜出）
+   1. 弹窗遮罩：星铁是「星空 + 浅窗」，不该在黑罩上浮出来；深版才用深罩。
+   2. 论坛弹窗遮罩：论坛页引了本文件，但 forum.css 里的 rgba(0,0,0,.64)
+      是写死的，星铁浅主题下同样一块黑。
+   ================================================================== */
+body.sr-theme .modal-overlay { background: rgba(16, 20, 31, 0.58); }
+body.sr-theme.sr-dark-theme .modal-overlay { background: rgba(6, 8, 14, 0.74); }
+body.forum-page.sr-theme .forum-modal { background: rgba(16, 20, 31, 0.58); }
+body.forum-page.sr-theme.sr-dark-theme .forum-modal { background: rgba(6, 8, 14, 0.74); }
+
+/* ==================================================================
+   论坛：星铁皮肤补齐
+   sr-theme.css 只覆盖了论坛的主框架与弹窗，下面这些容器在 forum.css 里
+   还是写死的深色（帖子卡片边框、评论块、私信面板、搜索框、toast）。
+   ================================================================== */
+body.forum-page.sr-theme .post-card { border-color: var(--sr-window-line); }
+body.forum-page.sr-theme .comment { background: rgba(0, 0, 0, 0.045); }
+body.forum-page.sr-theme .forum-search input,
+body.forum-page.sr-theme .forum-toolbar select,
+body.forum-page.sr-theme .forum-ghost-btn,
+body.forum-page.sr-theme .forum-filter-tip {
+    background: #fff;
+    border-color: var(--sr-border);
+    color: #17181c;
+}
+body.forum-page.sr-theme .forum-ghost-btn:hover {
+    background: #eae7e2;
+    border-color: var(--sr-gold-deep);
+    color: var(--sr-gold-deep);
+}
+body.forum-page.sr-theme .dm-layout { background: var(--sr-window); border-color: var(--sr-window-line); }
+body.forum-page.sr-theme .dm-messages { background: var(--sr-window-bar); }
+body.forum-page.sr-theme .dm-composer { background: var(--sr-window-bar); border-top-color: var(--sr-window-line); }
+body.forum-page.sr-theme .dm-composer textarea { background: #fff; border-color: var(--sr-border); color: #17181c; }
+body.forum-page.sr-theme .dm-bubble.other { background: var(--sr-panel); color: var(--sr-ink); }
+body.forum-page.sr-theme #forum-toast { background: var(--sr-window); color: var(--sr-ink); border-color: var(--sr-gold); }
+
+body.forum-page.sr-theme.sr-dark-theme .comment { background: rgba(255, 255, 255, 0.06); }
+body.forum-page.sr-theme.sr-dark-theme .forum-search input,
+body.forum-page.sr-theme.sr-dark-theme .forum-toolbar select,
+body.forum-page.sr-theme.sr-dark-theme .forum-ghost-btn,
+body.forum-page.sr-theme.sr-dark-theme .forum-filter-tip {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.2);
+    color: #eef0f4;
+}
+body.forum-page.sr-theme.sr-dark-theme .dm-layout { background: #161822; border-color: rgba(255, 255, 255, 0.16); }
+body.forum-page.sr-theme.sr-dark-theme .dm-messages { background: #101320; }
+body.forum-page.sr-theme.sr-dark-theme .dm-composer { background: #161822; border-top-color: rgba(255, 255, 255, 0.16); }
+body.forum-page.sr-theme.sr-dark-theme .dm-composer textarea { background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.2); color: #eef0f4; }
+body.forum-page.sr-theme.sr-dark-theme .dm-bubble.other { background: rgba(255, 255, 255, 0.1); color: #eef0f4; }
+body.forum-page.sr-theme.sr-dark-theme #forum-toast { background: #161822; color: #eef0f4; border-color: var(--sr-gold); }

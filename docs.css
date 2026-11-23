@@ -53,6 +53,71 @@
     --font-mono: "SF Mono", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace;
 }
 
+/* ---------------- 主题跟随（light / sr / sr-dark / zzz） ----------------
+   文档页不加载 mysw-core.js，由页面里的引导脚本按 themeMode 往 body 挂类名；
+   这里把主站变量与 --doc-* 两套都按皮肤重定义，侧栏 / 顶栏 / 卡片 / 代码块随之换色。
+   自定义主题不在内置主题范围内，不在这里处理。 */
+body.light-theme {
+    --bg-primary: #eef1f7; --bg-secondary: #fff; --bg-tertiary: #e9edf5;
+    --bg-card: #fff; --bg-code: #f4f6fb;
+    --text-primary: #20242c; --text-secondary: #4a5060; --text-muted: #7a8090;
+    --accent-gold: #8a6d2f; --accent-gold-rgb: 138, 109, 47;
+    --accent-blue: #2f6fd0; --accent-green: #1f7a4d; --accent-orange: #b4622a; --accent-purple: #6a4fb0;
+    --border-color: rgba(0, 0, 0, .1); --border-light: rgba(0, 0, 0, .16);
+    --shadow-md: 0 6px 18px rgba(30, 34, 44, .1); --shadow-lg: 0 18px 48px rgba(30, 34, 44, .16);
+    --doc-line: rgba(0, 0, 0, .1); --doc-line-soft: rgba(0, 0, 0, .06); --doc-line-strong: rgba(0, 0, 0, .18);
+    --doc-text: #20242c; --doc-text-soft: #4a5060; --doc-text-dim: #7a8090;
+    --doc-gold-soft: rgba(138, 109, 47, .1); --doc-gold-line: rgba(138, 109, 47, .3);
+    --doc-surface: #fff; --doc-surface-2: #f4f6fb;
+    --doc-shadow: 0 10px 30px rgba(30, 34, 44, .12);
+}
+body.sr-theme {
+    --bg-primary: #10141f; --bg-secondary: #f4f2f0; --bg-tertiary: #e5e5e5;
+    --bg-card: #f4f2f0; --bg-code: #eae7e2;
+    --text-primary: #101114; --text-secondary: #3c3e44; --text-muted: #6b6b6b;
+    --accent-gold: #8c7345; --accent-gold-rgb: 140, 115, 69;
+    --accent-blue: #3f6fae; --accent-green: #3f7a58; --accent-orange: #9a5a2c; --accent-purple: #6a5a9a;
+    --border-color: rgba(89, 85, 86, .35); --border-light: rgba(89, 85, 86, .55);
+    --shadow-md: 0 6px 18px rgba(20, 24, 38, .3); --shadow-lg: 0 18px 48px rgba(20, 24, 38, .45);
+    --doc-line: rgba(89, 85, 86, .28); --doc-line-soft: rgba(89, 85, 86, .16); --doc-line-strong: rgba(89, 85, 86, .45);
+    --doc-text: #101114; --doc-text-soft: #3c3e44; --doc-text-dim: #6b6b6b;
+    --doc-gold-soft: rgba(140, 115, 69, .12); --doc-gold-line: rgba(140, 115, 69, .32);
+    --doc-surface: #f4f2f0; --doc-surface-2: #e5e5e5;
+    --doc-shadow: 0 10px 30px rgba(20, 24, 38, .28);
+    background-image: url('sr-assets/sr-bg-main.webp');
+    background-size: cover; background-position: center; background-attachment: fixed;
+    background-color: #10141f;
+}
+body.sr-theme.sr-dark-theme {
+    --bg-primary: #0b0e16; --bg-secondary: #161822; --bg-tertiary: #1d2030;
+    --bg-card: #161822; --bg-code: #101320;
+    --text-primary: #eef0f4; --text-secondary: #b9bcc4; --text-muted: #8f96a3;
+    --accent-gold: #d3bb8b; --accent-gold-rgb: 211, 187, 139;
+    --accent-blue: #8db6ff; --accent-green: #8fdcb4; --accent-orange: #f0b183; --accent-purple: #bda8f0;
+    --border-color: rgba(255, 255, 255, .16); --border-light: rgba(255, 255, 255, .24);
+    --shadow-md: 0 6px 18px rgba(0, 0, 0, .5); --shadow-lg: 0 18px 48px rgba(0, 0, 0, .65);
+    --doc-line: rgba(255, 255, 255, .16); --doc-line-soft: rgba(255, 255, 255, .1); --doc-line-strong: rgba(255, 255, 255, .26);
+    --doc-text: #eef0f4; --doc-text-soft: #b9bcc4; --doc-text-dim: #8f96a3;
+    --doc-gold-soft: rgba(211, 187, 139, .12); --doc-gold-line: rgba(211, 187, 139, .32);
+    --doc-surface: #161822; --doc-surface-2: #1d2030;
+    --doc-shadow: 0 10px 30px rgba(0, 0, 0, .55);
+    background-image: none; background-color: #0b0e16;
+}
+body.zzz-theme {
+    --bg-primary: #0a0a0b; --bg-secondary: #0e0e10; --bg-tertiary: #121214;
+    --bg-card: #121214; --bg-code: #0b0b0c;
+    --text-primary: #f5f5f7; --text-secondary: #c8c8ce; --text-muted: #8a8a92;
+    --accent-gold: #aed437; --accent-gold-rgb: 174, 212, 55;
+    --accent-blue: #6fa8ff; --accent-green: #aed437; --accent-orange: #e8e008; --accent-purple: #bda8f0;
+    --border-color: rgba(255, 255, 255, .12); --border-light: rgba(255, 255, 255, .22);
+    --shadow-md: 0 10px 28px rgba(0, 0, 0, .65); --shadow-lg: 0 24px 60px rgba(0, 0, 0, .8);
+    --doc-line: rgba(255, 255, 255, .12); --doc-line-soft: rgba(255, 255, 255, .07); --doc-line-strong: rgba(255, 255, 255, .22);
+    --doc-text: #f5f5f7; --doc-text-soft: #c8c8ce; --doc-text-dim: #8a8a92;
+    --doc-gold-soft: rgba(174, 212, 55, .12); --doc-gold-line: rgba(174, 212, 55, .3);
+    --doc-surface: #121214; --doc-surface-2: #17171a;
+    --doc-shadow: 0 12px 28px rgba(0, 0, 0, .7);
+}
+
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
 html {
@@ -80,10 +145,10 @@ body.docs-page {
     padding: 0 !important;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    /* 顶部一层极淡的金色辉光，让纯色底不至于死板 */
-    background-image:
-        radial-gradient(900px 420px at 18% -10%, rgba(230, 199, 138, 0.055), transparent 70%),
-        radial-gradient(700px 380px at 92% 0%, rgba(141, 182, 255, 0.035), transparent 72%);
+    /* 纯色底：原来这里叠了两层径向辉光渐变（左上金、右上蓝），
+       观感偏「发光卡片」，与主站纯色按钮不统一，去掉。
+       底色仍由 body 的 background-color 提供，这里不再重复声明。 */
+    background-image: none;
     background-repeat: no-repeat;
     background-attachment: fixed;
 }
@@ -142,9 +207,12 @@ a:hover { color: var(--accent-gold); }
     place-items: center;
     border-radius: 9px;
     font-size: 1rem;
-    color: #241c0d;
-    background: linear-gradient(150deg, #f3ddb0, #d9b673);
-    box-shadow: 0 4px 14px rgba(230, 199, 138, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    /* 淡金底 + 金色图标：原来是实心亮金块 + 外发光，观感偏重；
+       扁平化后和顶栏按钮、卡片同一个语言（纯色、不发光） */
+    color: var(--accent-gold);
+    background: rgba(230, 199, 138, 0.12);
+    border: 1px solid rgba(230, 199, 138, 0.28);
+    box-shadow: none;
 }
 .docs-brand:hover { color: var(--doc-text); }
 
@@ -179,11 +247,11 @@ a:hover { color: var(--accent-gold); }
 .docs-topbar-nav .nav-primary {
     color: var(--accent-gold);
     border-color: var(--doc-gold-line);
-    background: linear-gradient(180deg, rgba(230, 199, 138, 0.16), rgba(230, 199, 138, 0.07));
+    background: rgba(230, 199, 138, 0.12);
     margin-left: 4px;
 }
 .docs-topbar-nav .nav-primary:hover {
-    background: linear-gradient(180deg, rgba(230, 199, 138, 0.24), rgba(230, 199, 138, 0.12));
+    background: rgba(230, 199, 138, 0.2);
     color: #f6e6c4;
 }
 
@@ -194,7 +262,7 @@ a:hover { color: var(--accent-gold); }
     bottom: -1px;
     height: 2px;
     width: 0;
-    background: linear-gradient(90deg, rgba(230, 199, 138, 0.5), var(--accent-gold));
+    background: var(--accent-gold);
     box-shadow: 0 0 12px rgba(230, 199, 138, 0.55);
     border-radius: 0 2px 2px 0;
     transition: width 0.08s linear;
@@ -229,7 +297,7 @@ a:hover { color: var(--accent-gold); }
     flex: 0 0 auto;
     position: relative;
     z-index: 2;
-    background: linear-gradient(180deg, rgba(25, 28, 34, 0.98), rgba(25, 28, 34, 0.92));
+    background: rgba(25, 28, 34, 0.97);
     border-bottom: 1px solid var(--doc-line-soft);
 }
 
@@ -413,10 +481,11 @@ a:hover { color: var(--accent-gold); }
     height: 46px;
     border-radius: 13px;
     font-size: 1.35rem;
-    color: #241c0d;
-    background: linear-gradient(150deg, #f3ddb0, #d5ac68);
-    border: 1px solid rgba(230, 199, 138, 0.5);
-    box-shadow: 0 8px 22px rgba(230, 199, 138, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    /* 与顶栏品牌图标保持一致：淡金底 + 金色图标，不再用实心金块 */
+    color: var(--accent-gold);
+    background: rgba(230, 199, 138, 0.10);
+    border: 1px solid rgba(230, 199, 138, 0.28);
+    box-shadow: none;
 }
 
 .docs-article h1 + p {
@@ -450,7 +519,7 @@ a:hover { color: var(--accent-gold); }
     width: 56px;
     height: 2px;
     border-radius: 2px;
-    background: linear-gradient(90deg, var(--accent-gold), rgba(230, 199, 138, 0));
+    background: rgba(230, 199, 138, 0.6);
 }
 
 .doc-h-ico {
@@ -462,7 +531,7 @@ a:hover { color: var(--accent-gold); }
     border-radius: 10px;
     font-size: 1.02rem;
     color: var(--accent-gold);
-    background: linear-gradient(160deg, rgba(230, 199, 138, 0.16), rgba(230, 199, 138, 0.045));
+    background: rgba(230, 199, 138, 0.1);
     border: 1px solid rgba(230, 199, 138, 0.22);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
 }
@@ -601,16 +670,14 @@ a:hover { color: var(--accent-gold); }
     border: none;
     height: 1px;
     margin: 46px 0;
-    background: linear-gradient(90deg, transparent, var(--doc-line-strong), transparent);
+    background: var(--doc-line-strong);
 }
 
 /* ---------------- 信息卡片 ---------------- */
 .info-card {
     --card-hue: 230, 199, 138;
     position: relative;
-    background:
-        linear-gradient(180deg, rgba(var(--card-hue), 0.055), rgba(var(--card-hue), 0.012)),
-        var(--doc-surface);
+    background: var(--doc-surface);
     border: 1px solid rgba(var(--card-hue), 0.16);
     border-radius: 14px;
     padding: 16px 20px 16px 22px;
@@ -625,7 +692,7 @@ a:hover { color: var(--accent-gold); }
     bottom: 15px;
     width: 3px;
     border-radius: 0 3px 3px 0;
-    background: linear-gradient(180deg, rgba(var(--card-hue), 0.95), rgba(var(--card-hue), 0.35));
+    background: rgba(var(--card-hue), 0.75);
 }
 
 .info-card.tip { --card-hue: 141, 182, 255; }
@@ -682,7 +749,7 @@ a:hover { color: var(--accent-gold); }
     position: relative;
     padding: 15px 18px 15px 58px;
     margin-bottom: 12px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.028), rgba(255, 255, 255, 0.008)), var(--doc-surface);
+    background: var(--doc-surface);
     border: 1px solid var(--doc-line);
     border-radius: 12px;
     min-height: 56px;
@@ -696,7 +763,7 @@ a:hover { color: var(--accent-gold); }
     width: 30px;
     height: 30px;
     border-radius: 50%;
-    background: linear-gradient(160deg, rgba(230, 199, 138, 0.2), rgba(230, 199, 138, 0.05));
+    background: rgba(230, 199, 138, 0.12);
     border: 1px solid rgba(230, 199, 138, 0.35);
     color: var(--accent-gold);
     font-weight: 700;
@@ -727,7 +794,7 @@ a:hover { color: var(--accent-gold); }
 }
 .feature-item {
     position: relative;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.008)), var(--doc-surface);
+    background: var(--doc-surface);
     border: 1px solid var(--doc-line);
     border-radius: 12px;
     padding: 15px 16px;
@@ -777,7 +844,7 @@ a:hover { color: var(--accent-gold); }
     margin: 20px 0;
 }
 .platform-card {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.008)), var(--doc-surface);
+    background: var(--doc-surface);
     border: 1px solid var(--doc-line);
     border-radius: 13px;
     padding: 17px 18px;
@@ -798,7 +865,7 @@ a:hover { color: var(--accent-gold); }
     width: 34px;
     height: 34px;
     border-radius: 10px;
-    background: linear-gradient(160deg, rgba(230, 199, 138, 0.18), rgba(230, 199, 138, 0.05));
+    background: rgba(230, 199, 138, 0.12);
     border: 1px solid rgba(230, 199, 138, 0.2);
     color: var(--accent-gold);
     display: flex;
@@ -887,7 +954,7 @@ a:hover { color: var(--accent-gold); }
     margin: 20px 0;
 }
 .bill-card {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.008)), var(--doc-surface);
+    background: var(--doc-surface);
     border: 1px solid var(--doc-line);
     border-radius: 13px;
     padding: 18px 20px;
@@ -931,7 +998,7 @@ a:hover { color: var(--accent-gold); }
 /* ---------------- 键帽 ---------------- */
 .kbd {
     display: inline-block;
-    background: linear-gradient(180deg, #232830, #1b1f26);
+    background: #20242c;
     border: 1px solid var(--doc-line-strong);
     border-bottom-width: 2px;
     color: #e4e8ee;
@@ -989,7 +1056,7 @@ a:hover { color: var(--accent-gold); }
 .docs-pager a {
     flex: 1;
     padding: 15px 18px;
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.008)), var(--doc-surface);
+    background: var(--doc-surface);
     border: 1px solid var(--doc-line);
     border-radius: 12px;
     transition: all var(--transition-fast);
@@ -1021,7 +1088,7 @@ a:hover { color: var(--accent-gold); }
     height: 46px;
     border-radius: 14px;
     border: 1px solid rgba(230, 199, 138, 0.35);
-    background: linear-gradient(160deg, rgba(243, 221, 176, 0.95), rgba(217, 182, 115, 0.95));
+    background: #e6c78a;
     color: #241c0d;
     font-size: 1.2rem;
     cursor: pointer;
@@ -1202,7 +1269,7 @@ body.toc-open { overflow: hidden; }
     font-weight: 600;
     font-size: 0.92rem;
     color: var(--accent-gold);
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), transparent);
+    background: rgba(255, 255, 255, 0.02);
     transition: background var(--transition-fast);
 }
 .where-group > summary::-webkit-details-marker { display: none; }

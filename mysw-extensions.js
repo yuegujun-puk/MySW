@@ -11845,8 +11845,16 @@
         enabled: false,
         maxOutputTokens: 8192,   // 单次回复的最大输出 token
         temperature: 0.3,        // 写代码要稳，默认比闲聊低
-        extraPrompt: ''          // 用户追加的编码偏好（可留空）
+        extraPrompt: '',         // 用户追加的编码偏好（可留空）
+        outputStyle: 'auto',     // auto | full-file | diff：改代码时给完整文件还是最小改动
+        explainLevel: 'brief',   // brief | normal | detailed：代码块外的解释要多详细
+        languageHint: '',        // 目标语言 / 技术栈，例如「TypeScript + React」
+        noPlaceholder: true,     // 禁止「…」「此处省略」这类占位
+        includeRunSteps: true    // 代码之后附一句怎么跑
     };
+
+    var OUTPUT_STYLES = ['auto', 'full-file', 'diff'];
+    var EXPLAIN_LEVELS = ['brief', 'normal', 'detailed'];
 
     function clampInt(value, min, max, fallback) {
         var n = parseInt(value, 10);
@@ -11872,6 +11880,12 @@
         out.maxOutputTokens = clampInt(out.maxOutputTokens, MIN_TOKENS, MAX_TOKENS, DEFAULTS.maxOutputTokens);
         out.temperature = clampNum(out.temperature, 0, 2, DEFAULTS.temperature);
         out.extraPrompt = String(out.extraPrompt == null ? '' : out.extraPrompt);
+        out.outputStyle = OUTPUT_STYLES.indexOf(out.outputStyle) >= 0 ? out.outputStyle : DEFAULTS.outputStyle;
+        out.explainLevel = EXPLAIN_LEVELS.indexOf(out.explainLevel) >= 0 ? out.explainLevel : DEFAULTS.explainLevel;
+        out.languageHint = String(out.languageHint == null ? '' : out.languageHint).replace(/\s+/g, ' ').trim().slice(0, 120);
+        // 两个「默认开」的开关：只有显式 false 才关掉，缺失 / 脏数据一律按开处理
+        out.noPlaceholder = out.noPlaceholder !== false;
+        out.includeRunSteps = out.includeRunSteps !== false;
         return out;
     }
 
@@ -11902,19 +11916,44 @@
         return '\n用户补充的编码偏好（优先遵守）：\n' + t;
     }
 
+    /* 解释长度：控制在代码块之外，避免把 token 都花在废话上 */
+    var EXPLAIN_RULE = {
+        brief: '输出篇幅优先留给代码：解释尽量精炼（一两句话），放在代码块之外。',
+        normal: '代码块外只写必要说明：改了哪里、为什么这么改，不要复述代码本身。',
+        detailed: '代码块外可以分点说明思路、关键改动位置与注意事项，但不要整段复述代码。'
+    };
+
+    /* 改代码时的输出形式：完整文件 / 最小片段 / diff */
+    var STYLE_RULE = {
+        auto: '修改已有代码时：改动小就给可直接替换的片段，改动大就给完整文件，别让用户自己拼。',
+        'full-file': '修改已有代码时，一律输出完整文件（含未改动的原有部分），保证复制后能直接运行。',
+        diff: '修改已有代码时，用 unified diff 或「原行 → 新行」的最小片段说明改动，标出所在文件与大致位置，只给必要上下文。'
+    };
+
     function buildSystemPrompt() {
         if (!settings.enabled) return '';
-        return [
-            '[Code 模式]',
+        var rules = [
+            '需要给代码时，把完整、可直接运行的代码放进带语言标注的 Markdown 代码块（如 ```python），一次给全。'
+        ];
+        if (settings.noPlaceholder) {
+            rules.push('绝不要用「…」「此处省略」「其余同上」或注释来代替能跑起来的部分；宁可多写，也不要留半截。');
+        }
+        rules.push(EXPLAIN_RULE[settings.explainLevel] || EXPLAIN_RULE.brief);
+        rules.push(STYLE_RULE[settings.outputStyle] || STYLE_RULE.auto);
+        if (settings.languageHint) {
+            rules.push('目标语言 / 技术栈优先用：' + settings.languageHint + '（用户明确要求别的语言时以用户为准）。');
+        }
+        if (settings.includeRunSteps) {
+            rules.push('代码之后用一行说明怎么运行（装什么依赖、跑哪个文件）；没有额外步骤就写「直接运行」。');
+        }
+        rules.push('不要输出舞台动作、表情描写、旁白等与代码无关的内容。');
+        rules.push('用户贴了报错或日志时，先指出最可能的原因，再给修复后的代码；不要虚构不存在的 API、参数或库。');
+        rules.push('如果用户的需求含糊（缺运行环境、缺输入样例、缺文件），先用一句话确认关键前提，再给代码。');
+        return ['[Code 模式]',
             '现在处于 Code 模式：用户主要想让你写代码 / 改代码，而不是闲聊或角色扮演。',
-            '请遵守：',
-            '1. 需要给代码时，把完整、可直接运行的代码放进带语言标注的 Markdown 代码块（如 ```python），一次给全。',
-            '2. 绝不要用「…」「此处省略」「其余同上」或注释来代替能跑起来的部分；宁可多写，也不要留半截。',
-            '3. 输出篇幅优先留给代码：解释尽量精炼（一两句话），放在代码块之外。',
-            '4. 修改代码时给出可直接替换的完整片段，并简短说明改了哪里、为什么。',
-            '5. 不要输出舞台动作、表情描写、旁白等与代码无关的内容。',
-            '6. 如果用户的需求含糊，先用一句话确认关键前提，再给代码。'
-        ].join('\n') + extraPromptBlock();
+            '请遵守：'
+        ].concat(rules.map(function (rule, i) { return (i + 1) + '. ' + rule; }))
+            .join('\n') + extraPromptBlock();
     }
 
     /**
@@ -11967,19 +12006,58 @@
                 '<span><strong>Code 模式</strong><small>让 AI 更好地写代码：注入「给完整代码、别截断」的指令，并把单次输出上限单独调高（不受聊天设置里较小上限的截断），同时关闭消息分段以保护代码块。适合把这个网站当作 Vibe Coding 助手。</small></span>',
             '</label>',
             '<div id="code-mode-options" class="laboratory-options" hidden>',
-                '<p class="laboratory-hint">开启后：① 每次回复的输出上限按下面的数字走，长代码不再被 1024 之类的默认上限截断；② 会追加一段编码指令，要求给完整可运行代码、少废话；③ 自动关闭「消息分段」，避免代码块被拆成多条气泡。</p>',
+                '<p class="laboratory-hint">开启后：① 每次回复的输出上限按下面的数字走，长代码不再被 1024 之类的默认上限截断；② 按你下面的偏好追加一段编码指令（完整代码、改代码给什么形式、解释多长）；③ 自动关闭「消息分段」，避免代码块被拆成多条气泡。</p>',
                 '<div class="form-group">',
                     '<label for="code-mode-max-tokens">单次输出上限（tokens，256 ~ 32000）</label>',
                     '<input type="number" id="code-mode-max-tokens" min="256" max="32000" step="256">',
+                    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">',
+                        '<button class="btn btn-outline btn-sm" type="button" data-code-tokens="4096">4096</button>',
+                        '<button class="btn btn-outline btn-sm" type="button" data-code-tokens="8192">8192</button>',
+                        '<button class="btn btn-outline btn-sm" type="button" data-code-tokens="16384">16384</button>',
+                        '<button class="btn btn-outline btn-sm" type="button" data-code-tokens="32000">32000</button>',
+                    '</div>',
+                    '<p class="laboratory-hint" id="code-mode-token-tip" style="margin-top:6px;"></p>',
                 '</div>',
                 '<div class="form-group">',
                     '<label for="code-mode-temperature">温度（写代码建议 0.2 ~ 0.5，越低越稳）</label>',
                     '<input type="number" id="code-mode-temperature" min="0" max="2" step="0.05">',
                 '</div>',
                 '<div class="form-group">',
+                    '<label for="code-mode-output-style">修改已有代码时</label>',
+                    '<select id="code-mode-output-style">',
+                        '<option value="auto">自动（改动小给片段，改动大给完整文件）</option>',
+                        '<option value="full-file">一律输出完整文件</option>',
+                        '<option value="diff">只给最小改动 / diff</option>',
+                    '</select>',
+                '</div>',
+                '<div class="form-group">',
+                    '<label for="code-mode-explain">代码块之外的解释</label>',
+                    '<select id="code-mode-explain">',
+                        '<option value="brief">精简（一两句话）</option>',
+                        '<option value="normal">正常（改了哪里、为什么）</option>',
+                        '<option value="detailed">详细（思路 + 注意事项）</option>',
+                    '</select>',
+                '</div>',
+                '<div class="form-group">',
+                    '<label for="code-mode-language">目标语言 / 技术栈（可选）</label>',
+                    '<input type="text" id="code-mode-language" maxlength="120" placeholder="例如：TypeScript + React、Python 3.12、Go">',
+                '</div>',
+                '<label class="laboratory-switch" style="font-size:.9em;">',
+                    '<input type="checkbox" id="code-mode-no-placeholder">',
+                    '<span><small>禁止「…」「此处省略」之类占位，必须一次给全</small></span>',
+                '</label>',
+                '<label class="laboratory-switch" style="font-size:.9em;">',
+                    '<input type="checkbox" id="code-mode-run-steps">',
+                    '<span><small>代码之后附一行运行方式（依赖 / 入口文件）</small></span>',
+                '</label>',
+                '<div class="form-group">',
                     '<label for="code-mode-extra">补充的编码偏好（可选，例如：统一用 Python、回答带类型标注、注释用中文）</label>',
                     '<textarea id="code-mode-extra" placeholder="留空即可。写了会追加到 Code 模式指令末尾，优先级最高。"></textarea>',
                 '</div>',
+                '<details style="margin:10px 0;">',
+                    '<summary style="cursor:pointer;font-size:.86em;color:#9a9da6;">查看当前生效的编码指令</summary>',
+                    '<pre id="code-mode-prompt-preview" style="white-space:pre-wrap;font-size:.78em;line-height:1.6;background:rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.08);border-radius:8px;padding:10px;margin-top:8px;max-height:220px;overflow:auto;"></pre>',
+                '</details>',
                 '<div style="display:flex;gap:8px;flex-wrap:wrap;">',
                     '<button class="btn btn-primary" type="button" id="code-mode-save"><i class="ri-save-line"></i> 保存 Code 模式设置</button>',
                 '</div>',
@@ -11995,6 +12073,31 @@
         var tempEl = $('code-mode-temperature');
         var extraEl = $('code-mode-extra');
         var statusEl = $('code-mode-status');
+        var styleEl = $('code-mode-output-style');
+        var explainEl = $('code-mode-explain');
+        var langEl = $('code-mode-language');
+        var noPhEl = $('code-mode-no-placeholder');
+        var runEl = $('code-mode-run-steps');
+        var previewEl = $('code-mode-prompt-preview');
+        var tipEl = $('code-mode-token-tip');
+
+        /* 只读展示当前模型名：不同模型输出上限差很多（4096 / 8192 / 16384…），
+           填超过模型允许的值端点会直接 400，所以给一句提醒，但不替用户改值。 */
+        function currentModelName() {
+            try {
+                var ep = JSON.parse(localStorage.getItem('apiEndpoints') || 'null');
+                if (ep && Array.isArray(ep.sites)) {
+                    var site = ep.sites.filter(function (s) { return s && s.enabled !== false && s.url; })
+                        .filter(function (s) { return s.id === ep.activeSiteId; })[0];
+                    if (site && site.modelName) return String(site.modelName);
+                }
+            } catch (e) { /* 读不到就用下一个来源 */ }
+            try {
+                var ai = JSON.parse(localStorage.getItem('aiChatSettings') || '{}');
+                if (ai && ai.modelName) return String(ai.modelName);
+            } catch (e) { /* 忽略 */ }
+            return '';
+        }
 
         function paint() {
             if (enabledEl) enabledEl.checked = settings.enabled === true;
@@ -12002,9 +12105,23 @@
             if (maxEl) maxEl.value = settings.maxOutputTokens;
             if (tempEl) tempEl.value = settings.temperature;
             if (extraEl) extraEl.value = settings.extraPrompt;
+            if (styleEl) styleEl.value = settings.outputStyle;
+            if (explainEl) explainEl.value = settings.explainLevel;
+            if (langEl) langEl.value = settings.languageHint;
+            if (noPhEl) noPhEl.checked = settings.noPlaceholder === true;
+            if (runEl) runEl.checked = settings.includeRunSteps === true;
+            if (previewEl) previewEl.textContent = buildSystemPrompt() || '（Code 模式未开启，不追加任何指令）';
+            if (tipEl) {
+                var model = currentModelName();
+                tipEl.textContent = '不同模型的输出上限不同（常见 4096 / 8192 / 16384），填超过模型允许的值接口会报错；'
+                    + (model ? '当前模型：' + model + '。' : '可以先去「设置 → AI 配置」确认当前模型。');
+            }
             if (statusEl) {
+                var styleLabel = settings.outputStyle === 'full-file' ? '总是完整文件'
+                    : (settings.outputStyle === 'diff' ? '只给最小改动' : '自动选择形式');
                 statusEl.textContent = settings.enabled
-                    ? ('Code 模式已开启：单次输出上限 ' + settings.maxOutputTokens + ' tokens，温度 ' + Number(settings.temperature).toFixed(2) + '。')
+                    ? ('Code 模式已开启：单次输出上限 ' + settings.maxOutputTokens + ' tokens，温度 '
+                        + Number(settings.temperature).toFixed(2) + '，改代码时' + styleLabel + '。')
                     : 'Code 模式未开启，聊天按「设置 → 聊天设置」里的默认输出上限走。';
                 statusEl.style.color = settings.enabled ? '#7cd5a4' : '#9a9da6';
             }
@@ -12017,10 +12134,27 @@
             toast(settings.enabled ? 'Code 模式已开启，下一条回复就生效' : 'Code 模式已关闭', 'ri-code-s-slash-line');
         });
 
+        // 输出上限预设：点一下直接生效并存盘，不用再点「保存」
+        Array.prototype.slice.call(panel.querySelectorAll('[data-code-tokens]')).forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var value = btn.getAttribute('data-code-tokens');
+                if (maxEl) maxEl.value = value;
+                settings.maxOutputTokens = clampInt(value, MIN_TOKENS, MAX_TOKENS, DEFAULTS.maxOutputTokens);
+                saveSettings();
+                paint();
+                toast('输出上限已设为 ' + settings.maxOutputTokens + ' tokens', 'ri-check-line');
+            });
+        });
+
         var saveBtn = $('code-mode-save');
         if (saveBtn) saveBtn.addEventListener('click', function () {
             settings.maxOutputTokens = clampInt(maxEl ? maxEl.value : DEFAULTS.maxOutputTokens, MIN_TOKENS, MAX_TOKENS, DEFAULTS.maxOutputTokens);
             settings.temperature = clampNum(tempEl ? tempEl.value : DEFAULTS.temperature, 0, 2, DEFAULTS.temperature);
+            settings.outputStyle = (styleEl && OUTPUT_STYLES.indexOf(styleEl.value) >= 0) ? styleEl.value : DEFAULTS.outputStyle;
+            settings.explainLevel = (explainEl && EXPLAIN_LEVELS.indexOf(explainEl.value) >= 0) ? explainEl.value : DEFAULTS.explainLevel;
+            settings.languageHint = langEl ? String(langEl.value || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '';
+            settings.noPlaceholder = noPhEl ? noPhEl.checked === true : true;
+            settings.includeRunSteps = runEl ? runEl.checked === true : true;
             settings.extraPrompt = extraEl ? extraEl.value : '';
             saveSettings();
             paint();
@@ -16872,6 +17006,55 @@ window.addEventListener('advancedfeatures:toggle', syncAdvancedFeatureVisibility
         .branch-close:focus-visible { outline: 2px solid #e6c78a; outline-offset: 2px; }
         body.light-theme .branch-close { background: rgba(0,0,0,.05); color: #5c564c; }
         body.light-theme .branch-close:hover { background: rgba(224, 92, 92, .12); color: #c94141; }
+
+        /* ---------- 星铁（浅 / 深）：面板本体是内联样式，必须 !important 才盖得住 ---------- */
+        body.sr-theme #branch-manager-panel { background: var(--sr-window,#f4f2f0) !important;
+            border-color: rgba(150,150,150,.45) !important; color: var(--sr-ink,#040406) !important;
+            border-radius: 0 50px 0 0 !important; }
+        body.sr-theme #branch-manager-panel > div:first-child { border-bottom-color: var(--sr-window-line,#d9d6d3) !important; }
+        body.sr-theme #branch-manager-panel h3 { color: var(--sr-gold-deep,#a8894e) !important; }
+        body.sr-theme #branch-tree-container > div { color: var(--sr-name,#6b6b6b) !important; }
+        body.sr-theme .branch-node { background: #e5e5e5; border-color: var(--sr-border,#595556); }
+        body.sr-theme .branch-node:hover { background: rgba(211,187,139,.16); border-color: var(--sr-border-hover,#b5b5b5); }
+        body.sr-theme .branch-node.active { background: rgba(211,187,139,.3); border-color: var(--sr-gold-deep,#a8894e); }
+        body.sr-theme .branch-name { color: var(--sr-ink,#040406); }
+        body.sr-theme .branch-node.active .branch-name { color: var(--sr-gold-deep,#a8894e); }
+        body.sr-theme .branch-meta, body.sr-theme .branch-foot-hint { color: var(--sr-name,#6b6b6b); }
+        body.sr-theme .branch-foot { border-top-color: var(--sr-window-line,#d9d6d3); }
+        body.sr-theme .branch-close { background: rgba(0,0,0,.05); color: #5c564c; }
+        body.sr-theme .branch-close:hover { background: rgba(224,92,92,.14); color: #c94141; }
+        body.sr-theme #branch-manager-backdrop { background: rgba(16,20,31,.58); }
+
+        body.sr-theme.sr-dark-theme #branch-manager-panel { background: rgba(22,24,34,.97) !important;
+            border-color: rgba(255,255,255,.16) !important; color: #eef0f4 !important; }
+        body.sr-theme.sr-dark-theme #branch-manager-panel > div:first-child { border-bottom-color: rgba(255,255,255,.16) !important; }
+        body.sr-theme.sr-dark-theme #branch-manager-panel h3 { color: var(--sr-gold,#d3bb8b) !important; }
+        body.sr-theme.sr-dark-theme #branch-tree-container > div { color: #b9bcc4 !important; }
+        body.sr-theme.sr-dark-theme .branch-node { background: rgba(255,255,255,.06); border-color: rgba(255,255,255,.16); }
+        body.sr-theme.sr-dark-theme .branch-node.active { background: rgba(211,187,139,.18); border-color: var(--sr-gold,#d3bb8b); }
+        body.sr-theme.sr-dark-theme .branch-name { color: #eef0f4; }
+        body.sr-theme.sr-dark-theme .branch-meta, body.sr-theme.sr-dark-theme .branch-foot-hint { color: #b9bcc4; }
+        body.sr-theme.sr-dark-theme .branch-foot { border-top-color: rgba(255,255,255,.16); }
+        body.sr-theme.sr-dark-theme .branch-close { background: rgba(255,255,255,.08); color: #b9bcc4; }
+        body.sr-theme.sr-dark-theme #branch-manager-backdrop { background: rgba(6,8,14,.74); }
+
+        /* ---------- 绝区零：黑面板 + 荧光绿选中 + 胶囊圆角 ---------- */
+        body.zzz-theme #branch-manager-panel { background: var(--zzz-shell,#0e0e10) !important;
+            border-color: var(--zzz-line,rgba(255,255,255,.12)) !important; color: var(--zzz-ink,#f5f5f7) !important;
+            border-radius: var(--zzz-r-panel,22px) !important; box-shadow: 0 24px 60px rgba(0,0,0,.8) !important; }
+        body.zzz-theme #branch-manager-panel > div:first-child { border-bottom-color: var(--zzz-line,rgba(255,255,255,.12)) !important; }
+        body.zzz-theme #branch-manager-panel h3 { color: var(--zzz-lime,#aed437) !important; }
+        body.zzz-theme #branch-tree-container > div { color: var(--zzz-muted,#8a8a92) !important; }
+        body.zzz-theme .branch-node { background: var(--zzz-panel,#121214); border-color: var(--zzz-line,rgba(255,255,255,.12)); border-radius: var(--zzz-r-card,26px); }
+        body.zzz-theme .branch-node:hover { background: var(--zzz-pill,#1d1d20); border-color: var(--zzz-line-2,rgba(255,255,255,.22)); }
+        body.zzz-theme .branch-node.active { background: rgba(174,212,55,.12); border-color: var(--zzz-lime,#aed437); }
+        body.zzz-theme .branch-name { color: var(--zzz-ink,#f5f5f7); }
+        body.zzz-theme .branch-node.active .branch-name { color: var(--zzz-lime,#aed437); }
+        body.zzz-theme .branch-meta, body.zzz-theme .branch-foot-hint { color: var(--zzz-muted,#8a8a92); }
+        body.zzz-theme .branch-foot { border-top-color: var(--zzz-line,rgba(255,255,255,.12)); }
+        body.zzz-theme .branch-close { background: rgba(255,255,255,.06); color: var(--zzz-muted,#8a8a92); }
+        body.zzz-theme .branch-close:hover { background: rgba(224,59,42,.18); color: #ff8f8f; }
+        body.zzz-theme #branch-manager-backdrop { background: rgba(0,0,0,.74); }
     `;
     document.head.appendChild(style);
     
@@ -17734,7 +17917,21 @@ function isPerfFixEnabled() {
             'body.light-theme .sh-head, body.light-theme .sh-empty, body.light-theme .sh-item i { color: #8a8577; }',
             'body.light-theme .sh-clear { color: #8a8577; }',
             'body.light-theme .sh-clear:hover { color: #8a6508; background: rgba(184,134,11,.12); }',
-            'body.light-theme .sh-item:hover { background: rgba(184,134,11,.1); }'
+            'body.light-theme .sh-item:hover { background: rgba(184,134,11,.1); }',
+            // 星铁（浅 / 深）与绝区零：搜索历史是主站浮层，必须跟当前皮肤，
+            // 否则浅色星空底上会掉出一块默认深色菜单。
+            'body.sr-theme .sh-menu { background: var(--sr-window,#f4f2f0); border-color: var(--sr-border,#595556); color: var(--sr-ink,#040406); box-shadow: 0 10px 24px rgba(20,24,38,.22); }',
+            'body.sr-theme .sh-head, body.sr-theme .sh-empty, body.sr-theme .sh-item i { color: var(--sr-name,#6b6b6b); }',
+            'body.sr-theme .sh-clear { color: var(--sr-gold-deep,#8c7345); }',
+            'body.sr-theme .sh-clear:hover { color: #6d5628; background: rgba(211,187,139,.18); }',
+            'body.sr-theme .sh-item:hover { background: rgba(211,187,139,.18); }',
+            'body.sr-theme.sr-dark-theme .sh-menu { background: rgba(22,24,34,.97); border-color: rgba(255,255,255,.16); color: #eef0f4; box-shadow: 0 12px 28px rgba(0,0,0,.55); }',
+            'body.sr-theme.sr-dark-theme .sh-head, body.sr-theme.sr-dark-theme .sh-empty, body.sr-theme.sr-dark-theme .sh-item i { color: #b9bcc4; }',
+            'body.sr-theme.sr-dark-theme .sh-item:hover { background: rgba(255,255,255,.08); }',
+            'body.zzz-theme .sh-menu { background: var(--zzz-panel,#121214); border-color: var(--zzz-line,rgba(255,255,255,.12)); color: var(--zzz-ink,#f5f5f7); box-shadow: 0 12px 28px rgba(0,0,0,.7); }',
+            'body.zzz-theme .sh-head, body.zzz-theme .sh-empty, body.zzz-theme .sh-item i { color: var(--zzz-muted,#8a8a92); }',
+            'body.zzz-theme .sh-clear { color: var(--zzz-lime,#aed437); }',
+            'body.zzz-theme .sh-item:hover { background: var(--zzz-pill,#1d1d20); }'
         ].join('\n');
         document.head.appendChild(style);
     }

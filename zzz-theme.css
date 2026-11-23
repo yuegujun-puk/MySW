@@ -1649,3 +1649,26 @@ body.zzz-theme .adlab-inline {
 }
 body.zzz-theme .adlab-inline-tag { background: #aed437; color: #10120a; }
 body.zzz-theme .adlab-inline-text { color: #c8c8ce; }
+
+/* ===== 主题跟随补丁：绝区零是纯黑界面，遮罩统一加深，避免弹窗和背景糊在一起 ===== */
+body.zzz-theme .modal-overlay { background: rgba(0, 0, 0, 0.74); }
+body.forum-page.zzz-theme .forum-modal { background: rgba(0, 0, 0, 0.74); }
+
+/* ===== 论坛：绝区零皮肤补齐（帖子卡片 / 评论 / 私信 / 搜索框仍写死深色） ===== */
+body.forum-page.zzz-theme .post-card { border-color: var(--zzz-line); }
+body.forum-page.zzz-theme .comment { background: var(--zzz-panel); }
+body.forum-page.zzz-theme .forum-search input,
+body.forum-page.zzz-theme .forum-toolbar select,
+body.forum-page.zzz-theme .forum-ghost-btn,
+body.forum-page.zzz-theme .forum-filter-tip {
+    background: #0b0b0c;
+    border-color: var(--zzz-line-2);
+    color: var(--zzz-ink);
+}
+body.forum-page.zzz-theme .forum-ghost-btn:hover { border-color: var(--zzz-lime); color: var(--zzz-lime); }
+body.forum-page.zzz-theme .dm-layout { background: var(--zzz-shell); border-color: var(--zzz-line); }
+body.forum-page.zzz-theme .dm-messages { background: var(--zzz-bg); }
+body.forum-page.zzz-theme .dm-composer { background: var(--zzz-shell); border-top-color: var(--zzz-line); }
+body.forum-page.zzz-theme .dm-composer textarea { background: #0b0b0c; border-color: var(--zzz-line-2); color: var(--zzz-ink); }
+body.forum-page.zzz-theme .dm-bubble.other { background: var(--zzz-pill); color: var(--zzz-ink); }
+body.forum-page.zzz-theme #forum-toast { background: var(--zzz-panel-2); color: var(--zzz-ink); border-color: var(--zzz-lime); }

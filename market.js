@@ -1179,20 +1179,25 @@
     function bindTheme() {
         var btn = $('market-theme-btn');
         if (!btn) return;
-        // 与主站同一套存储：themeMode = 'light' | 'dark' | 'sr' | 'sr-dark' | 'zzz'
-        // 市场页只分深浅两档渲染：星铁浅 / 浅色 → 浅色；星铁深 / 绝区零 / 深色 → 深色。
-        // 绝区零皮肤由 zzz-theme.css 里的 body.market-page.zzz-theme 提供（只换色不改版式）。
+        // 与主站同一套存储：themeMode = 'light' | 'dark' | 'sr' | 'sr-dark' | 'zzz' | 'ds' | 'ds-dark'
+        // 市场页只分深浅两档渲染：星铁浅 / 浅色 / DeepSeek浅 → 浅色；
+        // 星铁深 / 绝区零 / DeepSeek深 / 深色 → 深色。
+        // 绝区零皮肤由 zzz-theme.css、DeepSeek 皮肤由 ds-theme.css 提供
+        // （都挂在 body.market-page.zzz-theme / .ds-theme 上，只换色不改版式）。
         function mode() { return localStorage.getItem('themeMode') || 'dark'; }
         function isLight() {
             var m = mode();
-            if (m === 'light' || m === 'sr') return true;
+            if (m === 'light' || m === 'sr' || m === 'ds') return true;
             return false;
         }
         function apply(light) {
+            var m = mode();
             document.body.classList.toggle('light-theme', light);
-            // 切到浅色时把绝区零皮肤摘掉，否则两套色会打架
+            // 切到浅色时把绝区零皮肤摘掉，否则两套色会打架；DeepSeek 两版都是它自己的配色
             if (light) document.body.classList.remove('zzz-theme');
-            else document.body.classList.toggle('zzz-theme', mode() === 'zzz');
+            else document.body.classList.toggle('zzz-theme', m === 'zzz');
+            document.body.classList.toggle('ds-theme', m === 'ds' || m === 'ds-dark');
+            document.body.classList.toggle('ds-dark-theme', m === 'ds-dark');
             var icon = btn.querySelector('i');
             if (icon) icon.className = light ? 'ri-moon-line' : 'ri-sun-line';
             btn.title = light ? '当前：浅色（点击切深色）' : '当前：深色（点击切浅色）';

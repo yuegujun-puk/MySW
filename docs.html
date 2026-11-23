@@ -38,12 +38,19 @@
         try {
             var s = JSON.parse(localStorage.getItem('chatSettings') || '{}');
             if (s.glassEffectEnabled === false) document.documentElement.classList.add('glass-off');
+            /* 兼容模式：预置 compat-preload（等价于 body.compatibility-mode 的整块规则）。
+               文档页同样加载 mysw-core.css，所以直接生效；顺带把磨砂一起停掉。 */
+            if (s.enableCompatibilityMode === true) document.documentElement.classList.add('compat-preload', 'glass-off');
         } catch (e) {}
     })();
     </script>
 <script src="i18n.js"></script><script src="docs-en.js"></script><script src="ad-lab.js" defer></script>
+<link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
 </head>
 <body class="docs-page">
+<script>/* 主题引导：文档页不加载 mysw-core.js，这里按 themeMode 往 body 挂类名，
+   与主站 applyThemeMode 的映射一致（dark / light / sr / sr-dark / zzz）。 */
+(function(){try{var m=localStorage.getItem('themeMode')||'dark';var b=document.body;b.classList.toggle('light-theme',m==='light'||m==='sr'||m==='ds');b.classList.toggle('sr-theme',m==='sr'||m==='sr-dark');b.classList.toggle('sr-dark-theme',m==='sr-dark');b.classList.toggle('zzz-theme',m==='zzz');b.classList.toggle('ds-theme',m==='ds'||m==='ds-dark');b.classList.toggle('ds-dark-theme',m==='ds-dark');document.documentElement.setAttribute('data-theme-mode',m);}catch(e){}})();</script>
 
 <!-- 顶部导航 -->
 <header class="docs-topbar">
@@ -116,6 +123,7 @@
                 <ul class="docs-toc toc-sub">
                     <li><a href="#feature-flags">增强功能开关</a></li>
                     <li><a href="#export-character">导出角色卡</a></li>
+                    <li><a href="#share-code">角色分享口令（一串汉字）</a></li>
                     <li><a href="#compat-tavern">与酒馆等站点兼容</a></li>
                     <li><a href="#text-chat-import">粘贴文本导入对话</a></li>
                     <li><a href="#deepseek-import">从 DeepSeek 导入</a></li>
@@ -280,7 +288,7 @@
             <div class="where-list">
                 <div class="where-row">
                     <div class="where-name field-name">换界面主题</div>
-                    <div class="where-path field-desc">⚙ 设置 → 界面外观 → 界面主题（深色 / 浅色 / 星铁·浅 / 星铁·深 / 绝区零；也可以点侧边栏顶部的 ☀ 循环切换）</div>
+                    <div class="where-path field-desc">⚙ 设置 → 界面外观 → 界面主题（深色 / 浅色 / 星铁·浅 / 星铁·深 / 绝区零 / DeepSeek / DeepSeek·深；也可以点侧边栏顶部的 ☀ 循环切换）</div>
                 </div>
                 <div class="where-row">
                     <div class="where-name field-name">自定义主题色</div>
@@ -448,7 +456,7 @@
             </div>
         </details>
         <details class="where-group" data-where-group="4" open>
-            <summary data-count="5"><span>数据与备份</span></summary>
+            <summary data-count="6"><span>数据与备份</span></summary>
             <div class="where-list">
                 <div class="where-row">
                     <div class="where-name field-name">自动备份</div>
@@ -457,6 +465,10 @@
                 <div class="where-row">
                     <div class="where-name field-name">导入角色卡</div>
                     <div class="where-path field-desc">⚙ 设置 → 导入导出 → 导入角色卡</div>
+                </div>
+                <div class="where-row">
+                    <div class="where-name field-name">把角色发给朋友（一串汉字口令）</div>
+                    <div class="where-path field-desc">角色下载按钮 → 勾「分享口令 · 文本」→ 复制；对方在「添加好友」→ 导入角色卡 / Skill → 粘贴口令导入</div>
                 </div>
                 <div class="where-row">
                     <div class="where-name field-name">导入聊天记录</div>
@@ -585,7 +597,7 @@
             <li><b>上下文不是越长越好</b>：每轮都要把历史重发一遍，轮数翻倍 ≈ 费用翻倍。先调小，觉得忘事再往上加。</li>
             <li><b>缓存</b>：站点支持缓存（DeepSeek / OpenAI / Claude / Kimi）时，把固定不变的部分（人设、世界书）放在前面，命中率会高很多。</li>
             <li><b>专用模型</b>：给「摘要 / 记忆提取 / 翻译 / 主动关怀」单独指定一个便宜模型，主对话继续用好模型。这一项通常能砍掉三到五成费用。</li>
-            <li><b>Code 模式</b>：让 AI 写代码时打开，会把输出上限抬高、关掉分段（分段会把代码撕成好几条）。</li>
+            <li><b>Code 模式</b>：让 AI 写代码时打开，会把输出上限抬高、关掉分段（分段会把代码撕成好几条）；面板里还能选「改代码时给完整文件还是最小改动」。</li>
         </ul>
 
         <h3>常用组合速查</h3>
@@ -727,6 +739,26 @@
             <li><strong>最大上下文 (maxContext)</strong>：AI 能「记住」的历史消息轮数。太小会失忆，太大会更贵。</li>
             <li><strong>单条回复上限 (maxTokens)</strong>：限制 AI 单次回复的长度，避免无限生成。</li>
         </ul>
+
+        <h3 id="custom-headers"><span class="doc-emoji" aria-hidden="true">🧩</span> 进阶：自定义请求头</h3>
+        <p>有些服务商或中转站会要求额外请求头：用某个字段开关联网搜索、传组织 ID、给网关带路由标记等。在「AI 配置 → 自定义请求头」里每行写一个 <code>名称: 值</code>，会同时用于聊天、后台小任务和「测试连接」。</p>
+        <pre><code>X-Web-Search: true
+X-Organization: org_xxx
+# 以 # 或 // 开头的行会被忽略</code></pre>
+        <ul>
+            <li><strong>全局生效</strong>：切换站点后仍然带这些头。不同站点需要不同头时，切到该站点后改这里再保存。</li>
+            <li><strong>浏览器接管的字段会被忽略</strong>：<code>Host</code>、<code>Content-Length</code>、<code>Origin</code>、<code>Cookie</code>、<code>User-Agent</code> 等填了也发不出去。</li>
+            <li><strong>可以覆盖 Authorization</strong>：如果中转要求自定义鉴权头，可以直接写；同名头会被替换，不会发两份。</li>
+        </ul>
+        <div class="info-card">
+            <div class="info-card-title"><i class="ri-search-eye-line"></i> DeepSeek 的联网搜索不是请求头</div>
+            <p>DeepSeek 的联网搜索有两条路，<b>都不是请求头</b>：</p>
+            <ul>
+                <li><strong>对话内搜索</strong>：在 Chat Completions 请求里声明服务端工具 <code>tools: [{"type":"deepseek_web_search"}]</code>（可选再加 <code>deepseek_read_url</code>），由服务端自己搜索、自己读网页，回答里带引用。官方说明目前支持 V4.1-Flash 等模型，Messages / Responses / Chat Completions 三种接口都能用。角色卡工坊的「DeepSeek 对话内搜索」用的就是这条。</li>
+                <li><strong>独立 Search / Fetch 接口</strong>：<code>POST https://api.deepseek.com/v1/tools/search</code>（<code>{query, count, need_content}</code>）与 <code>POST /v1/tools/fetch</code>（<code>{url}</code>），用同一个 API Key 做 Bearer 鉴权，按成功请求计费。角色卡工坊的「DeepSeek Search API」会直接调它，把结果注入提示词。</li>
+            </ul>
+            <p>普通聊天里如果想让模型自己搜，请使用带联网能力的模型/中转，或按服务商文档把开关字段加到自定义请求头——只有这种情况才需要请求头。</p>
+        </div>
 
         <hr>
 
@@ -1269,6 +1301,45 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
         </ul>
         <p>弹窗里勾上「以后都用这些格式导出，不再弹窗」，之后点导出就直接按这套格式导出。想改回来或换默认勾选，去「设置 → 导入导出 → 角色卡导出格式」：那里可以调默认勾选的格式，也可以重新打开「每次导出都询问」。</p>
 
+        <h3 id='share-code'>角色分享口令（一串汉字）</h3>
+        <p>传个角色给别人，最麻烦的往往是「怎么把文件发过去」——手机上一堆 PNG / JSON 要传，聊天软件还爱压缩图片、改文件名。所以多给了一条路：把整张卡压成一串汉字，当普通消息发过去，对面粘回来就能还原。</p>
+        <div class="docs-table-wrap">
+        <table class="docs-table">
+            <thead><tr><th style="white-space:nowrap;">步骤</th><th style="white-space:nowrap;">在哪</th><th>做什么</th></tr></thead>
+            <tbody>
+                <tr><td style="white-space:nowrap;"><b>导出</b></td><td>角色下载按钮 → 勾「分享口令 · 文本」→ 确定</td><td>弹出「分享角色口令」，里面那串 <code>MSW1-</code> 开头的汉字就是角色本身。点「复制口令」</td></tr>
+                <tr><td style="white-space:nowrap;"><b>发送</b></td><td>QQ / 微信 / 任何聊天框</td><td>直接粘贴发送。前后带点说明文字无所谓，对面整段复制回去就行</td></tr>
+                <tr><td style="white-space:nowrap;"><b>导入</b></td><td>「添加好友」→ 展开「导入角色卡 / Skill」抽屉 → 「粘贴口令导入」</td><td>整段粘进去，点「解析并导入」。成功后会直接跳到这个角色的新对话</td></tr>
+            </tbody>
+        </table>
+        </div>
+        <p>口令里带的东西：角色名、头像地址、提示词、开场白。头像只在两种情况下跟得走——本来就是图片链接，或者导出时勾了「连头像一起带走」（头像会先压到 96px 再塞进去）。文件夹里的图片文件名、插件、聊天记录都不会进口令。</p>
+        <p><b>长度大概是个什么概念</b>（每个汉字装 15 位数据 + brotli 压缩，下面的数字是实测的那种卡）：</p>
+        <div class="docs-table-wrap">
+        <table class="docs-table">
+            <thead><tr><th style="white-space:nowrap;">角色规模</th><th style="white-space:nowrap;">口令长度</th><th>怎么发</th></tr></thead>
+            <tbody>
+                <tr><td style="white-space:nowrap;">几句话的小角色</td><td style="white-space:nowrap;"><b>约 50–300 字</b></td><td>随便发，比一句长评论还短</td></tr>
+                <tr><td style="white-space:nowrap;">提示词 800 字</td><td style="white-space:nowrap;"><b>约 900 字</b></td><td>一段消息就够</td></tr>
+                <tr><td style="white-space:nowrap;">提示词 1800 字 + 开场白 200 字</td><td style="white-space:nowrap;"><b>约 1600 字</b></td><td>私聊没问题；群聊可能折叠，分两条发更稳</td></tr>
+                <tr><td style="white-space:nowrap;">提示词上万字</td><td style="white-space:nowrap;"><b>5000 字以上</b></td><td>别用口令了，改发 JSON / PNG 文件</td></tr>
+            </tbody>
+        </table>
+        </div>
+        <p><b>还能再短吗？</b>能，但省下的部分有上限——口令里 <b>九成以上是你自己写的提示词</b>，压缩和打包最多把它榨到七折左右，再往下压就是有损了。弹窗里给了几条现成的省钱路子：</p>
+        <ul>
+            <li><b>不勾「连头像一起带走」</b>（默认就是不勾）：头像是图片链接时本来就会跟过去；是本地图片时，勾上会让口令凭空长出一大截，通常不值。</li>
+            <li><b>只发提示词</b>：角色卡里真正撑长度的就是提示词。开场白不重要的角色，可以在导出前先清空开场白，或者直接复制提示词文本发给对方——这条路不经过口令，长度就等于原文本身。</li>
+        </ul>
+        <p>几个细节：</p>
+        <ul>
+            <li>口令里有校验和。复制漏了尾巴、中间被改了一个字，导入时会明确报错（「口令不完整」「口令校验没过」），不会给你一个字段错乱的角色。</li>
+            <li>被聊天软件转码 / 加零宽字符也不用怕：粘贴时会自动洗掉零宽字符、全角字母、多余换行，<code>MSW1-</code> 变成全角或小写也认得。</li>
+            <li>有些地方会把汉字转得乱七八糟（老式邮件客户端、部分论坛），这时用弹窗里的<b>「复制 ASCII 版」</b>：同样内容，换成 <code>MSW1B-</code> 开头的纯英文数字串，代价是长度约为汉字的 2.4 倍。</li>
+            <li>压缩优先用一个叫 brotli 的算法（比浏览器自带的那种多榨 8~12%）。这个组件有 1MB，第一次导出时才按需加载，加载不上就自动退回浏览器原生压缩——功能不受影响，只是口令长一点。</li>
+            <li>旧版（上一版）导出的 <code>MSW1-</code> 口令照样能导入：解析时会先按 15 位解，长度或校验对不上再退回 13 位，所以不用让对方重发。</li>
+        </ul>
+
         <h3 id='compat-tavern'>和其它 AI 聊天站的兼容</h3>
         <p>除了角色卡，世界书、提示词预设、聊天记录也都能和酒馆（SillyTavern）以及一批同类工具互通。<b>导入都是自动识别格式的</b>，用不着先转格式。</p>
         <div class="docs-table-wrap">
@@ -1278,7 +1349,7 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                 <tr>
                     <td><b>角色卡</b></td>
                     <td>酒馆 V1 / V2 / V3 角色卡（PNG 或 JSON）、Chub / Venus / KoboldCpp 的 V2 卡、<b>RisuAI 的 .charx</b>（ZIP 容器，会连里面的图标一起读到头像）、<b>JanitorAI</b> 导出的 JSON（<code>first_message</code> / <code>example_dialogue</code> 都认）、AIAW、本应用 JSON</td>
-                    <td>酒馆 V2 PNG、酒馆 V3 PNG、AIAW JSON、MySW JSON</td>
+                    <td>酒馆 V2 PNG、酒馆 V3 PNG、AIAW JSON、MySW JSON，以及纯文本的<b>分享口令</b>（见上一节）</td>
                 </tr>
                 <tr>
                     <td><b>世界书</b></td>
@@ -1319,12 +1390,13 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
         </ul>
 
         <h4 id='deepseek-import'>从 DeepSeek 导出包导入</h4>
-        <p>DeepSeek 网页版「设置 → 数据管理 → 导出数据」会给一个 zip（里面有 <code>user.json</code> 和 <code>conversations.json</code>）。在「设置 → 导入导出」里选它，或直接选里面的 <code>conversations.json</code>，就能把整段历史搬过来。</p>
+        <p>DeepSeek 网页版「设置 → 数据管理 → 导出数据」会给一个 zip。新版导出包里是 <code>chat_session_index.json</code> + <code>chat_sessions/</code>（每段对话一个 json，消息引用的图片放在 <code>chat_sessions/&lt;id&gt;_files/</code>），老版本是 <code>conversations.json</code>；两种都认。在「设置 → 导入导出」里选这个 zip，就能把整段历史搬过来。</p>
         <ul>
-            <li><b>每段对话 → 一条对话记录</b>：会先列出包里所有对话（标题、时间、条数），勾选要导入哪几段；同名的自动加「(2)」。</li>
+            <li><b>每段对话 → 一条对话记录</b>：会先列出包里所有对话（标题、时间、条数、图片数），勾选要导入哪几段；同名的自动加「(2)」。</li>
             <li><b>谁说的</b>：DeepSeek 的提问记成「我」，回答记成角色。可以选导入到<b>当前打开的角色</b>，或<b>新建一个「DeepSeek」角色</b>专门装这些记录。</li>
+            <li><b>图片一起搬</b>：对话里发过的图片会作为图片消息导入（按「界面外观 → 不压缩图片」的设置决定是否压缩）。只有文件名、导出包里没有文件本体的附件（比如你上传的 <code>.html</code>、<code>.txt</code>），会在正文里留一行 <code>[附件] 文件名</code>，不会凭空丢掉这句话。</li>
+            <li><b>重新生成 / 修改过的版本也保留</b>：默认勾选「保留被重新生成 / 改掉的旧版本」，旧回答会标成<b>【另一版本】</b>插在它原本的位置；主线取 DeepSeek 里<b>当前显示的那一版</b>（按 <code>current_message_id</code>），不会导成你早已放弃的那版。不想要旧版本就取消勾选。</li>
             <li><b>思考过程可保留</b>：DeepSeek 的「已深度思考」内容会存成消息的思考块，显示在回复上方（可折叠），不需要的话取消勾选即可。</li>
-            <li><b>分支只导主线</b>：在 DeepSeek 里重新生成会岔出多条分支，这里取最长的那条路径导入；清单里会标注「含 N 处分支」，避免同一段对话被展开成好几条。</li>
             <li><b>不读账号信息</b>：<code>user.json</code> 里的邮箱等一律不读取、不保存。</li>
         </ul>
 
@@ -1639,6 +1711,35 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             <p><strong>返回的不是 JSON</strong>：它会自动让模型重写一次。两次都不行，就是模型不听话 —— 换一个，带结构化输出的模型通常更稳。</p>
         </div>
 
+        <h4 id="gal-chat">把聊天记录做成 galgame</h4>
+        <p>上面说的「剧本转 GAL」要你自己写本子。可有时候故事已经发生了 —— 就发生在你和某个角色的聊天里。弹窗里「剧本 / 大纲」右上角有个 <strong>「从聊天记录挑几条」</strong>，点开可以直接从主站的聊天记录里挑，不用先导出成文件再粘进来。</p>
+        <div class="docs-table-wrap">
+        <table class="docs-table">
+            <thead><tr><th style="width:16%">步骤</th><th style="width:26%">在哪</th><th>做什么</th></tr></thead>
+            <tbody>
+                <tr><td>挑记录</td><td>剧本转 GAL → 「从聊天记录挑几条」</td><td>弹窗换成选择器：角色、对话、消息三级，都是你主站里真实存在的东西。</td></tr>
+                <tr><td>选角色</td><td>「角色」下拉</td><td>只列<b>有聊天记录</b>的角色，括号里是这个角色一共多少条。按最近聊过的时间排序。</td></tr>
+                <tr><td>选对话</td><td>「对话」下拉</td><td>同一个角色可能有多个线程（比如「初始对话」「第二天早上」），各自独立挑选。</td></tr>
+                <tr><td>勾消息</td><td>消息列表</td><td>默认按字数上限自动勾最近几条，可以「全选 / 反选 / 清空」，也可以一条条点。灰掉的系统通报不参与。</td></tr>
+                <tr><td>用这几条</td><td>右下角</td><td>填进输入框，弹窗顶部出现一条来源说明，主按钮变成「开始改编」。</td></tr>
+            </tbody>
+        </table>
+        </div>
+        <div class="info-card">
+            <div class="info-card-title"><i class="ri-chat-quote-line"></i> 改编模式和「分镜」不一样</div>
+            <p>剧本是你写的，所以「剧本转 GAL」是<strong>分镜师</strong>：一个字都不许改，也不许自己加剧情。</p>
+            <p>聊天记录只有一来一回的文字，没有场景、没有动作、没有神态。如果也按分镜的规矩来，做出来就是两个人对着空气念字。所以改编模式换了授权：<strong>可以补时间地点、补动作神态、在合适的地方插选择点</strong>；但<strong>不许改事实</strong> —— 说过什么、答应了什么、什么态度，必须和记录一致，也不许冒出记录里没有的角色和事件。</p>
+        </div>
+        <p>几个细节：</p>
+        <ul>
+            <li><b>只读不写</b>：这个页面只是读主站存在浏览器里的记录，不会改它、删它。挑完不满意，关掉就什么也没发生。</li>
+            <li><b>角色人设会一起给 AI</b>：主站里那个角色的人设前几百字会附在提示词后面，免得它把冷淡的角色写成话痨。</li>
+            <li><b>图片 / 语音写成占位</b>：记录里的图片、语音会变成「［图片］」这样的占位符，AI 会用一句动作交代过去（「她把手机递过来」），不会编造照片内容。</li>
+            <li><b>字数会标红</b>：一次挑太多会超预算，统计里的字数变红并提示「建议再减一些」。不是硬拦 —— 你想做长篇就照做，只是模型那边可能塞不下。</li>
+            <li><b>读到的是精简版会提示</b>：浏览器空间紧张时，主站会把聊天记录的镜像瘦身成最近几条。选择器会明确告诉你这件事，完整记录仍在主站里。</li>
+            <li><b>必须同源</b>：用 <code>file://</code> 双击打开的 gal.html 读不到主站数据（每个文件是独立的存储空间）。用同一个网址打开就行。</li>
+        </ul>
+
         <h3 id="gal-expr">条件怎么写</h3>
         <p>条件框里写 <code>变量 运算符 值</code>，多个条件用 <code>&amp;&amp;</code>（并且）或 <code>||</code>（或者）连起来：</p>
         <ul>
@@ -1891,8 +1992,16 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
         <p>下面这些功能分散在设置和实验室里,默认都是关闭的,需要时手动开启。</p>
         <div class='feature-grid'>
             <div class='feature-item'>
-                <div class='fi-head'><i class='ri-code-s-slash-line'></i><h4>Code 模式(写代码)</h4></div>
-                <p>开启后,单次回复的输出上限单独调高(默认 8192,最高 32000),不再被聊天设置里较小的上限截断;自动追加「给出完整可运行代码」之类的编码指令;并关闭消息分段,避免代码块被拆成好几条气泡;温度默认调到 0.3,让输出更稳定。适合让角色写完整的脚本或网页。</p>
+                <div class='fi-head'><i class='ri-code-s-slash-line'></i><h4>Code 模式 / Code 工作台</h4></div>
+                <p><strong>Code 工作台</strong>是实验室里的全屏编码界面:左边对话、右边文件树与实时预览。AI 不是把代码贴给你,而是通过工具<strong>真正读写项目文件</strong>——<code>read_file</code> / <code>read_files</code> / <code>search_files</code> 先摸清结构,<code>write_file</code> / <code>write_files</code> / <code>edit_file</code> 落盘,支持一次改多段、批量新建,改完预览自动热更新。一轮里的多个<strong>只读</strong>工具会并发执行(默认 4 路,可调),写操作按顺序串行,避免同文件互相覆盖;所有调用汇总成一张批次卡,逐项可展开结果,也能整批撤销。模型不支持 tools 时自动降级成 <code>===FILE:===</code> 文本协议,不至于不能用。文件与对话只存在本机 IndexedDB / localStorage,可导出 ZIP。</p>
+                <p>开关本身仍然保留「聊天里的 Code 模式」:开启后,单次回复的输出上限单独调高,自动追加「给出完整可运行代码、不留省略号」之类的编码指令,并关闭消息分段,避免代码块被拆成好几条气泡;温度默认调到 0.3,让输出更稳定。</p>
+                <p>面板里还能按需调三件事:<strong>改代码时给什么</strong>(自动 / 一往完整文件 / 只给最小改动或 diff)、<strong>代码块外解释多长</strong>(精简 / 正常 / 详细)、<strong>目标语言或技术栈</strong>(如 TypeScript + React);末尾还能写自己的编码偏好。"查看当前生效的编码指令"可以预览最终发给模型的提示词,方便确认写进去没有。</p>
+            </div>
+            <div class='feature-item' id='card-studio'>
+                <div class='fi-head'><i class='ri-id-card-line'></i><h4>角色卡工坊（/production）</h4></div>
+                <p>打开 <a href='production/index.html'>/production/</a>，只告诉 AI「这是《原神》的芙宁娜」，它就会查资料、写出 systemPrompt 与开场白；不满意继续聊，它只改你指出的地方。原创角色（OC）则切到另一个模式，填名字、性格、故事、说话方式，AI 只补细节、不改你的正典。</p>
+                <p>工坊内置的是 <strong>《MySW 角色卡工坊》技能的浏览器版</strong>：三条铁律（词不许缩、性格优先于剧情、不许有人机味）、叙事式/档案式结构、开场白四拍、去 AI 味词表、自检阈值都保留；只把「改仓库 / 跑脚本」换成了「保存到本站 / 导出 JSON / 导去 WorkBuddy」。写完可以直接存进「自定义角色」开聊，也能下载 <code>mysw-roleplay-card-web.md</code>，放进 WorkBuddy 的 skills 目录继续用。</p>
+                <p>IP 角色建议用会联网搜索的模型。工坊能直连 DeepSeek 的 Search API（<code>POST /v1/tools/search</code>，Bearer 鉴权，按成功请求计费）；如果你的中转是用请求头开搜索，去「AI 配置 → 自定义请求头」加字段，工坊会一并带上。</p>
             </div>
             <div class='feature-item' id='user-space'>
                 <div class='fi-head'><i class='ri-code-box-line'></i><h4>用户代码空间(两个界面)</h4></div>
@@ -1902,6 +2011,12 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             <div class='feature-item'>
                 <div class='fi-head'><i class='ri-scissors-cut-line'></i><h4>上下文压缩器</h4></div>
                 <p>聊天顶部的压缩按钮会打开面板,有三种方式:压缩「最近 N 轮」但保留最后 M 轮原文;在消息列表里勾选「第 X 条到第 Y 条」的范围压缩;或一次压缩除最近 M 轮以外的全部历史。压缩后会生成一条摘要消息替代原文,多次压缩时旧摘要会并入新摘要,不会越堆越多。</p>
+            </div>
+            <div class='feature-item' id='chat-buffet'>
+                <div class='fi-head'><i class='ri-restaurant-2-line'></i><h4>按需取餐(Beta)</h4></div>
+                <p>在「聊天设置」里开启后,主对话只把<strong>最近几轮</strong>发给模型(默认 3 轮,可调)。更早的记录不上桌,但模型知道自己手上缺了什么——你在对话里提到「上次」「之前提过」时,它会自己调用检索工具,从本机存档里把那几段原文取回来再作答。相当于把「每次把整段历史塞过去」换成了「按需自取」。</p>
+                <p>检索<strong>只在本机进行</strong>,只查当前角色名下的对话(模型可以显式要求翻其他角色);被「冻结」的消息不在检索范围内。可以按关键词、日期区间、说话人过滤,一次最多给 4 个词。省下的主要是长对话的输入 Token:开了这个之后,上下文长度不再随聊天记录线性增长。</p>
+                <p>工具调用走标准 function calling,OpenAI / Claude / Gemini 三种协议都支持。开启后每轮会多一次非流式请求用于判断「要不要查」,所以回复会慢一点;如果中转站或模型不支持工具调用,或者模型把调用写成了正文里的 JSON,程序会自动识别并兜底——最坏情况是退回普通模式,这一轮只是白等一小会儿,不会报错。默认关闭。</p>
             </div>
             <div class='feature-item'>
                 <div class='fi-head'><i class='ri-stack-line'></i><h4>对话优化(Beta)</h4></div>
@@ -2448,6 +2563,10 @@ deactivate() {
         <h2 id="ad-lab"><i class="doc-h-ico ri-tv-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">📺</span> 广告跳跳乐（实验室）</h2>
         <p>在「设置 → 实验室 → 广告跳跳乐」开启的<b>模拟广告</b>体验：开屏、摇一摇、弹窗、banner、浮标、内容广告六种形式，
         广告内容全部由你自己配置（文字 + 图片/视频素材），不接任何广告联盟、不上报任何数据、素材只存本机。</p>
+        <p>管理面板「播放设置」下面有一项<b>广告风格</b>，两套可选：<b>清爽</b>（默认）就是上面说的那种克制的深色卡片；
+        切到<b>国味</b>会立刻换成直角粗红边 + 红黄渐变底，标题变成红字带黄白描边，弹窗顶部多一条「恭喜张**1234 刚刚领取成功，仅剩 N 个名额」的公告，
+        右上角贴闪烁的「限时」，底部换成「立即领取」大按钮（点下去只会告诉你名额已抢完）；banner 变成贴边的黄条，
+        内容广告变成白底黄边 + 红底「广告」标签，浮标变成红底黄边的方块。两套风格共用同一份广告内容与流氓设置，随时可切回，改完点「保存」生效。</p>
         <div class="info-card warn">
             <div class="info-card-title"><i class="ri-error-warning-line"></i> 它不是广告</div>
             <p>所有模拟广告上都会带一行小字标注：<b>「实验室模拟广告 · 你自己开的 · 不是 MySW 在圈钱」</b>。这个功能纯属好玩/自嘲/整活，与真实的广告投放没有任何关系。</p>
@@ -2953,7 +3072,7 @@ deactivate() {
         <p>A：那是首次访问引导，只会在<strong>完全没有任何使用痕迹</strong>时出现（没配过 API、没有自定义角色、也没有聊天记录）。点「查看使用文档」或「先自己逛逛」都会记住，之后不再打扰。它只提示一件事：可以去 <code>https://mysw-yg.pages.dev/docs</code> 查阅使用文档。</p>
 
         <h4>Q12：开了？？？模式还是觉得卡怎么办？</h4>
-        <p>A：按顺序试：<strong>①</strong> 在「设置 → 界面外观 → 动效等级」里把等级降到「轻量」，只保留弹窗展开与按压反馈；<strong>②</strong> 关掉「毛玻璃效果」（大面积 <code>backdrop-filter</code> 是低端设备掉帧的主要原因）；<strong>③</strong> 仍然卡就切换到「兼容模式」，它会关闭全部动画与过渡。注意旧的？？？模式曾是常驻循环动画（渐变位移 + hue-rotate + 无限旋转），现已完全重写为「播一次就停」的动效，正常情况下不会再持续占用 GPU。</p>
+        <p>A：按顺序试：<strong>①</strong> 在「设置 → 界面外观 → 动效等级」里把等级降到「轻量」，只保留弹窗展开与按压反馈；<strong>②</strong> 关掉「毛玻璃效果」（大面积 <code>backdrop-filter</code> 是低端设备掉帧的主要原因）；<strong>③</strong> 仍然卡就勾选「兼容模式」。它现在是一整套低功耗渲染：除了关闭全部动画与过渡，还会停用磨砂模糊、常驻合成层提示（<code>will-change</code>）、弹窗与侧栏的大面积外阴影、固定背景（<code>background-attachment: fixed</code>），并把 JS 触发的平滑滚动（<code>scrollTo({behavior:'smooth'})</code>、<code>scrollIntoView</code>）降级为瞬时跳转 —— 低端机真正掉帧的多半就是这些「静止不动」的开销。兼容模式下磨砂会被强制停用（「毛玻璃效果」开关置灰），取消兼容模式后自动恢复你原来的选择。注意旧的？？？模式曾是常驻循环动画（渐变位移 + hue-rotate + 无限旋转），现已完全重写为「播一次就停」的动效，正常情况下不会再持续占用 GPU。</p>
 
         <h4>Q13：想固定角色列表的顺序，不想被「最近聊过」打乱？</h4>
         <p>A：到「设置 → 界面外观」，关掉「最近聊过的角色排在前面」，列表就只按你手动拖出来的顺序排列。这个功能本身也不会影响置顶角色 —— 置顶永远优先。</p>

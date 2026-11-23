@@ -118,7 +118,7 @@ body.gal-page button { font-family: inherit; }
 .gal-btn:disabled { opacity: .35; cursor: default; }
 .gal-btn.icon { width: 32px; padding: 0; justify-content: center; font-size: 15px; }
 .gal-btn.primary {
-    background: linear-gradient(180deg, rgba(230, 199, 138, .22), rgba(230, 199, 138, .12));
+    background: rgba(230, 199, 138, 0.18);
     border-color: rgba(230, 199, 138, .55);
     color: #ffeecd;
     font-weight: 600;
@@ -1265,6 +1265,209 @@ body.gal-page button { font-family: inherit; }
     .gal-ai-bar { font-size: 11.5px; }
 }
 
+/* ============================================================
+   聊天记录 → GAL
+   ============================================================ */
+
+/* 「剧本 / 大纲」那一行右侧的入口按钮：标题和按钮同一行，
+   窄屏时按钮换到下一行右对齐，不至于把标题挤掉。 */
+.gal-ai-fieldhead {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 5px;
+    flex-wrap: wrap;
+}
+.gal-ai-fieldhead > label { margin: 0; flex: 1; min-width: 60px; }
+.gal-ai-pick {
+    height: 26px; flex: 0 0 auto;
+    padding: 0 9px; font-size: 11.5px;
+    display: inline-flex; align-items: center; gap: 4px;
+}
+.gal-ai-pick i { font-size: 13px; }
+
+/* 改编模式下的「来源」状态栏 */
+.gal-chat-src {
+    display: flex; align-items: center; gap: 7px;
+    padding: 7px 9px; margin-bottom: 10px;
+    border-radius: 8px;
+    border: 1px solid rgba(230, 199, 138, .3);
+    background: rgba(230, 199, 138, .07);
+    font-size: 11.5px; color: #d9d2c0;
+    flex-wrap: wrap;
+}
+.gal-chat-src > i { color: var(--gal-accent); font-size: 14px; flex: 0 0 auto; }
+.gal-chat-src > span { flex: 1; min-width: 140px; line-height: 1.6; }
+.gal-chat-src b { color: var(--gal-accent); }
+.gal-chat-src .gal-mini { flex: 0 0 auto; height: 24px; }
+
+/* 加载 / 空态 */
+.gal-chat-loading {
+    display: flex; align-items: center; gap: 9px;
+    padding: 26px 4px;
+    color: var(--gal-text-dim); font-size: 13px;
+}
+.gal-chat-loading i { font-size: 18px; color: var(--gal-accent); animation: gal-spin 1s linear infinite; }
+@keyframes gal-spin { to { transform: rotate(360deg); } }
+
+.gal-chat-empty {
+    padding: 18px 16px;
+    border: 1px dashed var(--gal-line-2);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .015);
+    color: var(--gal-text-dim);
+    font-size: 12.5px; line-height: 1.8;
+}
+.gal-chat-empty > i { font-size: 26px; color: var(--gal-text-mute); display: block; margin-bottom: 6px; }
+.gal-chat-empty b { color: var(--gal-text); font-size: 13.5px; }
+.gal-chat-empty p { margin: 8px 0 4px; }
+.gal-chat-empty ul { margin: 4px 0 0; padding-left: 18px; }
+.gal-chat-empty li { margin: 4px 0; }
+.gal-chat-empty a { color: var(--gal-accent); }
+.gal-chat-empty code {
+    padding: 1px 4px; border-radius: 4px;
+    background: rgba(255, 255, 255, .06);
+    font-size: 11.5px;
+}
+.gal-chat-err { color: #a88b7a; font-size: 11.5px; }
+.gal-chat-empty-lite { padding: 18px 4px; color: var(--gal-text-mute); font-size: 12.5px; }
+
+/* 记录被瘦身过时的提示：换成 Amber 色的窄提示条，不抢主流程 */
+.gal-chat-slim {
+    display: flex; gap: 7px; align-items: flex-start;
+    padding: 7px 9px; margin-bottom: 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(230, 199, 138, .28);
+    background: rgba(230, 199, 138, .06);
+    color: #cfc3a4; font-size: 11.5px; line-height: 1.65;
+}
+.gal-chat-slim i { color: var(--gal-accent); font-size: 14px; flex: 0 0 auto; }
+
+/* 角色 / 对话两个下拉 */
+.gal-chat-top {
+    display: flex; gap: 10px;
+    margin-bottom: 9px;
+}
+.gal-chat-top .gal-field { flex: 1; min-width: 0; margin: 0; }
+.gal-chat-top .gal-select { width: 100%; }
+
+/* 工具行：全选 / 反选 / 清空 + 统计 */
+.gal-chat-tools {
+    display: flex; align-items: center; gap: 6px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+}
+.gal-chat-tools .gal-mini { flex: 0 0 auto; }
+/* 移动端有一条全局规则把 .gal-mini 压成 30px 的纯图标按钮（font-size:0）。
+   这里两个位置是**文字**按钮，必须把字号和宽度要回来，
+   否则窄屏上「全选 / 反选 / 清空」会变成三个空框。 */
+.gal-chat-tools .gal-mini,
+.gal-chat-src .gal-mini {
+    width: auto;
+    min-width: 46px;
+    padding: 0 9px;
+    font-size: 11.5px;
+    justify-content: center;
+    white-space: nowrap;
+}
+.gal-chat-stat {
+    margin-left: auto;
+    font-size: 11.5px; color: var(--gal-text-mute);
+    display: inline-flex; align-items: baseline; gap: 3px;
+    flex-wrap: wrap; justify-content: flex-end;
+}
+.gal-chat-stat b { color: var(--gal-accent); font-weight: 700; }
+.gal-chat-stat b.over { color: var(--gal-danger); }
+.gal-chat-over { color: var(--gal-danger); }
+
+/* 消息列表 */
+.gal-chat-list {
+    max-height: 42vh; min-height: 120px;
+    overflow-y: auto;
+    border: 1px solid var(--gal-line);
+    border-radius: 9px;
+    background: rgba(0, 0, 0, .2);
+    padding: 4px;
+}
+.gal-chat-msg {
+    display: grid;
+    grid-template-columns: 16px 64px 1fr auto;
+    align-items: start;
+    gap: 8px;
+    padding: 6px 7px;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 12.5px;
+    line-height: 1.65;
+    border: 1px solid transparent;
+}
+.gal-chat-msg:hover { background: rgba(255, 255, 255, .04); border-color: var(--gal-line); }
+.gal-chat-msg input[type="checkbox"] {
+    margin: 2px 0 0; width: 14px; height: 14px;
+    accent-color: var(--gal-accent);
+    cursor: pointer;
+}
+.gal-chat-msg .who {
+    color: var(--gal-accent);
+    font-size: 11.5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    padding-top: 1px;
+}
+.gal-chat-msg.is-me .who { color: #8fb6dd; }
+.gal-chat-msg .txt {
+    color: var(--gal-text-dim);
+    word-break: break-word;
+    white-space: pre-wrap;
+    /* 单条消息可能很长（一整段设定），压到两行，勾选时看开头就够 */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.gal-chat-msg .tm {
+    color: #5b6377; font-size: 10.5px; white-space: nowrap;
+    padding-top: 2px;
+}
+.gal-chat-msg.is-media .txt { color: var(--gal-text-mute); font-style: italic; }
+.gal-chat-msg.is-system { opacity: .55; cursor: default; }
+.gal-chat-msg.is-system:hover { background: transparent; border-color: transparent; }
+.gal-chat-msg.is-system .who { color: var(--gal-text-mute); }
+
+.gal-chat-hint {
+    margin-top: 8px;
+    font-size: 11.5px; line-height: 1.7;
+    color: var(--gal-text-mute);
+}
+.gal-chat-hint b { color: var(--gal-text-dim); }
+
+@media (max-width: 640px) {
+    .gal-chat-list { max-height: 44vh; min-height: 140px; }
+
+    /* 窄屏改成两行：第一行勾选框 + 说话人（名字要完整，不能被截成「便利店…」），
+       第二行内容，左边缩进和说话人左边缘对齐。 */
+    .gal-chat-msg {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 2px 6px;
+        font-size: 12px;
+    }
+    .gal-chat-msg input[type="checkbox"] { flex: 0 0 15px; margin-top: 2px; }
+    .gal-chat-msg .who { flex: 0 1 auto; font-size: 11px; padding-top: 1px; }
+    .gal-chat-msg .txt { flex: 1 1 100%; margin-left: 21px; padding-top: 1px; }
+    /* 时间挤不下就藏起来：移动端重要的是内容本身 */
+    .gal-chat-msg .tm { display: none; }
+
+    /* 窄屏放不下两个并排下拉：角色名会被截成「便利店常客（12 ＞」。
+       上下排，每个都能完整显示。 */
+    .gal-chat-top { flex-direction: column; gap: 8px; }
+    .gal-chat-stat { margin-left: 0; justify-content: flex-start; width: 100%; }
+    .gal-chat-src { font-size: 11px; }
+}
+
+@media (max-width: 400px) {
+    .gal-ai-fieldhead > label { flex: 1 1 100%; }
+    .gal-ai-pick { width: 100%; justify-content: center; }
+}
+
 /* 窄屏下弹窗底部一排按钮会互相挤：允许换行，别让它们压到一起 */
 .gal-modal-foot { flex-wrap: wrap; }
 .gal-ai-bar .gal-mini { flex: 0 0 auto; white-space: nowrap; }
@@ -1276,8 +1479,10 @@ body.gal-page button { font-family: inherit; }
 }
 
 /* 移动端 Chromium 的文本自动缩放会把按钮内容宽度算成 0，
-   按钮被压成一条。给个下限，别指望它自己撑开。 */
+   按钮被压成一条。给个下限，别指望它自己撑开。
+   「用这几条（12）」比一般按钮长，单独把下限抬高，否则文字会溢出按钮。 */
 .gal-modal-foot .gal-btn { min-width: 78px; justify-content: center; }
+.gal-modal-foot .gal-btn#gal-chat-use { min-width: 132px; }
 .gal-ai-bar .gal-mini { min-width: 58px; justify-content: center; }
 
 /* flex 容器里的按钮默认会跟着收缩，被兄弟元素（比如 flex:1 的模型名）

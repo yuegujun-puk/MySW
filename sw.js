@@ -6,8 +6,8 @@
 // STATIC 与 DYNAMIC 必须**一起**升：只升 STATIC 的话，旧的 dynamic 运行时缓存会被保留，
 // 仍可能返回上一版的页面/接口副本。
 // 逐版本的变更记录不再写进代码（此前堆了 126 条、占了本文件八成篇幅）。
-const STATIC_CACHE = 'mysw-static-v206';
-const DYNAMIC_CACHE = 'mysw-dynamic-v206';
+const STATIC_CACHE = 'mysw-static-v233';
+const DYNAMIC_CACHE = 'mysw-dynamic-v226';
 
 const STATIC_EXTENSIONS = ['.html', '.js', '.css', '.json', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico', '.woff', '.woff2'];
 
@@ -63,6 +63,8 @@ const STATIC_ASSETS = [
   // 内置表情包清单（崩铁 480 张，只有 URL+备注）：面板初始化即读，必须预缓存
   './sticker-builtin.js',
   './api-protocol.js',
+  // 按需取餐（Beta）的逻辑模块：core 在每轮回复里都会问「有没有它」，必须预缓存
+  './chat-buffet.js',
   './mysw-core.js',
   './mysw-core.css',
   // 站点标识定制（设置 → 界面外观）：首屏就要生效，必须预缓存
@@ -72,6 +74,14 @@ const STATIC_ASSETS = [
   './mysw-extensions.js',
   // 用户代码空间·工作台版（可被「加载 JS 文件设置」单独关闭；关闭时空间页自动回退经典版）
   './user-space-workbench.js',
+  // 实验室·Code 工作台（可单独关闭）：AI 直接读写项目文件，必须和主站一起离线可用
+  './code-lab.js',
+  // 角色卡工坊（独立页面）：离线也能打开；技能浏览器版随页面一起缓存
+  './production/index.html',
+  './production/style.css',
+  './production/app.js',
+  './production/skill-web.js',
+  './production/downloads/mysw-roleplay-card.zip',
   // 变量与状态栏（可单独关闭；关闭后宏不展开、状态栏不显示）
   './chat-vars.js',
   // 星铁主题（index.html 在 mysw-core.css 之后引用）+ 其素材
@@ -175,6 +185,8 @@ const STATIC_ASSETS = [
   './sr-assets/cast/pns_xxi.jpg',
   // 绝区零主题（只有深色版，纯 CSS 无素材）：主站 / 论坛 / 角色市场共用
   './zzz-theme.css',
+  // DeepSeek 主题（浅色 ds / 深色 ds-dark 两版，纯 CSS 无素材）
+  './ds-theme.css',
   // 早期加载的独立脚本
   './i18n.js',
   './docs-en.js',
@@ -206,7 +218,12 @@ const STATIC_ASSETS = [
   './gal.js',
   './gal-library.js',
   './gal-ai.js',
+  './gal-chat.js',
   './plugin-marketplace.html',
+  // 分享口令的可选压缩层（brotli wasm，1MB）。只在导出/导入口令时按需 import，
+  // 但进预缓存后离线也能用；首次安装时后台下载，不挡首屏。
+  './vendor/brotli-wasm/pkg.web/brotli_wasm.js',
+  './vendor/brotli-wasm/pkg.web/brotli_wasm_bg.wasm',
   // 官网（official-site/ 子目录）：独立站点
   './official-site/index.html',
   './official-site/site.css',
@@ -237,8 +254,14 @@ self.addEventListener('install', (event) => {
         return cacheEach(cache, STATIC_ASSETS.map(getAssetPath));
       })
       .then(() => {
-        log('Installation complete, skipping waiting');
-        return self.skipWaiting();
+        /* 不在这里 skipWaiting。
+           立刻跳过等待会让新 SW 马上 activate + clients.claim()，
+           所有正在使用的页面都会收到 controllerchange ——
+           用户看到的就是「刚打开、用着用着自己刷新了」。
+           现在让它停在 waiting：旧页面继续用旧缓存，互不干扰；
+           用户点「设置 → 更多 → 刷新网站」时页面会发 SKIP_WAITING
+           （见下方 message 处理），或关掉所有标签页后自动生效。 */
+        log('Installation complete, waiting for SKIP_WAITING');
       })
       .catch((error) => {
         logError('Installation failed:', error);
@@ -293,9 +316,21 @@ function isApiRequest(request, url) {
   return false;
 }
 
+/* WebAssembly.instantiateStreaming 要求响应是 application/wasm。
+   预缓存里存的那份若 Content-Type 被改写，断网时就装不上 —— 这里显式补上。 */
+function ensureWasmHeaders(response, url) {
+  if (!url.pathname.toLowerCase().endsWith('.wasm')) return response;
+  const type = response.headers.get('Content-Type') || '';
+  if (/application\/wasm/.test(type)) return response;
+  const headers = new Headers(response.headers);
+  headers.set('Content-Type', 'application/wasm');
+  return response.blob().then(body => new Response(body, { status: response.status, statusText: response.statusText, headers }));
+}
+
 function isStaticRequest(request, url) {
   if (request.mode === 'navigate') return true;
   if (request.destination) return ['document', 'script', 'style', 'image', 'font', 'manifest'].includes(request.destination);
+  if (url.pathname.toLowerCase().endsWith('.wasm')) return true;   // destination 常为空，单独放行
   return STATIC_EXTENSIONS.some(ext => url.pathname.toLowerCase().endsWith(ext));
 }
 
@@ -344,9 +379,12 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (isStaticRequest(request, url)) {
-      event.respondWith(
-        staleWhileRevalidate(request).catch(() => caches.match(request).then(r => r || offlineResponse(request)))
-      );
+      /* .wasm（分享口令的 brotli 组件）与其它静态资源同路：先给缓存副本、后台顺手更新。
+         它已经进了 STATIC_ASSETS，SW 换代时整份缓存会重建，不会吃到上一版本的旧文件；
+         若改成网络优先，离线时口令压缩就白等了。额外的只有 ensureWasmHeaders：
+         离线缓存里的 Content-Type 可能被改写，而 instantiateStreaming 对此很挑。 */
+      const chain = staleWhileRevalidate(request).catch(() => caches.match(request).then(r => r || offlineResponse(request)));
+      event.respondWith(chain.then(res => ensureWasmHeaders(res, url)).catch(() => offlineResponse(request)));
       return;
     }
 

@@ -68,16 +68,10 @@
         return lines.join('\n');
     }
 
-    function systemPrompt(opts, assets, chars) {
-        var span = opts.span || 'medium';
-        var count = span === 'short' ? '25~40' : (span === 'long' ? '90~140' : '45~70');
-        var useAssets = !!(assets && assets.length) && opts.useAssets !== false;
-
+    /* 输出协议（JSON 结构 / 节点类型 / 枚举 / 硬性规则）——
+       两个模式共用：分镜（用户自己写的剧本）和改编（聊天记录）。 */
+    function outputSpec() {
         var p = [];
-        p.push('你是视觉小说（GAL）的分镜师，不是编剧。故事是用户写的，台词是用户写的——你的工作是把它原样拆成能直接在引擎里播放的节点序列，不是重写、不是润色、不是扩写。');
-        p.push('');
-        p.push('三条底线：用户写了的台词，一个字都不要改（错别字也照抄，用户自己会改）；用户没写的剧情，不要自己编（宁可少一个节点，也不要凭空加一段转折）；用户给的顺序，就是节点顺序。');
-        p.push('');
         p.push('【输出要求】');
         p.push('只输出一个 JSON 对象。不要 Markdown 代码块，不要任何解释、前言、注释、结尾寒暄。第一个字符必须是 {。');
         p.push('');
@@ -115,21 +109,102 @@
         p.push('7. 台词要有具体的动作、物件、停顿，不要写成「她感到很难过」这种总结。');
         p.push('8. 不要出现「作为一个 AI」「以下是」这类元叙述。');
         p.push('9. lib 字段只能填下面清单里出现过的 id，不许自己编。清单里没有合适的时候，把 lib 整个省略。');
-        p.push('');
-        p.push('【篇幅】约 ' + count + ' 个节点。' + (opts.branch === false ? '不要做分支，写成一条完整直线。' : '做 2~3 个有意义的分支，至少两个不同结局。'));
-        p.push('【语气】' + (opts.tone || '跟着原剧本的调子走，不要擅自加旁白式说教。'));
+        return p.join('\n');
+    }
+
+    function assetSection(opts, assets) {
+        var p = [];
+        var useAssets = !!(assets && assets.length) && opts.useAssets !== false;
         if (useAssets) {
-            p.push('');
             p.push('【可用素材】只允许在 bg 和 sound 节点里用 lib 引用，写法 "lib":"<id>"。');
             p.push(assetDigest(assets));
             p.push('如果清单里有合适的背景，优先用它；没有就只写 place，让引擎走默认底图。');
         } else {
-            p.push('');
             p.push('【素材】这一轮不用素材库，所有 bg 只写 place，不要出现 lib 字段。');
         }
+        return p.join('\n');
+    }
+
+    function systemPrompt(opts, assets, chars) {
+        var span = opts.span || 'medium';
+        var count = span === 'short' ? '25~40' : (span === 'long' ? '90~140' : '45~70');
+
+        var p = [];
+        p.push('你是视觉小说（GAL）的分镜师，不是编剧。故事是用户写的，台词是用户写的——你的工作是把它原样拆成能直接在引擎里播放的节点序列，不是重写、不是润色、不是扩写。');
+        p.push('');
+        p.push('三条底线：用户写了的台词，一个字都不要改（错别字也照抄，用户自己会改）；用户没写的剧情，不要自己编（宁可少一个节点，也不要凭空加一段转折）；用户给的顺序，就是节点顺序。');
+        p.push('');
+        p.push(outputSpec());
+        p.push('');
+        p.push('【篇幅】约 ' + count + ' 个节点。' + (opts.branch === false ? '不要做分支，写成一条完整直线。' : '做 2~3 个有意义的分支，至少两个不同结局。'));
+        p.push('【语气】' + (opts.tone || '跟着原剧本的调子走，不要擅自加旁白式说教。'));
+        p.push('');
+        p.push(assetSection(opts, assets));
         if (chars && chars.length) {
             p.push('');
             p.push('【已有角色】可以复用，也可以新增。已有：' + chars.map(function (c) { return c.name; }).join('、'));
+        }
+        return p.join('\n');
+    }
+
+    /* 聊天记录 → GAL。
+       和「分镜」是两件事：聊天记录只有一来一回的文字，没有场景、没有动作、
+       没有神态。硬按「不许改、不许编」的要求去做，出来就是两个人对着空气念字。
+       所以这里的授权范围更大：可以补场景/动作/旁白，可以设计选择点，
+       但对话里的事实（说了什么、答应了什么、什么态度）不能动。 */
+    function chatAdaptPrompt(opts, assets, chars, meta) {
+        meta = meta || {};
+        var span = opts.span || 'medium';
+        var count = span === 'short' ? '25~40' : (span === 'long' ? '90~140' : '45~70');
+        var friend = meta.friendName || '对方';
+        var me = meta.myName || '我';
+        var n = Number(meta.count) || 0;
+        var charsOfLog = Number(meta.chars) || 0;
+
+        var p = [];
+        p.push('你是视觉小说（GAL）的改编者。下面这段是「' + me + '」和「' + friend + '」在聊天软件里的真实对话记录。');
+        p.push('');
+        p.push('你的任务不是复述记录，而是把它变成一场**真的发生在某个地方**的戏：补上时间、地点、天气、手上的动作、说话时的神态，让读者看见两个人坐在哪儿、怎么说的这些话。');
+        p.push('');
+        p.push('【必须做到】');
+        p.push('1. 记录里的每一句话都要有落点。' + me + ' 发的消息就是玩家角色的台词，' + friend + ' 发的消息就是对方的台词。不要漏掉任何一条记录的内容，也不要合并掉两条不同意思的话。');
+        p.push('2. 台词可以拆、可以加语气词、可以补动作提示，但**不能改意思**：答应了什么、拒绝了什么、什么情绪、什么事实，必须和记录一致。');
+        p.push('3. 场景要具体。从记录里能推断的信息全部用上（提到雨就写雨，提到照片就写手机屏幕，提到吃饭就写桌上的东西）。推断不出的，就选一个最不突兀的日常场景，不要引入奇幻设定。');
+        p.push('4. 每条 say 之前最好有一条 show 或 narrate 交代状态；连续 6 条纯对话是不合格的。');
+        p.push('');
+        p.push('【不要做】');
+        p.push('1. 不要新增记录里没有的角色、事件、转折。');
+        p.push('2. 不要把 ' + friend + ' 的性格写反（记录里冷淡就别写成热情）。');
+        p.push('3. 不要写成「聊天界面截图」的样子（不要写「对方正在输入」「消息已读」这类 UI 文案），除非记录里真的提到了。');
+        p.push('4. 不要在结尾加「这就是我们的故事」这种总结式升华。');
+        p.push('');
+        p.push('【分支怎么做】');
+        p.push('在 ' + friend + ' 说完一句有回应空间的话之后插 choice，让玩家选择「怎么回」。选项 2~3 个，每个不超过 20 字。');
+        p.push('至少要有一条选项走到记录里真实发生的那条线上（保持原样），其余选项可以导向不同的短支线，各给一个结局。');
+        p.push('如果记录本身没有可分支的余地（比如只是单方面汇报），就不要硬造分支，用 jumps 串成一条直线。');
+        p.push('');
+        p.push('【输入说明】');
+        p.push('记录用「说话人：内容」的格式给出。' + me + ' 是玩家，' + friend + ' 是对方。');
+        p.push('如果出现「［图片］」「［语音］」这类占位，说明当时发的是一条媒体消息——用一句动作或旁白交代它（「她把照片递过来」），不要写出占位原文。');
+        p.push('记录里如果出现「系统」，那是应用内部的通报，不是任何人说的话，直接忽略，不要给它写台词。');
+        if (n || charsOfLog) {
+            p.push('这次一共 ' + n + ' 条消息、约 ' + charsOfLog + ' 字。改编后的台词量应当和它相当（允许因为补动作和旁白多出 30%~80%）。');
+        }
+        p.push('');
+        p.push(outputSpec());
+        p.push('');
+        p.push('【篇幅】约 ' + count + ' 个节点。记录不长就不要硬撑——宁可 20 个节点写得扎实，也不要 90 个节点全是水。');
+        p.push('【语气】' + (opts.tone || '贴近聊天记录里两个人的说话方式，口语、有停顿、不端着。'));
+        p.push('');
+        p.push(assetSection(opts, assets));
+        if (chars && chars.length) {
+            p.push('');
+            p.push('【已有角色】可以复用，也可以新增。已有：' + chars.map(function (c) { return c.name; }).join('、'));
+        }
+        if (meta.persona) {
+            p.push('');
+            p.push('【' + friend + ' 的人设（供参考语气和反应，不要照抄进台词）】');
+            p.push(String(meta.persona).slice(0, 600));
         }
         return p.join('\n');
     }
@@ -469,6 +544,8 @@
         readConfig: readConfig,
         configHint: configHint,
         systemPrompt: systemPrompt,
+        chatAdaptPrompt: chatAdaptPrompt,
+        outputSpec: outputSpec,
         callModel: callModel,
         extractJson: extractJson,
         normalize: normalize,

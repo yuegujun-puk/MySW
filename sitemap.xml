@@ -21,6 +21,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://mysw-yg.pages.dev/production/</loc>
+    <lastmod>2026-11-21</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
+  <url>
     <loc>https://mysw-yg.pages.dev/character.html</loc>
     <lastmod>2026-10-18</lastmod>
     <changefreq>weekly</changefreq>

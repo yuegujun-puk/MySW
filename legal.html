@@ -4,10 +4,18 @@
 <meta charset='utf-8'>
 <meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>
 <title>隐私政策与用户协议 · My SW</title>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name='robots' content='noindex,follow'>
 <style>
 :root{--bg:#1a1c23;--panel:#262933;--text:#e6e8ee;--muted:#a9acb5;--gold:#e6c78a;--line:#3b3f4b}
+/* 主题跟随：本页样式全部走 var(--bg/--panel/--text/--muted/--gold/--line)，
+   下面按 themeMode 重定义这六个变量，整页就会跟着换肤。
+   自定义主题不在内置主题范围内，这里不处理。 */
+body.light-theme{--bg:#eef1f7;--panel:#fff;--text:#20242c;--muted:#5a6070;--gold:#8a6d2f;--line:#d8dce6}
+body.sr-theme{--bg:#10141f;--panel:var(--sr-window,#f4f2f0);--text:var(--sr-ink,#101114);--muted:var(--sr-name,#6b6b6b);--gold:var(--sr-gold-deep,#8c7345);--line:var(--sr-border,#b9b5b2);background-image:url('sr-assets/sr-bg-main.webp');background-size:cover;background-position:center;background-attachment:fixed}
+body.sr-theme.sr-dark-theme{--bg:#0b0e16;--panel:#161822;--text:#eef0f4;--muted:#b9bcc4;--gold:var(--sr-gold,#d3bb8b);--line:rgba(255,255,255,.16);background-image:none;background-color:#0b0e16}
+body.zzz-theme{--bg:#0a0a0b;--panel:#121214;--text:#f5f5f7;--muted:#8a8a92;--gold:#aed437;--line:rgba(255,255,255,.12)}
+body.light-theme .note{background:rgba(138,109,47,.1)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:'Microsoft YaHei','PingFang SC',Arial,sans-serif;line-height:1.85;font-size:16px}
 .wrap{max-width:820px;margin:0 auto;padding:32px 22px 60px}
@@ -27,8 +35,12 @@ footer{color:var(--muted);font-size:.85rem;text-align:center;margin-top:28px}
 @media (max-width:560px){.wrap{padding:22px 14px 40px}section{padding:20px 18px}}
 </style>
 <script src="i18n.js"></script>
+<link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
 </head>
 <body>
+<script>/* 主题引导：本页不加载 mysw-core.js，自己读一次 themeMode 把 body 类名挂好，
+   与主站 applyThemeMode 的映射一致（dark / light / sr / sr-dark / zzz）。 */
+(function(){try{var m=localStorage.getItem('themeMode')||'dark';var b=document.body;b.classList.toggle('light-theme',m==='light'||m==='sr');b.classList.toggle('sr-theme',m==='sr'||m==='sr-dark');b.classList.toggle('sr-dark-theme',m==='sr-dark');b.classList.toggle('zzz-theme',m==='zzz');document.documentElement.setAttribute('data-theme-mode',m);}catch(e){}})();</script>
 <div class='wrap'>
 <header><h1>隐私政策与用户协议</h1><a class='back' href='index.html'>返回 My SW</a></header>
 <nav class='toc'><a href='#privacy'>隐私政策</a><a href='#terms'>用户协议</a></nav>
@@ -169,7 +181,7 @@ footer{color:var(--muted);font-size:.85rem;text-align:center;margin-top:28px}
 <p>我们可能会修改本协议,修改后的版本会发布在本页面,并更新版本号。继续使用本站即视为接受修改后的协议。如有疑问,请发送邮件至 yuegujun-yg@outlook.com。</p>
 </section>
 
-<footer>My SW · 非官方二次创作 · <a href='index.html' style='color:#e6c78a'>返回首页</a></footer>
+<footer>My SW · 非官方二次创作 · <a href='index.html' style='color:var(--gold)'>返回首页</a></footer>
 </div>
 </body>
 </html>

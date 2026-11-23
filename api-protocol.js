@@ -193,9 +193,32 @@
                 if (s) systemParts.push(s);
                 return;
             }
-            convo.push({ role: role === 'assistant' ? 'assistant' : 'user', content: m.content });
+            // tool 消息要留一手：Anthropic 没有 role:'tool'，它是一条带 tool_result 块的 user 消息，
+            // 靠 tool_call_id 和上一条 assistant 的 tool_use 对上。这里先把 id 带下去。
+            convo.push({
+                role: role === 'assistant' ? 'assistant' : 'user',
+                content: m.content,
+                toolCallId: role === 'tool' ? (m.tool_call_id || '') : '',
+                isTool: role === 'tool',
+                toolCalls: Array.isArray(m.tool_calls) ? m.tool_calls : null
+            });
         });
         return { system: systemParts.join('\n\n'), convo: convo };
+    }
+
+    /* 一条 tool 消息 → 一条带 tool_result 块的 user 消息。
+       Claude 规定 tool_result 必须放在 user 的 content 数组里，且要带 tool_use_id。 */
+    function toAnthropicToolResult(m) {
+        var text = contentToText(m.content);
+        // 约定：tool_call_id 形如 "find_messages#buffet_0"（名字在前，给 Gemini 用）。
+        // Claude 只认自己那条 tool_use 的 id，所以这里取 # 后半段。
+        var id = String(m.toolCallId || '');
+        var hash = id.indexOf('#');
+        if (hash >= 0) id = id.slice(hash + 1);
+        return {
+            role: 'user',
+            content: [{ type: 'tool_result', tool_use_id: id, content: text || '（空）' }]
+        };
     }
 
     // OpenAI 的 content → Anthropic 的 content blocks
@@ -304,6 +327,22 @@
             model: apiSettings.modelName,
             max_tokens: maxTokens,
             messages: split.convo.map(function (m) {
+                if (m.isTool && m.toolCallId) return toAnthropicToolResult(m);
+                // assistant 的 tool_calls 在 Claude 里是 content 里的 tool_use 块
+                if (m.role === 'assistant' && m.toolCalls && m.toolCalls.length) {
+                    var blocks = [];
+                    var say = contentToText(m.content);
+                    if (say) blocks.push({ type: 'text', text: say });
+                    m.toolCalls.forEach(function (c) {
+                        var fn = (c && (c.function || c)) || {};
+                        var args = fn.arguments;
+                        if (typeof args === 'string') {
+                            try { args = JSON.parse(args); } catch (e) { args = {}; }
+                        }
+                        blocks.push({ type: 'tool_use', id: c.id || ('toolu_' + blocks.length), name: fn.name, input: args || {} });
+                    });
+                    return { role: 'assistant', content: blocks };
+                }
                 return { role: m.role, content: toAnthropicContent(m.content) };
             })
         };
@@ -335,6 +374,21 @@
             }
         }
 
+        /* 工具调用：OpenAI 的 {type:'function', function:{name,description,parameters}}
+           在 Anthropic 是 {name, description, input_schema}（少一层 function）。 */
+        var tools = (overrides && Array.isArray(overrides.tools)) ? overrides.tools : null;
+        if (tools && tools.length) {
+            body.tools = tools.map(function (t) {
+                var fn = (t && t.function) || t || {};
+                return {
+                    name: fn.name,
+                    description: fn.description || '',
+                    input_schema: fn.parameters || { type: 'object', properties: {} }
+                };
+            });
+            if (overrides.tool_choice === 'auto') body.tool_choice = { type: 'auto' };
+        }
+
         if (overrides && overrides.stream === true) body.stream = true;
         return body;
     }
@@ -353,7 +407,32 @@
         var contents = [];
         split.convo.forEach(function (m) {
             var role = m.role === 'assistant' ? 'model' : 'user';
-            var parts = toGeminiParts(m.content);
+            var parts;
+            if (m.isTool) {
+                // Gemini 的「工具结果」是一条 role:user、带 functionResponse 的 contents 项，
+                // 名字必须和模型发来的 functionCall.name 对上；这里只有 id 可用，
+                // 所以调用方约定 id 里带工具名（见 mysw-core 的 buffet_<hop>_<name>），
+                // 取不到名字时退回通用名，模型仍能读懂上下文。
+                var name = String(m.toolCallId || '').split('#')[0] || 'find_messages';
+                parts = [{ functionResponse: {
+                    name: name,
+                    response: { content: contentToText(m.content) || '（空）' }
+                } }];
+            } else if (m.role === 'assistant' && m.toolCalls && m.toolCalls.length) {
+                parts = [];
+                var say = contentToText(m.content);
+                if (say) parts.push({ text: say });
+                m.toolCalls.forEach(function (c) {
+                    var fn = (c && (c.function || c)) || {};
+                    var args = fn.arguments;
+                    if (typeof args === 'string') {
+                        try { args = JSON.parse(args); } catch (e) { args = {}; }
+                    }
+                    parts.push({ functionCall: { name: fn.name, args: args || {} } });
+                });
+            } else {
+                parts = toGeminiParts(m.content);
+            }
             var last = contents[contents.length - 1];
             if (last && last.role === role) {
                 // 合并相邻同角色，避免 "Please ensure that multiturn requests
@@ -389,6 +468,23 @@
             };
         }
         if (Object.keys(gc).length) body.generationConfig = gc;
+
+        /* 工具调用：Gemini 没有 parameters 这个包装，直接把 JSON Schema 塞进 declaration。
+           注意它认的是 parameters 里的 type 必须是大写开头的 "OBJECT" 之类，
+           但实际传小写 "object" 也能被接受，这里保持和 OpenAI 一致最省事。 */
+        var tools = (overrides && Array.isArray(overrides.tools)) ? overrides.tools : null;
+        if (tools && tools.length) {
+            body.tools = [{
+                functionDeclarations: tools.map(function (t) {
+                    var fn = (t && t.function) || t || {};
+                    return {
+                        name: fn.name,
+                        description: fn.description || '',
+                        parameters: fn.parameters || { type: 'object', properties: {} }
+                    };
+                })
+            }];
+        }
 
         return body;
     }
@@ -537,10 +633,19 @@
 
         if (protocol === 'anthropic') {
             var text = '', thinking = '';
+            var aCalls = [];
             (Array.isArray(data.content) ? data.content : []).forEach(function (b) {
                 if (!b) return;
                 if (b.type === 'text' && b.text) text += b.text;
                 else if (b.type === 'thinking' && b.thinking) thinking += b.thinking;
+                else if (b.type === 'tool_use') {
+                    // Anthropic 的入参已经是对象，OpenAI 那边是 JSON 字符串，这里统一成字符串
+                    aCalls.push({
+                        id: b.id,
+                        type: 'function',
+                        function: { name: b.name, arguments: JSON.stringify(b.input || {}) }
+                    });
+                }
             });
             var au = data.usage || {};
             return {
@@ -548,7 +653,7 @@
                 model: data.model,
                 choices: [{
                     index: 0,
-                    message: { role: 'assistant', content: text, reasoning_content: thinking || undefined },
+                    message: { role: 'assistant', content: text, reasoning_content: thinking || undefined, tool_calls: aCalls.length ? aCalls : undefined },
                     finish_reason: data.stop_reason || 'stop'
                 }],
                 usage: {
@@ -562,9 +667,20 @@
         if (protocol === 'gemini') {
             var cand = (data.candidates && data.candidates[0]) || null;
             var gtext = '', gthink = '';
+            var gCalls = [];
             if (cand && cand.content && Array.isArray(cand.content.parts)) {
                 cand.content.parts.forEach(function (p) {
-                    if (!p || typeof p.text !== 'string' || !p.text) return;
+                    if (!p) return;
+                    if (p.functionCall) {
+                        // Gemini 的 functionCall 没有 id，自己造一个，方便上层配对
+                        gCalls.push({
+                            id: 'call_' + gCalls.length,
+                            type: 'function',
+                            function: { name: p.functionCall.name, arguments: JSON.stringify(p.functionCall.args || {}) }
+                        });
+                        return;
+                    }
+                    if (typeof p.text !== 'string' || !p.text) return;
                     if (p.thought) gthink += p.text; else gtext += p.text;
                 });
             }
@@ -573,7 +689,7 @@
                 model: data.modelVersion,
                 choices: [{
                     index: 0,
-                    message: { role: 'assistant', content: gtext, reasoning_content: gthink || undefined },
+                    message: { role: 'assistant', content: gtext, reasoning_content: gthink || undefined, tool_calls: gCalls.length ? gCalls : undefined },
                     finish_reason: (cand && cand.finishReason) || 'stop'
                 }],
                 usage: {

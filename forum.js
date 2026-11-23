@@ -398,7 +398,10 @@
     const liked = (p.likedBy || []).includes('user');
     const bookmarked = db.bookmarks.includes(p.id);
     const preview = options.preview !== false;
-    return `<article class="post-card post-preview" data-open-post="${p.id}">
+    // --i 只给 CSS 的入场动画做「错开」用（列表里第 9 张之后不再累加，
+    // 否则长列表末尾的卡片要等一秒多才出现，反而显得卡）。
+    const stagger = Math.min(num(options.index), 8);
+    return `<article class="post-card post-preview" data-open-post="${p.id}" style="--i:${stagger}">
       <div class="post-author">
         <img class="profile-link" data-profile="${esc(p.authorId)}" src="${esc(a.avatar)}" alt="">
         <div class="pa-main">
@@ -620,8 +623,8 @@
     const tipHtml = tips.length ? `<div class="forum-filter-tip">筛选：${tips.join(' · ')}（共 ${list.length} / ${totalBefore} 条）<button class="forum-ghost-btn inline" data-clear-filter>清除</button></div>` : '';
 
     $('#forum-content').innerHTML = tipHtml + (list.length
-      ? list.map(p => renderPostCard(p)).join('')
-      : `<div class="empty">${view === 'bookmarks' ? '还没有收藏任何帖子。点帖子下方的「收藏」即可加入这里。' : '这里还没有内容。可以自己发帖，或让 AI 逛逛论坛。'}</div>`);
+      ? list.map((p, i) => renderPostCard(p, { index: i })).join('')
+      : `<div class="empty"><i class="ri-chat-smile-3-line"></i><p>${view === 'bookmarks' ? '还没有收藏任何帖子。点帖子下方的「收藏」即可加入这里。' : '这里还没有内容。可以自己发帖，或让 AI 逛逛论坛。'}</p></div>`);
 
     $('#hot-mini').innerHTML = sortHot([...db.posts]).slice(0, 5)
       .map((p, i) => `<button class="hot-item" data-open-post="${esc(p.id)}"><em>${i + 1}</em> ${esc(p.title)} <small>🔥${hotScore(p).toFixed(1)}</small></button>`)
@@ -1924,6 +1927,46 @@
   /* ------------------------------------------------------------
      启动
  */
+  /* 阅读进度条 + 搜索快捷键：纯体验层，不碰任何数据与渲染逻辑。
+     桌面端列表在 #forum-content 里自己滚，窄屏走窗口滚，两个都监听，
+     取「当前真正在滚的那个」换算百分比。 */
+  (function initForumChrome() {
+    const bar = document.createElement('div');
+    bar.id = 'forum-progress';
+    bar.innerHTML = '<i></i>';
+    document.body.appendChild(bar);
+    const fill = bar.firstElementChild;
+    let raf = 0;
+    function paint() {
+      raf = 0;
+      const feed = $('#forum-content');
+      const useFeed = !!feed && feed.scrollHeight - feed.clientHeight > 8;
+      const max = useFeed
+        ? feed.scrollHeight - feed.clientHeight
+        : document.documentElement.scrollHeight - window.innerHeight;
+      const top = useFeed ? feed.scrollTop : window.scrollY;
+      const pct = max > 40 ? Math.max(0, Math.min(1, top / max)) : 0;
+      fill.style.width = (pct * 100).toFixed(2) + '%';
+    }
+    function queue() { if (!raf) raf = requestAnimationFrame(paint); }
+    $('#forum-content')?.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('scroll', queue, { passive: true });
+    window.addEventListener('resize', queue, { passive: true });
+    paint();
+
+    // 「/」聚焦搜索框（和主流论坛一致），输入框里按不算
+    document.addEventListener('keydown', e => {
+      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+      const input = $('#forum-search-input');
+      if (!input || $('#forum-toolbar')?.hidden) return;
+      e.preventDefault();
+      input.focus();
+      input.select?.();
+    });
+  })();
+
   initForumFontSettings();
   $('#new-post').onclick = newPost;
   $('#forum-roles').onclick = rolesDialog;

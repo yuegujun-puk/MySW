@@ -347,6 +347,30 @@
     }
 
     /* ================= 玩家来源 ================= */
+    /* 人设真正的来源是 CharacterPacks：内置角色在索引里的 systemPrompt 是空串，
+       提示词按需从 character-packs/*.js 加载。以前这里直接读 f.systemPrompt，
+       拿到的永远是 '' —— AI 只知道角色名字，不知道自己是谁。 */
+    function personaOf(id, f) {
+        try {
+            if (window.CharacterPacks && typeof CharacterPacks.getPrompt === 'function') {
+                var p = CharacterPacks.getPrompt(String(id));
+                if (p && String(p).trim()) return String(p).trim();
+            }
+        } catch (e) { }
+        return String((f && f.systemPrompt) || '').trim();
+    }
+
+    /* 开局前把角色的提示词分片拉下来；失败不阻塞开局，只是退回模板。 */
+    function warmPacks(ids) {
+        try {
+            if (!window.CharacterPacks || typeof CharacterPacks.ensure !== 'function') return Promise.resolve();
+            return Promise.all(ids.map(function (id) {
+                try { return Promise.resolve(CharacterPacks.ensure(String(id))).catch(function () { }); }
+                catch (e) { return Promise.resolve(); }
+            })).catch(function () { });
+        } catch (e) { return Promise.resolve(); }
+    }
+
     function allCharacters() {
         var out = [];
         try {
@@ -358,7 +382,7 @@
                     id: String(id),
                     name: (typeof window.getFriendDisplayName === 'function' ? window.getFriendDisplayName(id) : '') || f.name || id,
                     avatar: f.avatar || '',
-                    persona: String(f.systemPrompt || '')
+                    persona: personaOf(id, f)
                 });
             });
         } catch (e) { /* 角色还没加载完就返回空，下次打开重试 */ }
@@ -377,7 +401,7 @@
                     id: String(id),
                     name: (typeof window.getFriendDisplayName === 'function' ? window.getFriendDisplayName(id) : '') || f.name || id,
                     avatar: f.avatar || '',
-                    persona: String(f.systemPrompt || '')
+                    persona: personaOf(id, f)
                 };
             }).filter(Boolean);
         } catch (e) { return []; }
@@ -502,9 +526,12 @@
     }
 
     /* ================= 开局 ================= */
-    function startGame() {
+    async function startGame() {
+        var picked = allCharacters().filter(function (c) { return lobbySel.indexOf(c.id) >= 0; });
+        if (picked.length < MIN_AI) { toast('至少选 ' + MIN_AI + ' 个角色', 'ri-error-warning-line'); return; }
+        toast('正在载入 ' + picked.length + ' 位角色的设定…', 'ri-loader-4-line');
+        await warmPacks(picked.map(function (c) { return c.id; }));
         var chars = allCharacters().filter(function (c) { return lobbySel.indexOf(c.id) >= 0; });
-        if (chars.length < MIN_AI) { toast('至少选 ' + MIN_AI + ' 个角色', 'ri-error-warning-line'); return; }
 
         var pair = pick(WORD_PAIRS);
         var civilWord = pair[0];
@@ -897,9 +924,15 @@
     }
 
     /* ================= AI 发言 ================= */
+    /* 角色卡里的系统提示词就是这个人的人设。以前只截 320 字、还压成一行，
+       语癖、称呼、脾气全被截掉 —— AI 只剩「桌游玩家」这一个身份。 */
     function personaBrief(p) {
-        var s = String(p.persona || '').replace(/\s+/g, ' ').trim();
-        return s.length > 320 ? s.slice(0, 320) + '…' : s;
+        var s = String((p && p.persona) || '')
+            .replace(/\r/g, '')
+            .replace(/[ \t]+/g, ' ')
+            .replace(/\n{3,}/g, '\n\n')
+            .trim();
+        return s.length > 700 ? s.slice(0, 700) + '…' : s;
     }
 
     /* 前两轮的发言：让 AI 能顺着上一轮的话往下接，而不是每轮从零开始。
@@ -922,29 +955,28 @@
         }).join('\n') || '（你是第一个说的）';
         var past = earlierRoundsText();
         var sys = [
-            '你在玩桌游「谁是卧底」，现在轮到你发言。',
-            '规则：',
-            '- 场上 ' + alive.length + ' 人。大多数人拿到的词一样（平民），只有极少数人拿到的是另一个近义词（卧底）。',
-            '- 你不知道自己是不是卧底，也不要猜；你只知道自己的词。',
-            '- 每轮每人说一句话描述自己的词：不能说出词里的任何字，不能太直白（等于把词送人），也不能太含糊（会被当成卧底投出去）。',
-            '- 只输出你要说的那一句话，20~40 字，不要引号、不要解释、不要写「我说完了」。',
-            '- 必须是完整的一句话。不要用「而」「但」「因为」这种词收尾（那是没说完）。',
-            '- 如果前面有人说过，就接着他们的话往下说，别重复他们用过的说法。',
+            '你在扮演「' + p.name + '」这个角色，和一群人围坐着玩桌游「谁是卧底」，现在轮到你说话。',
+            '必须用这个角色的口吻、用词习惯、称呼方式和情绪来说，让人一听就是「这个人在说话」；不要用旁白式的中性语气。',
+            p.persona ? '【角色设定】\n' + personaBrief(p) : '',
             '',
-            '你的名字：' + p.name,
-            p.persona ? '你的角色人设（只借用说话方式与口癖，不要跑题）：' + personaBrief(p) : '',
-            '你的词：' + p.word,
-            past ? '\n前面几轮说过的话：\n' + past : '',
+            '【这一局的规则】',
+            '- 场上 ' + alive.length + ' 人。大多数人拿到的词一样，极少数人拿到的是另一个近义词。',
+            '- 你不知道自己是不是卧底，也不要猜；你只知道自己的词：' + p.word + '。',
+            '- 每轮每人说一句话描述自己的词：不能说出词里的任何一个字，不能太直白（等于把词送人），也不能太含糊（会被当成卧底投出去）。',
+            '- 20~40 字，口语，一句说完；不要引号、不要解释、不要写「我说完了」。',
+            '- 必须是完整的一句话，别用「而」「但」「因为」收尾（那是没说完）。',
+            '- 不要重复前面的人用过的说法；可以接别人的话、可以揶揄、可以反问。',
             '',
-            '本轮已经说过的人：',
-            history
-        ].filter(Boolean).join('\n');
+            past ? '【前几轮】\n' + past : '',
+            myNameSafe() ? '坐在你对面一起玩的人叫「' + myNameSafe() + '」，可以直呼其名。' : '',
+            '【本轮已经说过的】\n' + history
+        ].filter(function (x) { return x !== false && x != null; }).join('\n');
 
-        var user = '请说出你这一轮的那句话。';
-        var raw = await askAi(sys, user, 220);
+        var user = '请以' + p.name + '的口吻说出你这一轮的那句话。';
+        var raw = await askAi(sys, user, 240);
         var line = cleanSay(raw);
-        if (!line) line = fallbackSay(state.cat);
-        return sanitizeLine(line, p.word, state.cat);
+        if (!line) line = fallbackSay(state.cat, p);
+        return sanitizeLine(line, p.word, state.cat, p);
     }
 
     /* 模型经常在前面加一句「我的描述：」、用 ** 加粗、或者一句话被换行切两段。
@@ -1026,21 +1058,60 @@
         '反正不是那种一年用不上一回的东西。',
         '我要是说得再细一点，就等于把答案念出来了。'
     ];
-    function fallbackSay(cat) {
+    /* 断网 / API 挂了 / 被限流时的兜底台词：按词的类别分池，再按角色人设加口吻。
+       以前所有人共用一套句子，一断网全场就变成同一个声音 ——
+       玩家听到的自然是「算法在说话」，而不是「角色在说话」。 */
+    var VOICE_STYLES = {
+        cold:    { lead: ['……', '嗯。', '随便说一句，'], tail: ['。', '……', ''] },
+        warm:    { lead: ['我觉得吧，', '说真的，', '别急，'], tail: ['，你们呢？', '。', '～'] },
+        playful: { lead: ['诶，', '哈哈，', '讲道理，'], tail: ['～', '，对吧？', '！'] },
+        proud:   { lead: ['哼，', '这还用问？', ''], tail: ['。', '，就这样。', ''] },
+        rough:   { lead: ['说白了，', '讲真，', '别绕了，'], tail: ['。', '，爱信不信。', ''] },
+        formal:  { lead: ['容我想想，', '依我看，', '按我的经验，'], tail: ['。', '，大致如此。', ''] }
+    };
+    var VOICE_RULES = [
+        ['playful', /活泼|开朗|爱笑|元气|话多|雀跃|兴奋|调皮|俏皮|逗|幽默|骄纵|小恶魔|欢脱/],
+        ['proud', /傲|高贵|睥睨|贵族|女王|殿下|不屑|居高临下|自视|尊严|轻蔑/],
+        ['cold', /冷淡|冷漠|寡言|沉默|冷静|理性|面无表情|疏离|孤僻|无口|惜字|阴郁|淡漠/],
+        ['rough', /粗鲁|暴躁|江湖|痞|直率|豪爽|粗犷|刀子嘴|火爆|凶/],
+        ['formal', /文雅|儒雅|彬彬有礼|学者|长者|绅士|礼数|书卷|端方|优雅|规矩|敬语/],
+        ['warm', /温柔|体贴|亲切|热心|治愈|耐心|关怀|和煦|善良|母性|照顾/]
+    ];
+    function voiceOf(p) {
+        var s = String((p && p.persona) || '');
+        if (!s) return null;
+        for (var i = 0; i < VOICE_RULES.length; i++) {
+            if (VOICE_RULES[i][1].test(s)) return VOICE_RULES[i][0];
+        }
+        return null;
+    }
+
+    /* 给一句话套上角色口吻：只加语气词与称呼，不改内容，也就不会把词说漏。 */
+    function voiceWrap(p, text) {
+        if (!text) return text;
+        var st = VOICE_STYLES[voiceOf(p)];
+        if (!st) return text;
+        var body = String(text).replace(/[。～~！？!?，,]+$/, '');
+        return pick(st.lead) + body + pick(st.tail);
+    }
+
+    function fallbackSay(cat, p) {
         var pool = (FALLBACK_BY_CAT[cat] || FALLBACK_ANY).slice();
         var used = (state && state.saidThisRound ? state.saidThisRound : []).map(function (s) { return s.text; });
-        var free = pool.filter(function (x) { return used.indexOf(x) < 0; });
+        var free = pool.filter(function (x) {
+            return used.indexOf(x) < 0 && used.indexOf(voiceWrap(p, x)) < 0;
+        });
         if (!free.length) {
             pool = FALLBACK_ANY.slice();
             free = pool.filter(function (x) { return used.indexOf(x) < 0; });
         }
-        return pick(free.length ? free : pool);
+        return voiceWrap(p, pick(free.length ? free : pool));
     }
 
     // 兜底台词不能把词说漏：真漏了就直接换一句
-    function sanitizeLine(line, word, cat) {
+    function sanitizeLine(line, word, cat, p) {
         if (!line) return line;
-        if (word && line.indexOf(word) >= 0) return fallbackSay(cat);
+        if (word && line.indexOf(word) >= 0) return fallbackSay(cat, p);
         return line;
     }
 
@@ -1195,30 +1266,31 @@
 
     async function aiReplyTo(p, question) {
         var sys = [
-            '你在玩桌游「谁是卧底」，现在是投票前的自由讨论。有人在追问你。',
-            '你只知道自己的词，不知道自己是不是卧底。',
-            '规则：',
-            '- 绝对不能说出自己的词，也不能说出词里的任何一个字。',
+            '你在扮演「' + p.name + '」这个角色，和一群人在玩桌游「谁是卧底」。现在是投票前自由讨论，有人在追问你。',
+            '回答时要用这个角色的口吻、用词习惯、称呼方式和情绪，别像客服答题。',
+            p.persona ? '【角色设定】\n' + personaBrief(p) : '',
+            '',
+            '【规则】',
+            '- 绝对不能说出自己的词，也不能说出词里的任何一个字（你的词是「' + p.word + '」）。',
             '- 不要明确宣称「我是平民」或「我是卧底」，也不要编造别人的身份。',
-            '- 可以为自己辩护、可以反问、可以顺势怀疑别人，一句话，20~40 字。',
+            '- 可以辩护、可以反问、可以顺势怀疑别人，一句话，20~40 字，口语。',
             '- 只输出这句话本身，不要引号、不要解释。',
             '',
-            '你的名字：' + p.name,
-            p.persona ? '说话方式参考：' + personaBrief(p) : '',
-            '你的词：' + p.word,
             '你刚才的描述：' + (voteLineOf(p) || '（这轮还没说）'),
             '',
-            '这一轮大家说过的话：',
+            '【这一轮大家说过的话】',
             (state.saidThisRound || []).map(function (x) { return x.name + '：' + x.text; }).join('\n') || '（空）'
-        ].filter(Boolean).join('\n');
+        ].filter(function (x) { return x !== false && x != null; }).join('\n');
         var raw = await askAi(sys, question, 200);
         var line = cleanSay(raw);
-        if (!line) line = pick([
-            '我该说的都说了，信不信由你。',
-            '你这么问，我反倒觉得你有点急。',
-            '行，那我再补一句：我说的都是我自己看到的。'
-        ]);
-        return sanitizeLine(line, p.word, state.cat);
+        if (!line) {
+            line = voiceWrap(p, pick([
+                '我该说的都说了，信不信由你',
+                '你这么问，我反倒觉得你有点急',
+                '行，那我再补一句：我说的都是我自己看到的'
+            ]));
+        }
+        return sanitizeLine(line, p.word, state.cat, p);
     }
 
     function pushTalk(name, text) {
@@ -1373,7 +1445,7 @@
                     '你的名字：' + p.name,
                     '你的词：' + p.word,
                     '你自己刚才说的：' + (voteLineOf(p) || '（这轮还没说）'),
-                    p.persona ? '你的性格（只影响判断倾向，不用说出来）：' + personaBrief(p) : '',
+                    p.persona ? '【你是谁】下面是你的人设，判断按这个人的立场来，理由要用他的口吻说：\n' + personaBrief(p) : '',
                     '',
                     '已经出局的人（身份已经公开，这是全场都知道的信息）：' + dead,
                     '',
@@ -1389,7 +1461,7 @@
                     '- 已经出局的平民怀疑过谁，可以作为参考，但不要盲从。',
                     '',
                     '你不能投自己，也不能投已经出局的人。',
-                    '只输出一行，格式：编号|一句理由（理由 20 字以内，说人话）。',
+                    '只输出一行，格式：编号|一句理由（20 字以内，用你自己的口吻说，别写「分析如下」这种书面腔，也不要加引号）。',
                     '例：3|他说的跟别人完全不是一回事'
                 ].filter(Boolean).join('\n');
 

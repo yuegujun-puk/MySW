@@ -1630,6 +1630,24 @@
     var AI_BUSY = false;
     var AI_RESULT = null;
 
+    /* 弹窗每次重画都是 innerHTML 重建，textarea 里的字会跟着没了。
+       用户可能先粘了一半大纲、再想去挑聊天记录 —— 所以草稿存在这里，
+       重画时再填回去。这几个值只活在一次弹窗会话里，关掉就清。 */
+    var AI_DRAFT = { outline: '', span: 'medium', branch: 'yes', wantAssets: true };
+
+    /* 聊天记录来源。null = 普通「剧本分镜」模式；
+       非 null = 改编模式，值里有 friendName / myName / count / chars / persona 等，
+       aiGenerate 靠它决定用哪套提示词。 */
+    var CHAT_META = null;
+
+    /* 挑选器的一次会话状态（角色、线程、勾选集合）。
+       不放在 DOM 上：切换下拉框要重画列表，放 DOM 上每次都得重新抓。 */
+    var CHAT_PICK = null;
+
+    /* 一次挑选的字数预算。超了不会拦，只是把数字标红并提示 ——
+       有人就想拿一整段长对话去做长篇，硬拦反而碍事。 */
+    var CHAT_BUDGET = 12000;
+
     function aiModelLine() {
         if (!window.GalAI) return 'AI 模块没加载';
         var cfg = GalAI.readConfig();
@@ -1709,38 +1727,72 @@
         }
     }
 
+    /* 把弹窗里当前的状态收进 AI_DRAFT —— 切到挑选器再切回来时用。 */
+    function captureAIDraft() {
+        var ta = $('gal-ai-outline');
+        if (ta) AI_DRAFT.outline = String(ta.value || '');
+        var sp = $('gal-ai-span');
+        if (sp) AI_DRAFT.span = sp.value || 'medium';
+        var br = $('gal-ai-branch');
+        if (br) AI_DRAFT.branch = br.value || 'yes';
+        var as = $('gal-ai-assets');
+        if (as && !as.disabled) AI_DRAFT.wantAssets = !!as.checked;
+    }
+
+    function opts(sel, val) { return sel === val ? ' selected' : ''; }
+
+    /* 改编模式下那一条「来源」状态栏：说清这次要改编的是谁的记录、多少条。 */
+    function chatSrcBarHTML() {
+        if (!CHAT_META) return '';
+        var bits = ['已从聊天记录导入 <b>' + (CHAT_META.count || 0) + '</b> 条 · <b>' +
+            (CHAT_META.chars || 0) + '</b> 字'];
+        if (CHAT_META.friendName) bits.push('与「' + esc(CHAT_META.friendName) + '」');
+        if (CHAT_META.threadName) bits.push('（' + esc(CHAT_META.threadName) + '）');
+        return '<div class="gal-chat-src"><i class="ri-chat-quote-line"></i>' +
+            '<span>' + bits.join(' ') + '</span>' +
+            '<button type="button" class="gal-mini" data-chat-act="repick">重新挑</button>' +
+            '<button type="button" class="gal-mini" data-chat-act="off" title="改回普通剧本模式，不再按聊天记录改编">退出改编</button>' +
+            '</div>';
+    }
+
     function renderAIDialog() {
         var cfg = GalAI.readConfig();
         var hint = GalAI.configHint();
         var imgs = LIB.items.filter(function (x) { return x.kind === 'image'; }).length;
         var auds = LIB.items.filter(function (x) { return x.kind === 'audio'; }).length;
+        var adapt = !!CHAT_META;
 
         var html = '';
         html += '<div class="gal-ai-bar"><i class="ri-cpu-line"></i><span id="gal-ai-model">' +
             esc(aiModelLine()) + '</span><button type="button" class="gal-btn" id="gal-ai-go-config" style="height:26px;padding:0 9px;font-size:11.5px">改配置</button></div>';
         if (hint) html += '<div class="gal-ai-warn"><i class="ri-error-warning-line"></i> ' + esc(hint) + '</div>';
 
-        html += '<div class="gal-field"><label>剧本 / 大纲</label>' +
+        html += chatSrcBarHTML();
+
+        html += '<div class="gal-field">' +
+            '<div class="gal-ai-fieldhead"><label>' + (adapt ? '聊天记录（可继续改）' : '剧本 / 大纲') + '</label>' +
+            '<button type="button" class="gal-btn gal-ai-pick" id="gal-ai-pick-chat" title="从主站的聊天记录里挑几条，让 AI 改编成 GAL">' +
+            '<i class="ri-chat-history-line"></i> ' + (adapt ? '换一段记录' : '从聊天记录挑几条') + '</button></div>' +
             '<textarea id="gal-ai-outline" class="gal-input gal-ai-textarea" placeholder="' +
             esc('在这里贴：小说片段、剧情大纲、几句对白、人物设定，都可以。\n\n例子：\n雨夜，便利店的灯坏了一半。值夜班的店员认识这个每周三凌晨来买同一款饭团的女人，但从来没说过话。今天她没买饭团，只是站在门口，看着雨。') +
-            '"></textarea></div>';
+            '">' + esc(AI_DRAFT.outline) + '</textarea></div>';
 
         html += '<div class="gal-row" style="gap:10px">';
         html += '<div class="gal-field" style="flex:1;margin:0"><label>节点数</label>' +
             '<select class="gal-select" id="gal-ai-span" style="width:100%">' +
-            '<option value="short">短篇 · 25~40 节点</option>' +
-            '<option value="medium" selected>中篇 · 45~70 节点</option>' +
-            '<option value="long">长篇 · 90~140 节点</option>' +
+            '<option value="short"' + opts(AI_DRAFT.span, 'short') + '>短篇 · 25~40 节点</option>' +
+            '<option value="medium"' + opts(AI_DRAFT.span, 'medium') + '>中篇 · 45~70 节点</option>' +
+            '<option value="long"' + opts(AI_DRAFT.span, 'long') + '>长篇 · 90~140 节点</option>' +
             '</select></div>';
         html += '<div class="gal-field" style="flex:1;margin:0"><label>分支</label>' +
             '<select class="gal-select" id="gal-ai-branch" style="width:100%">' +
-            '<option value="yes" selected>要分支 + 多结局</option>' +
-            '<option value="none">一条直线走到底</option>' +
+            '<option value="yes"' + opts(AI_DRAFT.branch, 'yes') + '>要分支 + 多结局</option>' +
+            '<option value="none"' + opts(AI_DRAFT.branch, 'none') + '>一条直线走到底</option>' +
             '</select></div>';
         html += '</div>';
 
         html += '<label class="gal-inline-check" style="margin-top:8px">' +
-            '<input type="checkbox" id="gal-ai-assets"' + (imgs || auds ? ' checked' : ' disabled') + '>' +
+            '<input type="checkbox" id="gal-ai-assets"' + ((imgs || auds) ? (AI_DRAFT.wantAssets ? ' checked' : '') : ' disabled') + '>' +
             ' 让 AI 从素材库里挑背景' +
             '<span id="gal-ai-assets-note" style="color:#7d8496">（库里 ' + imgs + ' 图 / ' + auds + ' 音频）</span></label>';
 
@@ -1750,11 +1802,14 @@
         html += '<div class="gal-field-hint" style="margin-top:6px">' +
             'AI 只会写台词、旁白、出场、分支这些<b>文字层</b>的东西。图片和音乐用素材库里你传的，' +
             '它按名字和标签挑；挑不到就留空，不会瞎编文件名。</div>';
-        html += '<div class="gal-ai-tip" id="gal-ai-tip">拆完会先给你看统计，确认了才写进作品。</div>';
+        html += '<div class="gal-ai-tip" id="gal-ai-tip">' +
+            (adapt
+                ? '会按「聊天记录改编」的路子来：补场景、补动作，但对话里说过的事不能改。'
+                : '拆完会先给你看统计，确认了才写进作品。') + '</div>';
 
         showModal('剧本转 GAL', html, [
             { label: '取消', cls: 'gal-btn', cb: closeModal },
-            { label: '开始拆分', cls: 'gal-btn primary', cb: function () { aiGenerate(); } }
+            { label: adapt ? '开始改编' : '开始拆分', cls: 'gal-btn primary', cb: function () { aiGenerate(); } }
         ], true);
 
         refreshAILibCounts();
@@ -1766,13 +1821,363 @@
                 toast('在主站「设置 → API」里配好，回这个页面刷新即可');
             });
         }
+
+        var pickBtn = $('gal-ai-pick-chat');
+        if (pickBtn) pickBtn.addEventListener('click', function () { openChatPicker(); });
+
+        var srcBar = document.querySelector('#gal-modal-body .gal-chat-src');
+        if (srcBar) {
+            srcBar.addEventListener('click', function (ev) {
+                var b = ev.target.closest('[data-chat-act]');
+                if (!b) return;
+                var act = b.getAttribute('data-chat-act');
+                captureAIDraft();
+                if (act === 'repick') { openChatPicker(); return; }
+                if (act === 'off') {
+                    /* 退出改编：只清模式，不动 textarea 里已经填进去的文本 ——
+                       用户可能已经改了几笔，直接抹掉是不礼貌的。 */
+                    CHAT_META = null;
+                    renderAIDialog();
+                    toast('已改回普通剧本模式（文字保留着，可以自己删）');
+                }
+            });
+        }
+
+        /* 输入时同步草稿，免得切来切去丢字 */
+        var ta = $('gal-ai-outline');
+        if (ta) ta.addEventListener('input', function () { AI_DRAFT.outline = ta.value; });
+    }
+
+    /* ------------------------------------------------------------------
+       聊天记录挑选器
+       —— 同一个弹窗里换个视图，不做二级弹窗：gal-modal 只有一层，
+          叠一层就压不住滚动和 Esc，还给移动端添麻烦。
+       —— 挑选规则说得直白些：默认按字数预算从最近往前勾，全选也允许，
+          超了只标红不硬拦。
+       ------------------------------------------------------------------ */
+    function openChatPicker() {
+        if (!window.GalChat) { toast('聊天记录模块没加载，刷新页面再试'); return; }
+        captureAIDraft();
+        CHAT_PICK = null;
+        showModal('从聊天记录挑几条', '<div class="gal-chat-loading"><i class="ri-loader-4-line"></i> 正在读主站的聊天记录…</div>', [
+            { label: '返回', cls: 'gal-btn', cb: function () { renderAIDialog(); } }
+        ], true);
+        loadChatData();
+    }
+
+    async function loadChatData() {
+        var res = null;
+        try {
+            res = await window.GalChat.load();
+        } catch (e) {
+            res = { ok: false, chars: [], err: (e && e.message) || '读不出来' };
+        }
+        if (!res || !res.ok) { renderChatEmpty(res || {}); return; }
+
+        CHAT_PICK = { data: res, friendId: res.chars[0].id, threadId: null, picked: Object.create(null) };
+        var first = res.chars[0];
+        chooseThread(first.threads[0] ? first.threads[0].id : null);
+        renderChatPicker();
+    }
+
+    function currentChar() {
+        if (!CHAT_PICK) return null;
+        return CHAT_PICK.data.chars.filter(function (c) { return c.id === CHAT_PICK.friendId; })[0] || null;
+    }
+
+    function currentThread() {
+        var c = currentChar();
+        if (!c) return null;
+        return c.threads.filter(function (t) { return String(t.id) === String(CHAT_PICK.threadId); })[0] || null;
+    }
+
+    /* 默认勾选：从最近一条往前累加，直到字数预算用完。
+       这样「点进去就能直接用」，也不会一上来就选了几万字把模型撑爆。 */
+    function chooseThread(threadId) {
+        CHAT_PICK.threadId = threadId;
+        CHAT_PICK.picked = Object.create(null);
+        var th = currentThread();
+        if (!th) return;
+        var used = 0;
+        for (var i = th.messages.length - 1; i >= 0; i--) {
+            var m = th.messages[i];
+            if (m.kind !== 'text') continue;          // 图片、系统通报默认不选
+            var len = String(m.text || '').length;
+            if (used + len > CHAT_BUDGET && used > 0) break;
+            CHAT_PICK.picked[m.i] = true;
+            used += len;
+        }
+    }
+
+    function pickStats() {
+        var th = currentThread();
+        var picked = CHAT_PICK ? CHAT_PICK.picked : {};
+        var count = 0, chars = 0;
+        (th ? th.messages : []).forEach(function (m) {
+            if (!picked[m.i]) return;
+            count++;
+            chars += String(m.text || '').length;
+        });
+        return { count: count, chars: chars, total: th ? th.messages.length : 0 };
+    }
+
+    function fmtTime(ts) {
+        if (!ts) return '';
+        try {
+            return new Date(ts).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+        } catch (e) { return ''; }
+    }
+
+    function renderChatEmpty(res) {
+        var why = res && res.err ? String(res.err) : '';
+        var html = '<div class="gal-chat-empty">' +
+            '<i class="ri-chat-off-line"></i>' +
+            '<b>没读到聊天记录</b>' +
+            '<p>这个页面读的是<b>同一站点</b>主站存在浏览器里的记录。出现下面几种情况时会是空的：</p>' +
+            '<ul>' +
+            '<li>还没在主站和任何角色说过话 —— 先去 <a href="index.html" target="_blank">主站</a> 聊几句。</li>' +
+            '<li>用 <code>file://</code> 直接双击打开的 gal.html —— 那样每个文件都是独立的存储空间，读不到主站的数据。请用同一个网址（本地服务或线上域名）打开。</li>' +
+            '<li>换过浏览器、清过站点数据，或者开了无痕窗口。</li>' +
+            '</ul>' +
+            (why ? '<p class="gal-chat-err">技术信息：' + esc(why) + '</p>' : '') +
+            '</div>';
+        var body = $('gal-modal-body');
+        if (body) body.innerHTML = html;
+        var foot = $('gal-modal-foot');
+        if (foot) {
+            foot.innerHTML = '';
+            var back = el('button', 'gal-btn', '返回');
+            back.type = 'button';
+            back.onclick = renderAIDialog;
+            var open = el('button', 'gal-btn primary', '打开主站');
+            open.type = 'button';
+            open.onclick = function () { window.open('index.html', '_blank'); };
+            foot.appendChild(back);
+            foot.appendChild(open);
+        }
+        $('gal-modal-title').textContent = '从聊天记录挑几条';
+    }
+
+    function renderChatPicker() {
+        if (!CHAT_PICK) return;
+        var res = CHAT_PICK.data;
+        var c = currentChar();
+        var th = currentThread();
+        var st = pickStats();
+
+        var charOpts = res.chars.map(function (x) {
+            return '<option value="' + esc(x.id) + '"' + (x.id === CHAT_PICK.friendId ? ' selected' : '') + '>' +
+                esc(x.name) + '（' + x.total + ' 条）</option>';
+        }).join('');
+
+        var threadOpts = (c ? c.threads : []).map(function (t) {
+            return '<option value="' + esc(String(t.id)) + '"' + (String(t.id) === String(CHAT_PICK.threadId) ? ' selected' : '') + '>' +
+                esc(t.name) + '（' + t.messages.length + ' 条）</option>';
+        }).join('');
+
+        var html = '';
+        if (res.slim) {
+            html += '<div class="gal-chat-slim"><i class="ri-alert-line"></i>' +
+                '这份记录是<b>精简版</b>（浏览器空间紧张时只留了每个对话最近几条）。完整记录仍在主站，' +
+                '需要更多的话去主站「设置 → 数据」导出一次再导入，或清理一下存储空间。</div>';
+        }
+
+        html += '<div class="gal-chat-top">' +
+            '<div class="gal-field"><label>角色</label>' +
+            '<select class="gal-select" id="gal-chat-char">' + charOpts + '</select></div>' +
+            '<div class="gal-field"><label>对话</label>' +
+            '<select class="gal-select" id="gal-chat-thread">' + threadOpts + '</select></div>' +
+            '</div>';
+
+        html += '<div class="gal-chat-tools">' +
+            '<button type="button" class="gal-mini" data-chat-tool="all">全选</button>' +
+            '<button type="button" class="gal-mini" data-chat-tool="inv">反选</button>' +
+            '<button type="button" class="gal-mini" data-chat-tool="none">清空</button>' +
+            '<span class="gal-chat-stat" id="gal-chat-stat"></span>' +
+            '</div>';
+
+        html += '<div class="gal-chat-list" id="gal-chat-list">';
+        if (!th) {
+            html += '<div class="gal-chat-empty-lite">这个对话里没有消息。</div>';
+        } else {
+            th.messages.forEach(function (m) {
+                var cls = 'gal-chat-msg';
+                if (m.role === 'me') cls += ' is-me';
+                if (m.kind === 'media') cls += ' is-media';
+                if (m.kind === 'system') cls += ' is-system';
+                html += '<label class="' + cls + '">' +
+                    '<input type="checkbox" data-i="' + m.i + '"' + (CHAT_PICK.picked[m.i] ? ' checked' : '') +
+                    (m.kind === 'system' ? ' disabled' : '') + '>' +
+                    '<span class="who">' + esc(m.name) + '</span>' +
+                    '<span class="txt">' + esc(m.text) + '</span>' +
+                    '<span class="tm">' + esc(fmtTime(m.ts)) + '</span>' +
+                    '</label>';
+            });
+        }
+        html += '</div>';
+
+        html += '<div class="gal-chat-hint">' +
+            '默认按字数上限自动勾了最近几条，可以自己加减。<b>系统通报不参与</b>（灰的那几条），' +
+            '图片 / 语音会写成「［图片］」这样的占位，AI 会用一句动作交代过去。' +
+            (c && c.persona ? ' 角色的<b>人设</b>也会一起给 AI，让它别把语气写反。' : '') +
+            '</div>';
+
+        $('gal-modal-title').textContent = '从聊天记录挑几条';
+        showModalKeepFoot(html);
+        bindChatPicker();
+        updatePickerStat();
+    }
+
+    /* showModal 会清空 footer 再按 buttons 重建；这里 footer 要放「用这几条（N）」，
+       数量得跟着勾选变，所以单独走一个「只换 body」的入口。 */
+    function showModalKeepFoot(html) {
+        var body = $('gal-modal-body');
+        if (body) body.innerHTML = html;
+        var foot = $('gal-modal-foot');
+        if (!foot) return;
+        foot.innerHTML = '';
+        var back = el('button', 'gal-btn', '返回');
+        back.type = 'button';
+        back.onclick = function () { renderAIDialog(); };
+        var use = el('button', 'gal-btn primary', '用这几条');
+        use.type = 'button';
+        use.id = 'gal-chat-use';
+        use.onclick = applyChatPicked;
+        foot.appendChild(back);
+        foot.appendChild(use);
+        var box = $('gal-modal');
+        if (box) box.hidden = false;
+        if (body) body.scrollTop = 0;
+    }
+
+    function updatePickerStat() {
+        var st = pickStats();
+        var el2 = $('gal-chat-stat');
+        if (el2) {
+            var over = st.chars > CHAT_BUDGET;
+            el2.innerHTML = '已选 <b>' + st.count + '</b> 条 · <b class="' + (over ? 'over' : '') + '">' +
+                st.chars + '</b> 字 / 本对话 ' + st.total + ' 条' +
+                (over ? '　<span class="gal-chat-over">超了 ' + Math.round(st.chars / 1000) + 'k，建议再减一些</span>' : '');
+        }
+        var use = $('gal-chat-use');
+        if (use) {
+            use.textContent = st.count ? ('用这几条（' + st.count + '）') : '用这几条';
+            use.disabled = !st.count;
+        }
+    }
+
+    function bindChatPicker() {
+        var cs = $('gal-chat-char');
+        if (cs) {
+            cs.addEventListener('change', function () {
+                CHAT_PICK.friendId = cs.value;
+                var c = currentChar();
+                chooseThread(c && c.threads[0] ? c.threads[0].id : null);
+                renderChatPicker();
+            });
+        }
+        var ts = $('gal-chat-thread');
+        if (ts) {
+            ts.addEventListener('change', function () {
+                chooseThread(ts.value);
+                renderChatPicker();
+            });
+        }
+
+        var list = $('gal-chat-list');
+        if (list) {
+            list.addEventListener('change', function (ev) {
+                var cb = ev.target.closest('input[type="checkbox"]');
+                if (!cb || !CHAT_PICK) return;
+                var i = cb.getAttribute('data-i');
+                if (cb.checked) CHAT_PICK.picked[i] = true;
+                else delete CHAT_PICK.picked[i];
+                updatePickerStat();
+            });
+        }
+
+        var tools = document.querySelector('#gal-modal-body .gal-chat-tools');
+        if (tools) {
+            tools.addEventListener('click', function (ev) {
+                var b = ev.target.closest('[data-chat-tool]');
+                if (!b || !CHAT_PICK) return;
+                var act = b.getAttribute('data-chat-tool');
+                var th = currentThread();
+                if (!th) return;
+                if (act === 'none') {
+                    CHAT_PICK.picked = Object.create(null);
+                } else if (act === 'all') {
+                    th.messages.forEach(function (m) {
+                        if (m.kind !== 'system') CHAT_PICK.picked[m.i] = true;
+                    });
+                } else if (act === 'inv') {
+                    var next = Object.create(null);
+                    th.messages.forEach(function (m) {
+                        if (m.kind === 'system') return;
+                        if (!CHAT_PICK.picked[m.i]) next[m.i] = true;
+                    });
+                    CHAT_PICK.picked = next;
+                }
+                /* 勾选状态变了要重画一次列表（复选框的 checked 得跟着走） */
+                renderChatPicker();
+            });
+        }
+    }
+
+    function applyChatPicked() {
+        if (!CHAT_PICK) return;
+        var c = currentChar();
+        var th = currentThread();
+        if (!th) { toast('这个对话里没有消息'); return; }
+
+        var lines = [];
+        th.messages.forEach(function (m) {
+            if (CHAT_PICK.picked[m.i]) lines.push(m);
+        });
+        if (!lines.length) { toast('先勾几条消息'); return; }
+
+        /* 输入框里已经有用户自己写的东西（且这次不是「换一段记录」）时先问一句：
+           直接盖掉是最容易让人骂娘的一种「贴心」。 */
+        var hadOwn = !CHAT_META && String(AI_DRAFT.outline || '').trim().length > 0;
+        if (hadOwn && !confirm('输入框里已经有你写的内容，导入聊天记录会把它替换掉。\n\n点「取消」就什么都不动，你写的还在。')) {
+            return;
+        }
+
+        var meta = {
+            friendName: c ? c.name : '',
+            myName: CHAT_PICK.data.myName || '我',
+            threadName: th.name || '',
+            persona: c ? c.persona : '',
+            friendId: CHAT_PICK.friendId,
+            threadId: th.id
+        };
+        var out = window.GalChat.compose(lines, meta);
+
+        AI_DRAFT.outline = out.text;
+        CHAT_META = {
+            friendName: meta.friendName,
+            myName: meta.myName,
+            threadName: meta.threadName,
+            persona: meta.persona,
+            count: out.count,
+            chars: out.chars,
+            friendId: meta.friendId,
+            threadId: meta.threadId
+        };
+        renderAIDialog();
+        toast('已导入 ' + out.count + ' 条聊天记录');
     }
 
     async function aiGenerate() {
         if (AI_BUSY) return;
         var ta = $('gal-ai-outline');
         var outline = ta ? String(ta.value || '').trim() : '';
-        if (outline.length < 8) { toast('先写几句，AI 才有东西可拆'); if (ta) ta.focus(); return; }
+        var adapt = !!CHAT_META;
+        if (outline.length < 8) {
+            toast(adapt ? '这段聊天记录太短了，再选几条' : '先写几句，AI 才有东西可拆');
+            if (ta) ta.focus();
+            return;
+        }
 
         var cfg = GalAI.readConfig();
         var hint = GalAI.configHint();
@@ -1793,17 +2198,39 @@
         var foot = $('gal-modal-foot');
         if (foot) {
             btn = foot.querySelector('button.primary');
-            if (btn) { btn.disabled = true; btn.textContent = '正在写…'; }
+            if (btn) { btn.disabled = true; btn.textContent = adapt ? '正在改编…' : '正在写…'; }
         }
-        if (tip) { tip.className = 'gal-ai-tip busy'; tip.textContent = '模型正在写…'; }
+        if (tip) { tip.className = 'gal-ai-tip busy'; tip.textContent = adapt ? '模型正在把记录改编成剧本…' : '模型正在写…'; }
         var tick = setInterval(function () {
             if (!tip) return;
-            tip.textContent = '模型正在写…已等 ' + Math.round((Date.now() - t0) / 1000) + ' 秒。长剧本要 1~3 分钟，别关页面。';
+            tip.textContent = (adapt ? '模型正在改编…已等 ' : '模型正在写…已等 ') +
+                Math.round((Date.now() - t0) / 1000) + ' 秒。长剧本要 1~3 分钟，别关页面。';
         }, 900);
 
         try {
+            var sys;
+            if (adapt) {
+                /* 改编模式：记录里的话就是台词，但要补场景动作。
+                   把「我」的昵称、对方名字、条数、人设一起交给提示词，
+                   否则模型不知道该把谁写成主角。 */
+                sys = GalAI.chatAdaptPrompt(
+                    { span: span, branch: branch, useAssets: assets.length > 0 },
+                    assets, P.chars,
+                    {
+                        friendName: CHAT_META.friendName,
+                        myName: CHAT_META.myName,
+                        threadName: CHAT_META.threadName,
+                        count: CHAT_META.count,
+                        chars: CHAT_META.chars,
+                        persona: CHAT_META.persona
+                    }
+                );
+            } else {
+                sys = GalAI.systemPrompt({ span: span, branch: branch, useAssets: assets.length > 0 }, assets, P.chars);
+            }
+
             var messages = [
-                { role: 'system', content: GalAI.systemPrompt({ span: span, branch: branch, useAssets: assets.length > 0 }, assets, P.chars) },
+                { role: 'system', content: sys },
                 { role: 'user', content: outline }
             ];
             var text = await GalAI.callModel(cfg, messages);
@@ -1818,9 +2245,13 @@
                 raw = GalAI.extractJson(text);
             }
 
+            var fallback = adapt
+                ? ((CHAT_META.friendName ? '与' + CHAT_META.friendName : '') || '聊天记录改编')
+                : (outline.split('\n')[0] || '').replace(/[#*「」]/g, '').slice(0, 18);
+
             var res = GalAI.normalize(raw, {
                 assets: assets,
-                fallbackTitle: (outline.split('\n')[0] || '').replace(/[#*「」]/g, '').slice(0, 18)
+                fallbackTitle: fallback
             });
             AI_RESULT = res;
             showAIResult(res);
@@ -1829,7 +2260,7 @@
         } finally {
             clearInterval(tick);
             AI_BUSY = false;
-            if (btn) { btn.disabled = false; btn.textContent = '开始拆分'; }
+            if (btn) { btn.disabled = false; btn.textContent = adapt ? '开始改编' : '开始拆分'; }
         }
     }
 

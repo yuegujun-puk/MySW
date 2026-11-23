@@ -24,9 +24,23 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css">
 <link rel="stylesheet" href="mysw-core.css">
 <link rel="stylesheet" href="character-market.css">
+<style>
+/* 角色卡工坊入口：市场页顶部一条，和暗色/浅色主题共用变量 */
+.market-maker-banner{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:12px 14px;border:1px solid rgba(230,199,138,.28);border-radius:12px;background:linear-gradient(100deg,rgba(230,199,138,.1),rgba(230,199,138,.03));text-decoration:none;color:inherit;transition:border-color .18s,transform .18s}
+.market-maker-banner:hover{border-color:rgba(230,199,138,.55);transform:translateY(-1px)}
+.market-maker-banner .mb-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(230,199,138,.16);color:var(--accent-gold,#e6c78a);font-size:16px;flex:0 0 auto}
+.market-maker-banner .mb-tx{flex:1;min-width:0}
+.market-maker-banner .mb-tx b{display:block;font-size:.92rem;margin-bottom:2px}
+.market-maker-banner .mb-tx small{display:block;font-size:.78rem;line-height:1.6;color:var(--text-secondary,#a9afbd)}
+.market-maker-banner .mb-go{font-size:.8rem;color:var(--accent-gold,#e6c78a);white-space:nowrap}
+@media(max-width:600px){.market-maker-banner .mb-tx small{display:none}.market-maker-banner{margin:0 10px 12px}}
+</style>
 <!-- 绝区零皮肤（只有深色版）：在 character-market.css 之后加载，
      靠 body.market-page.zzz-theme 生效；未选该主题时本文件完全不起作用。 -->
+<link rel="stylesheet" href="sr-theme.css">
 <link rel="stylesheet" href="zzz-theme.css">
+<!-- DeepSeek 皮肤（浅色 ds / 深色 ds-dark）：纯 CSS，未选该主题时完全不起作用。 -->
+<link rel="stylesheet" href="ds-theme.css">
 <!-- 角色列表要展示几十张 CDN 头像：提前建连/解析域名，能明显减少头像逐个亮起的等待。 -->
 <link rel="preconnect" href="https://bbs-static.miyoushe.com">
 <link rel="dns-prefetch" href="https://bbs-static.miyoushe.com">
@@ -40,20 +54,30 @@
     try {
         var s = JSON.parse(localStorage.getItem('chatSettings') || '{}');
         if (s.glassEffectEnabled === false) document.documentElement.classList.add('glass-off');
+        /* 兼容模式（设置 → 界面外观）：预置 compat-preload，规则来自 mysw-core.css */
+        if (s.enableCompatibilityMode === true) document.documentElement.classList.add('compat-preload', 'glass-off');
     } catch (e) {}
 })();
 </script>
 <script src="i18n.js"></script>
+<link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
 </head>
 <body class="market-page">
 <script>
-/* 浅色 / 绝区零主题沿用主站的 themeMode，必须在首屏内容前贴到 body 上，否则会闪一下深色。
-   （star 星铁两档这里不挂皮，按下面对应的深浅档渲染即可） */
+/* 主题引导：市场页不加载 mysw-core.js，这里自己读一次 themeMode 并把 body 类名挂好，
+   与主站 applyThemeMode 的映射一致（dark / light / sr / sr-dark / zzz）。
+   必须在首屏内容前执行，否则会先闪一下默认深色。 */
 (function () {
     try {
-        var m = localStorage.getItem('themeMode');
-        if (m === 'light' || m === 'sr') document.body.classList.add('light-theme');
-        if (m === 'zzz') document.body.classList.add('zzz-theme');
+        var m = localStorage.getItem('themeMode') || 'dark';
+        var b = document.body;
+        b.classList.toggle('light-theme', m === 'light' || m === 'sr' || m === 'ds');
+        b.classList.toggle('sr-theme', m === 'sr' || m === 'sr-dark');
+        b.classList.toggle('sr-dark-theme', m === 'sr-dark');
+        b.classList.toggle('zzz-theme', m === 'zzz');
+        b.classList.toggle('ds-theme', m === 'ds' || m === 'ds-dark');
+        b.classList.toggle('ds-dark-theme', m === 'ds-dark');
+        document.documentElement.setAttribute('data-theme-mode', m);
     } catch (e) {}
 })();
 </script>
@@ -63,6 +87,7 @@
     <nav class="market-nav">
         <a href="index.html"><i class="ri-message-3-line"></i> 短信</a>
         <a href="forum.html"><i class="ri-discuss-line"></i> 论坛</a>
+        <a href="production/index.html"><i class="ri-id-card-line"></i> 角色卡工坊</a>
         <a href="plugin-marketplace.html"><i class="ri-puzzle-line"></i> 插件市场</a>
         <a href="docs.html"><i class="ri-book-2-line"></i> 文档</a>
     </nav>
@@ -80,6 +105,12 @@
         <i class="ri-information-line"></i>
         角色提示词只在「你点进某个角色的聊天」时才加载。没添加、没用到的角色，它的设定根本不会被下载，也不会占用你的上下文。
     </p>
+
+    <a class="market-maker-banner" href="production/index.html">
+        <span class="mb-ic"><i class="ri-id-card-line"></i></span>
+        <span class="mb-tx"><b>想做一张自己的卡？</b><small>角色卡工坊：说一句「这是《原神》的芙宁娜」就行，也能捏 OC；写完直接存进本站，或带去 WorkBuddy。</small></span>
+        <span class="mb-go">去做卡 <i class="ri-arrow-right-line"></i></span>
+    </a>
 
     <!-- ============ 我的角色 ============ -->
     <section class="market-panel" data-panel="mine">
