@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#15171d">
+<meta name="robots" content="noindex,follow">
+<meta name="description" content="My SW Code 工作台：AI 直接读写项目文件，支持代码导出、预览与撤销。">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https:; style-src 'self' 'unsafe-inline' https:; font-src 'self' https: data:; img-src 'self' data: https: blob:; connect-src 'self' https: http://127.0.0.1:* http://localhost:* http://*.local:*; frame-src https: blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<title>Code 工作台 · My SW</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css">
+<link rel="stylesheet" href="../mysw-core.css">
+<link rel="stylesheet" href="../sr-theme.css">
+<link rel="stylesheet" href="../zzz-theme.css">
+<link rel="stylesheet" href="../wuwa-theme.css">
+<link rel="stylesheet" href="../ds-theme.css">
+<script>
+(function () {
+    function applyTheme() {
+        try {
+            var m = localStorage.getItem('themeMode') || 'dark';
+            var b = document.body;
+            if (m === 'custom') {
+                var custom = JSON.parse(localStorage.getItem('myCustomTheme') || 'null');
+                b.classList.add('custom-theme');
+                if (custom && custom.base === 'light') b.classList.add('light-theme');
+                var vars = custom && custom.vars || {};
+                var safe = function (v) { return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : ''; };
+                var map = { '--bg-primary': vars.bgPrimary, '--bg-secondary': vars.bgSecondary, '--bg-tertiary': vars.bgTertiary, '--bg-sidebar': vars.bgSidebar, '--text-primary': vars.textPrimary, '--text-secondary': vars.textSecondary, '--text-muted': vars.textMuted, '--border-color': vars.borderColor, '--accent-gold': vars.accent };
+                Object.keys(map).forEach(function (key) { var val = safe(map[key]); if (val) document.documentElement.style.setProperty(key, val); });
+            }
+            b.classList.toggle('light-theme', m === 'light' || m === 'sr' || m === 'ds' || (m === 'custom' && b.classList.contains('light-theme')));
+            b.classList.toggle('sr-theme', m === 'sr' || m === 'sr-dark');
+            b.classList.toggle('sr-dark-theme', m === 'sr-dark');
+            b.classList.toggle('zzz-theme', m === 'zzz');
+            b.classList.toggle('wuwa-theme', m === 'wuwa');
+            b.classList.toggle('ds-theme', m === 'ds' || m === 'ds-dark');
+            b.classList.toggle('ds-dark-theme', m === 'ds-dark');
+            if (m === 'custom' && custom) {
+                var style = document.createElement('style');
+                style.id = 'code-custom-theme-style';
+                style.textContent = 'body.custom-theme{--bg-primary:' + safe(vars.bgPrimary) + ';--bg-secondary:' + safe(vars.bgSecondary) + ';--bg-tertiary:' + safe(vars.bgTertiary) + ';--bg-sidebar:' + safe(vars.bgSidebar) + ';--text-primary:' + safe(vars.textPrimary) + ';--text-secondary:' + safe(vars.textSecondary) + ';--text-muted:' + safe(vars.textMuted) + ';--border-color:' + safe(vars.borderColor) + ';--accent-gold:' + safe(vars.accent) + '}';
+                document.head.appendChild(style);
+            }
+            document.documentElement.setAttribute('data-theme-mode', m);
+        } catch (e) {}
+    }
+    document.addEventListener('DOMContentLoaded', applyTheme, { once: true });
+})();
+</script>
+</head>
+<body>
+<script src="../api-protocol.js?v=5"></script>
+<script src="../cache-policy.js"></script>
+<!-- 客户端标识（UA / 会话 ID）与主站共用同一份预设表 -->
+<script src="../ai-identity.js"></script>
+<script src="api-bridge.js?v=5"></script>
+<script src="../image-preview.js?v=3"></script>
+<script src="../space-store.js?v=3"></script>
+<!-- 可选依赖：Markdown 渲染（marked）、HTML 清洗（DOMPurify）、ZIP 打包（JSZip）。
+     这一页原来一个都没引 —— code-lab.js 里所有 window.JSZip 判断恒为假，
+     于是「导入 ZIP」永远只弹「需要 JSZip，当前没加载」（导出另有 store-only
+     打包器兜底，所以问题一直没暴露），Markdown 预览也只能退回纯文本。
+     现在：本地 vendor/ 优先（离线、CDN 被墙时照样可用），本地文件缺失再回退
+     jsDelivr（SRI 与主站 index.html 完全一致）；并遵守主站「加载 JS 文件设置」
+     里的开关（同一个 localStorage 键 scriptLoadSettings），关掉的库不下载。
+     用 document.write 是为了保持解析期同步执行：code-lab.js 紧接着执行，
+     首屏渲染 Markdown 时库已经就位（改成异步注入会出现「先渲染成纯文本、
+     加载完也不重绘」的半成品状态）。 -->
+<script>
+(function () {
+    var STORAGE_KEY = 'scriptLoadSettings';
+    var BASE = 'https://cdn.jsdelivr.net/npm/';
+    var DEPS = [
+        { file: 'marked.min.js', local: '../vendor/marked.min.js',
+          cdn: BASE + 'marked@12.0.2/marked.min.js',
+          integrity: 'sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi' },
+        { file: 'purify.min.js', local: '../vendor/purify.min.js',
+          cdn: BASE + 'dompurify@3.0.6/dist/purify.min.js',
+          integrity: 'sha384-cwS6YdhLI7XS60eoDiC+egV0qHp8zI+Cms46R0nbn8JrmoAzV9uFL60etMZhAnSu' },
+        { file: 'jszip.min.js', local: '../vendor/jszip.min.js',
+          cdn: BASE + 'jszip@3.10.1/dist/jszip.min.js',
+          integrity: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG' }
+    ];
+    var settings = {};
+    try { settings = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}') || {}; } catch (e) { settings = {}; }
+    /* 与 script-loader.js 的 isEnabled 同语义：没存过记录 = 加载，显式存 false = 关掉 */
+    function on(file) { return settings[file] !== false; }
+
+    var MAP = {};
+    DEPS.forEach(function (d) { MAP[d.file] = d; });
+    window.CodeLabDeps = { map: MAP, failed: [] };
+    /* 只有本地文件缺失（部署漏了 vendor/）才走 CDN：jsDelivr 在国内经常超时，
+       所以不把 CDN 当默认路径；同一个文件只回退一次。 */
+    window.__codeLabDepFallback = function (file) {
+        var d = MAP[file];
+        if (!d || d.__retried) return;
+        d.__retried = true;
+        window.CodeLabDeps.failed.push(file);
+        try { console.warn('[Code Lab] 本地依赖缺失，改用 CDN：' + d.local); } catch (e) {}
+        var s = document.createElement('script');
+        s.src = d.cdn;
+        s.async = false;
+        s.crossOrigin = 'anonymous';
+        if (d.integrity) s.integrity = d.integrity;
+        document.head.appendChild(s);
+    };
+
+    var enabled = DEPS.filter(function (d) { return on(d.file); });
+    if (!enabled.length) return;
+    if (document.readyState === 'loading') {
+        var html = '';
+        for (var i = 0; i < enabled.length; i++) {
+            html += '<scr' + 'ipt src="' + enabled[i].local + '" onerror="window.__codeLabDepFallback(\'' + enabled[i].file + '\')"></scr' + 'ipt>';
+        }
+        document.write(html);
+    } else {
+        enabled.forEach(function (d) {
+            var s = document.createElement('script');
+            s.src = d.local;
+            s.async = false;
+            s.onerror = function () { window.__codeLabDepFallback(d.file); };
+            document.body.appendChild(s);
+        });
+    }
+})();
+</script>
+<script src="../code-lab.js?v=9"></script>
+</body>
+</html>

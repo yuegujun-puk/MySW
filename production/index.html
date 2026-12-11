@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>角色卡工坊 · My SW</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https: http://127.0.0.1:* http://localhost:* http://*.local:*; object-src 'none'; base-uri 'self'; form-action 'self'">
-<meta name="description" content="My SW 角色卡工坊：只告诉 AI 这是哪部作品的谁，或者填一份 OC 设定，就能写出能扛住两百轮对话的人设提示词与一屏开场白。支持联网查证、自检、保存到本站、导出 WorkBuddy。">
+<meta name="description" content="My SW 角色卡工坊：只告诉 AI 这是哪部作品的谁，或者填一份 OC 设定，就能写出能扛住两百轮对话的人设提示词与一屏开场白。支持联网查证、自检、保存到本站、导出通用 Agent 任务单。">
 <meta property="og:title" content="角色卡工坊 · My SW">
 <meta property="og:description" content="和 AI 说「这是《原神》的芙宁娜」，它就把卡写出来；不满意继续改。也能捏 OC。">
 <meta property="og:type" content="website">
@@ -62,6 +62,7 @@
             <span class="sp"></span>
             <span class="prod-chip" id="p-model-chip" title="当前模型"><span class="dot"></span><b id="p-model-name">未配置</b></span>
             <span class="prod-chip" id="p-search-chip" title="联网查证状态"><span class="dot"></span><b id="p-search-state">查证：自动</b></span>
+            <button type="button" class="prod-mini" id="p-batch-btn" title="批量生成角色卡"><i class="ri-stack-line"></i></button>
             <button type="button" class="prod-mini" id="p-reset-btn" title="新建一张卡（当前草稿会保留在本地）"><i class="ri-add-line"></i></button>
         </div>
         <div id="p-scroll">
@@ -69,7 +70,7 @@
         </div>
         <footer class="prod-composer">
             <div class="prod-inputrow">
-                <textarea id="p-input" rows="1" placeholder="说「这是《原神》的芙宁娜」，或补充「她说话太短了，改得能聊一点」…（Enter 发送 / Shift+Enter 换行）"></textarea>
+                <textarea aria-label="角色卡创作消息" id="p-input" rows="1" placeholder="说「这是《原神》的芙宁娜」，或补充「她说话太短了，改得能聊一点」…（Enter 发送 / Shift+Enter 换行）"></textarea>
                 <button type="button" class="pbtn send" id="p-send">发送</button>
                 <button type="button" class="pbtn stop" id="p-stop" style="display:none">停止</button>
             </div>
@@ -102,7 +103,7 @@
                 <div class="pcardwrap" id="p-card-wrap" hidden>
                     <div class="pcard">
                         <div class="pcard-top">
-                            <div class="pavatar" id="p-avatar" title="点击更换头像">?</div>
+                            <button type="button" class="pavatar" id="p-avatar" aria-label="更换角色头像" title="点击更换头像">?</button>
                             <div class="pcard-id">
                                 <h2 id="p-name">角色名</h2>
                                 <div class="src" id="p-source">《作品》</div>
@@ -119,7 +120,7 @@
                     <div class="prod-actions" style="padding:12px 0 0;border:0;background:transparent;flex-wrap:wrap">
                         <button type="button" class="pbtn" id="p-meta-btn"><i class="ri-edit-2-line"></i> 改信息</button>
                         <button type="button" class="pbtn primary" id="p-save-btn"><i class="ri-add-circle-line"></i> 保存到本站</button>
-                        <button type="button" class="pbtn" id="p-wb-btn"><i class="ri-share-forward-line"></i> 导去 WorkBuddy</button>
+                        <button type="button" class="pbtn" id="p-wb-btn"><i class="ri-share-forward-line"></i> 导出 Agent 任务单</button>
                     </div>
                 </div>
             </div>
@@ -130,7 +131,7 @@
                 <div class="pblock">
                     <div class="pblock-head"><b>systemPrompt</b><span id="p-prompt-stat">0 字</span><span class="sp"></span><button type="button" id="p-prompt-copy">复制</button><button type="button" id="p-prompt-edit">编辑</button></div>
                     <pre id="p-prompt-pre">还没有内容。</pre>
-                    <textarea id="p-prompt-area" hidden spellcheck="false"></textarea>
+                    <textarea aria-label="编辑系统提示词" id="p-prompt-area" hidden spellcheck="false"></textarea>
                 </div>
             </div>
 
@@ -140,7 +141,7 @@
                 <div class="pblock">
                     <div class="pblock-head"><b>welcomeMessage</b><span id="p-welcome-stat">0 字</span><span class="sp"></span><button type="button" id="p-welcome-copy">复制</button><button type="button" id="p-welcome-edit">编辑</button></div>
                     <pre id="p-welcome-pre">还没有内容。</pre>
-                    <textarea id="p-welcome-area" hidden spellcheck="false"></textarea>
+                    <textarea aria-label="编辑开场白" id="p-welcome-area" hidden spellcheck="false"></textarea>
                 </div>
                 <div class="pblock" id="p-alt-block" hidden>
                     <div class="pblock-head"><b>备用开场白</b><span id="p-alt-stat"></span></div>
@@ -185,9 +186,9 @@
 </div>
 
 <!-- ================= 改卡片信息 ================= -->
-<div class="povl" id="p-meta-ovl" role="dialog" aria-modal="true" aria-labelledby="p-meta-title">
+<div class="povl" data-focus-dialog=".pmhead [data-close]" id="p-meta-ovl" role="dialog" aria-modal="true" aria-labelledby="p-meta-title">
     <div class="pmodal">
-        <div class="pmhead"><h3 id="p-meta-title"><i class="ri-edit-2-line"></i> 卡片信息</h3><button type="button" class="x" data-close="p-meta-ovl">✕</button></div>
+        <div class="pmhead"><h3 id="p-meta-title"><i class="ri-edit-2-line"></i> 卡片信息</h3><button type="button" class="x" aria-label="关闭" data-close="p-meta-ovl">✕</button></div>
         <div class="pmbody">
             <div class="pgrid">
                 <div class="prod-field"><label for="p-meta-name">名字</label><input id="p-meta-name" maxlength="40"></div>
@@ -202,9 +203,9 @@
 </div>
 
 <!-- ================= 设置 ================= -->
-<div class="povl" id="p-cfg-ovl" role="dialog" aria-modal="true" aria-labelledby="p-cfg-title">
+<div class="povl" data-focus-dialog=".pmhead [data-close]" id="p-cfg-ovl" role="dialog" aria-modal="true" aria-labelledby="p-cfg-title">
     <div class="pmodal">
-        <div class="pmhead"><h3 id="p-cfg-title"><i class="ri-settings-3-line"></i> 工坊设置</h3><button type="button" class="x" data-close="p-cfg-ovl">✕</button></div>
+        <div class="pmhead"><h3 id="p-cfg-title"><i class="ri-settings-3-line"></i> 工坊设置</h3><button type="button" class="x" aria-label="关闭" data-close="p-cfg-ovl">✕</button></div>
         <div class="pmbody">
             <h4>模型与连接</h4>
             <p id="p-api-summary" style="font-size:11px;color:var(--prod-tx3)">读取中…</p>
@@ -231,6 +232,17 @@
                 推荐用会搜索的模型。若你的中转/模型需要<b>请求头字段</b>才开搜索，去主站「设置 → AI 配置 → 自定义请求头」加，例如 <code>X-Web-Search: true</code>（字段名以服务商文档为准）。工坊发请求时会带上。<br>
                 「自动」模式会在 IP 卡生成前调用一次 DeepSeek 搜索（<b>按成功请求计费</b>）；不想自动调用就选「只靠模型自身联网」。<br>
                 DeepSeek 还有另一种方式：在 Chat Completions 里声明服务端工具 <code>deepseek_web_search</code>（官方支持 V4.1-Flash 等模型，Messages / Responses / Chat 三种接口都能用），由服务端自己搜、自己读，不需要请求头。选「对话内搜索」即可；不支持该工具的模型会自动退回不搜索。
+            </p>
+
+            <h4>资料站（角色故事）</h4>
+            <label class="pchk"><input type="checkbox" id="p-cfg-sites-on"> 生成 IP 卡时读取我填的资料站</label>
+            <div class="prod-field">
+                <label for="p-cfg-sites">资料站地址（每行一个，最多 8 个；每次最多取 4 个页面）</label>
+                <textarea id="p-cfg-sites" rows="3" placeholder="https://6767.com/juese&#10;https://example.com/characters/"></textarea>
+            </div>
+            <p class="hint" style="font-size:10.5px;color:var(--prod-tx3);line-height:1.7;margin:4px 0 0">
+                只填域名（如 <code>6767.com</code>）时，会先读站点地图 / 首页，找带角色名的链接；填了路径（如 <code>6767.com/juese</code>）时先读那个页面，再从页面里找角色链接。<br>
+                站点不允许浏览器直连时，会优先用 DeepSeek Fetch 让服务端抓成 Markdown（按成功请求计费），再不行才用「site:域名 角色名」搜索兜底；都拿不到就跳过，不会编。资料只作为补充故事，与官方设定冲突时仍以官方为准。
             </p>
 
             <h4>写作默认</h4>
@@ -267,11 +279,11 @@
 </div>
 
 <!-- ================= 技能说明 ================= -->
-<div class="povl" id="p-skill-ovl" role="dialog" aria-modal="true" aria-labelledby="p-skill-title">
+<div class="povl" data-focus-dialog=".pmhead [data-close]" id="p-skill-ovl" role="dialog" aria-modal="true" aria-labelledby="p-skill-title">
     <div class="pmodal wide">
-        <div class="pmhead"><h3 id="p-skill-title"><i class="ri-sparkling-2-line"></i> 这套技能是什么</h3><button type="button" class="x" data-close="p-skill-ovl">✕</button></div>
+        <div class="pmhead"><h3 id="p-skill-title"><i class="ri-sparkling-2-line"></i> 这套技能是什么</h3><button type="button" class="x" aria-label="关闭" data-close="p-skill-ovl">✕</button></div>
         <div class="pmbody">
-            <p>工坊用的是 <b>「MySW 角色卡工坊」技能（浏览器版）</b>：从 WorkBuddy 技能 <code>mysw-roleplay-card</code> 魔改而来。写作规范、三条铁律、开场白四拍、去 AI 味词表、自检阈值都保留了；只把「直接改仓库 / 跑 Python 脚本 / 注入 market.js」换成了浏览器能做的「导出 JSON / 保存到本站 / 导出给 WorkBuddy」。</p>
+            <p>工坊用的是 <b>「MySW 角色卡工坊」技能（浏览器版）</b>。写作规范、三条铁律、开场白四拍、去 AI 味词表和自检阈值都内置在页面里；也可以下载为通用 Skill，交给支持该格式的 Agent 工具使用。</p>
             <h4>它能保证什么</h4>
             <table>
                 <tr><th>项</th><th>标准</th></tr>
@@ -280,35 +292,35 @@
                 <tr><td>结构</td><td>叙事式主题块（推荐）或档案式 10 节；身份/外貌/性格/说话方式在前 1/3 露头</td></tr>
                 <tr><td>去 AI 味</td><td>词表扫描、破折号限额、禁止总结式收尾</td></tr>
             </table>
-            <h4>怎么带去 WorkBuddy</h4>
+            <h4>怎么导入 Agent 工具</h4>
             <ol>
-                <li>点下面的「下载技能 .md」——这就是浏览器版的完整规范，带 SKILL.md frontmatter。</li>
-                <li><b>浏览器版</b>：下载 <code>.md</code>，改名为 <code>SKILL.md</code>，放进 WorkBuddy 的 <code>skills/mysw-roleplay-card-web/</code>；或者直接把它当项目提示词粘贴。</li>
-                <li><b>完整技能包</b>：下载 <code>.zip</code>，解压得到 <code>mysw-roleplay-card/</code>，放进 WorkBuddy 的 skills 目录。它带完整规范、范文、自检与上架脚本，会直接读写你的 MySW 仓库。</li>
-                <li>也可以点「导去 WorkBuddy」，生成一份带当前卡 JSON 的任务单，直接粘进对话。</li>
+                <li><b>完整技能包（推荐）</b>：点下面的「下载 Skill ZIP」，直接得到 <code>mysw-roleplay-card.zip</code>。在支持 Skill 导入的 Agent 工具里选择这个压缩包；若工具只支持目录导入，先解压再选择 <code>mysw-roleplay-card/</code>。</li>
+                <li><b>浏览器版规范</b>：下载 <code>.md</code>，按所用工具的要求改名为 <code>SKILL.md</code> 并放入技能目录；也可以直接把全文当项目提示词粘贴。</li>
+                <li><b>继续修改当前卡</b>：点「导出 Agent 任务单」，生成包含当前卡、写作指标和查证资料的任务单，复制到任意 Agent 对话里继续处理。</li>
+                <li>不同 Agent 的导入入口和目录约定可能不同，以其 Skill 导入说明为准；这里不绑定任何特定工具。</li>
             </ol>
             <h4>浏览器版的边界</h4>
             <ul>
-                <li>不直接改 <code>character-packs/market.js</code>；要做成市场卡，导出 JSON 后交给 WorkBuddy 或手动合并。</li>
+                <li>浏览器版不直接改 <code>character-packs/market.js</code>；要做成市场卡，可以导出 JSON 后交给 Agent 或手动合并。</li>
                 <li>联网查证取决于你的模型/中转是否带搜索；工坊能直连 DeepSeek Search API，但按成功请求计费。</li>
-                <li>自检在页面里跑，阈值与 WorkBuddy 版一致，但不替代人工读一遍。</li>
+                <li>自检在页面里跑，与下载技能使用同一套阈值，但不替代人工读一遍。</li>
             </ul>
         </div>
         <div class="pmfoot">
             <button type="button" class="pbtn" id="p-skill-download"><i class="ri-file-text-line"></i> 浏览器版 .md</button>
-            <button type="button" class="pbtn" id="p-skill-full"><i class="ri-folder-zip-line"></i> 完整技能包 (.zip)</button>
+            <a class="pbtn" id="p-skill-full" href="./downloads/mysw-roleplay-card.zip" download="mysw-roleplay-card.zip"><i class="ri-folder-zip-line"></i> 下载 Skill ZIP</a>
             <span class="sp"></span>
             <button type="button" class="pbtn primary" data-close="p-skill-ovl">知道了</button>
         </div>
     </div>
 </div>
 
-<!-- ================= WorkBuddy 导出 ================= -->
-<div class="povl" id="p-wb-ovl" role="dialog" aria-modal="true" aria-labelledby="p-wb-title">
+<!-- ================= 通用 Agent 任务单导出 ================= -->
+<div class="povl" data-focus-dialog=".pmhead [data-close]" id="p-wb-ovl" role="dialog" aria-modal="true" aria-labelledby="p-wb-title">
     <div class="pmodal wide">
-        <div class="pmhead"><h3 id="p-wb-title"><i class="ri-share-forward-line"></i> 导去 WorkBuddy</h3><button type="button" class="x" data-close="p-wb-ovl">✕</button></div>
+        <div class="pmhead"><h3 id="p-wb-title"><i class="ri-share-forward-line"></i> 导出 Agent 任务单</h3><button type="button" class="x" aria-label="关闭" data-close="p-wb-ovl">✕</button></div>
         <div class="pmbody">
-            <p>下面是一份可直接粘进 WorkBuddy 的任务单：包含当前卡、硬指标和「继续改 / 写进仓库」的说明。也可以在 WorkBuddy 里加载浏览器版技能，让它按同一套规范工作。</p>
+            <p>下面是一份可直接粘进任意 Agent 对话的任务单：包含当前卡、硬指标和「继续改 / 写进仓库」的说明。也可以在支持 Skill 的工具里导入下载的技能包，让它按同一套规范工作。</p>
             <pre id="p-wb-text">还没有卡。</pre>
         </div>
         <div class="pmfoot">
@@ -320,16 +332,62 @@
     </div>
 </div>
 
+
+<!-- ================= 批量生成 ================= -->
+<div class="povl" data-focus-dialog=".pmhead [data-close]" id="p-batch-ovl" role="dialog" aria-modal="true" aria-labelledby="p-batch-title">
+    <div class="pmodal wide">
+        <div class="pmhead"><h3 id="p-batch-title"><i class="ri-stack-line"></i> 批量生成角色卡</h3><button type="button" class="x" aria-label="关闭" data-close="p-batch-ovl">✕</button></div>
+        <div class="pmbody">
+            <p class="hint" style="margin-top:0">一次排十几个角色，工坊会按顺序一张张写；可以中途停，已经写好的不会丢。每张都会走完整自检，不会因为批量就缩水。</p>
+            <div class="pgrid">
+                <div class="prod-field">
+                    <label for="p-batch-work">统一作品 / IP（可选）</label>
+                    <input id="p-batch-work" maxlength="60" placeholder="例如：原神">
+                </div>
+                <div class="prod-field">
+                    <label for="p-batch-extra">统一附加要求（可选）</label>
+                    <input id="p-batch-extra" maxlength="300" placeholder="例如：都按 3.0 版本前的设定写">
+                </div>
+            </div>
+            <div class="prod-field">
+                <label for="p-batch-list">角色列表（每行一个；可写「作品 | 角色 | 单独要求」）</label>
+                <textarea id="p-batch-list" rows="7" maxlength="4000" placeholder="芙宁娜&#10;纳西妲&#10;原神 | 雷电将军 | 按 3.0 版本前的设定写&#10;# 以 # 开头的行会被忽略"></textarea>
+            </div>
+            <div class="pchk-row">
+                <label class="pchk"><input type="checkbox" id="p-batch-search" checked> 每张先联网查证</label>
+                <label class="pchk"><input type="checkbox" id="p-batch-sites"> 使用资料站</label>
+                <label class="pchk"><input type="checkbox" id="p-batch-autosave"> 写完自动保存到本站</label>
+            </div>
+            <p class="hint" style="font-size:10.5px;color:var(--prod-tx3);line-height:1.7">
+                最多 24 个。第三列只影响那一张，适合给单个角色补「别写成热情女友」这类要求。查证和资料站会逐张请求，十几个角色可能需要几分钟；想快可以取消「每张先联网查证」。<br>
+                批量结果会暂存在本机，关掉弹窗再打开还能接着保存或导出。
+            </p>
+            <div id="p-batch-progress" hidden>
+                <div class="pbatch-bar"><span id="p-batch-summary">0 / 0</span><span class="sp"></span><span id="p-batch-state"></span></div>
+                <div id="p-batch-items" class="pbatch-items"></div>
+            </div>
+        </div>
+        <div class="pmfoot">
+            <button type="button" class="pbtn" id="p-batch-export" disabled><i class="ri-download-2-line"></i> 导出全部 .zip</button>
+            <button type="button" class="pbtn" id="p-batch-save-all" disabled><i class="ri-add-circle-line"></i> 全部保存到本站</button>
+            <span class="sp"></span>
+            <button type="button" class="pbtn" data-close="p-batch-ovl">关闭</button>
+            <button type="button" class="pbtn danger" id="p-batch-stop" hidden><i class="ri-stop-circle-line"></i> 停止</button>
+            <button type="button" class="pbtn primary" id="p-batch-start"><i class="ri-sparkling-2-line"></i> 开始批量生成</button>
+        </div>
+    </div>
+</div>
+
 <!-- ================= 帮助 ================= -->
-<div class="povl" id="p-help-ovl" role="dialog" aria-modal="true" aria-labelledby="p-help-title">
+<div class="povl" data-focus-dialog=".pmhead [data-close]" id="p-help-ovl" role="dialog" aria-modal="true" aria-labelledby="p-help-title">
     <div class="pmodal">
-        <div class="pmhead"><h3 id="p-help-title"><i class="ri-question-line"></i> 怎么用</h3><button type="button" class="x" data-close="p-help-ovl">✕</button></div>
+        <div class="pmhead"><h3 id="p-help-title"><i class="ri-question-line"></i> 怎么用</h3><button type="button" class="x" aria-label="关闭" data-close="p-help-ovl">✕</button></div>
         <div class="pmbody">
             <h4>三步</h4>
             <ol>
                 <li><b>说角色。</b>IP 角色：只给作品和名字（「《崩坏：星穹铁道》的花火」）。OC：切到「原创角色」，填名字、性格、故事、说话方式。</li>
                 <li><b>和它聊。</b>第一版出来后，直接说哪里不对：「她不会这么客气」「开场白太长」「话太少但别改性格」。它只改你指出的地方。</li>
-                <li><b>存下来。</b>右侧「保存到本站」会写进自定义角色，随后可以直接开聊；也可以导出 JSON / 导去 WorkBuddy。</li>
+                <li><b>存下来。</b>右侧「保存到本站」会写进自定义角色，随后可以直接开聊；也可以导出 JSON / Agent 任务单。</li>
             </ol>
             <h4>为什么建议联网</h4>
             <p>IP 角色的发色瞳色、制服、武器、关键剧情、关系人物，靠模型记忆很容易编。工坊在生成前会尽量查一次；查不到会写「档案未载」，不会硬编。DeepSeek 的搜索是独立接口 <code>POST /v1/tools/search</code>（按成功请求计费，不是聊天参数）；如果你的中转用请求头开搜索，去主站设置里加。</p>
@@ -347,10 +405,13 @@
 </div>
 
 <input type="file" id="p-avatar-file" accept="image/*" hidden>
-<div id="p-toast"></div>
+<div id="p-toast" role="status"></div>
 
 <script src="../api-protocol.js"></script>
+<script src="../cache-policy.js"></script>
 <script src="./skill-web.js"></script>
+<script src="../dialog-focus.js"></script>
+<script src="../ai-identity.js"></script>
 <script src="./app.js"></script>
 </body>
 </html>

@@ -553,6 +553,8 @@ body.production-page ::selection {
     color: var(--prod-tx2);
     font-family: inherit;
     font-size: 12px;
+    line-height: 1.55;
+    text-decoration: none;
     cursor: pointer;
     transition: border-color .16s, color .16s, background .16s;
     white-space: nowrap;
@@ -1400,7 +1402,11 @@ body.production-page.light-theme #p-toast .t.ok { color: #1f6b45; border-color: 
     .prod-top { padding: 0 12px; gap: 8px; height: 54px; }
     .prod-brand b { font-size: 13px; }
     .prod-nav a span,
-    .prod-nav button span { display: none; }
+    .prod-nav button span {
+        /* 窄屏只在视觉上隐藏文字，图标链接和按钮仍有名称。 */
+        position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+        overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+    }
     .prod-nav a,
     .prod-nav button { padding: 0 8px; }
     .prod-wrap {
@@ -1439,6 +1445,12 @@ body.production-page.light-theme #p-toast .t.ok { color: #1f6b45; border-color: 
     #p-input { min-height: 56px; padding: 11px 12px; font-size: 13px; }
 }
 
+body.production-page :is(button, a[href], input, textarea, select, summary):focus-visible,
+body.production-page #p-input:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+}
+
 @media (prefers-reduced-motion: reduce) {
     body.production-page *,
     body.production-page *::before,
@@ -1447,4 +1459,110 @@ body.production-page.light-theme #p-toast .t.ok { color: #1f6b45; border-color: 
         transition-duration: .001ms !important;
         scroll-behavior: auto !important;
     }
+}
+
+/* ============ 批量生成 ============ */
+.pchk-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin: 4px 0 8px;
+}
+#p-batch-list {
+    min-height: 132px;
+    font-family: inherit;
+    line-height: 1.7;
+}
+.pbatch-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 12px 0 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--prod-line);
+    font-size: 11px;
+    color: var(--prod-tx2);
+}
+.pbatch-bar .sp { flex: 1; }
+.pbatch-items {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 42vh;
+    overflow: auto;
+    padding-right: 2px;
+}
+.pbatch-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 10px;
+    border: 1px solid var(--prod-line);
+    border-radius: 9px;
+    background: rgba(127, 127, 127, .035);
+}
+.pbatch-item .idx {
+    flex: 0 0 22px;
+    height: 22px;
+    border-radius: 7px;
+    display: grid;
+    place-items: center;
+    font-size: 10px;
+    color: var(--prod-tx3);
+    background: rgba(127, 127, 127, .09);
+}
+.pbatch-item .nm { min-width: 0; flex: 1; }
+.pbatch-item .nm b {
+    display: block;
+    font-size: 12px;
+    color: var(--prod-tx);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pbatch-item .nm small {
+    display: block;
+    margin-top: 1px;
+    font-size: 10px;
+    color: var(--prod-tx3);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.pbatch-item .st {
+    flex: 0 0 auto;
+    font-size: 10px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    color: var(--prod-tx3);
+    background: rgba(127, 127, 127, .1);
+}
+.pbatch-item.running .st { color: var(--prod-gold); background: rgba(230, 199, 138, .14); }
+.pbatch-item.done .st { color: #3fb950; background: rgba(63, 185, 80, .12); }
+.pbatch-item.error .st { color: #f85149; background: rgba(248, 81, 73, .12); }
+.pbatch-item .acts { display: flex; gap: 5px; flex: 0 0 auto; }
+.pbatch-item .acts button {
+    border: 1px solid var(--prod-line);
+    background: transparent;
+    color: var(--prod-tx2);
+    border-radius: 7px;
+    padding: 3px 7px;
+    font-size: 10px;
+    cursor: pointer;
+}
+.pbatch-item .acts button:hover { border-color: var(--prod-gold); color: var(--prod-gold); }
+.pbatch-item .acts button:disabled { opacity: .4; cursor: default; }
+#p-batch-stop[hidden], #p-batch-progress[hidden] { display: none !important; }
+@media (max-width: 600px) {
+    .pmodal.wide { width: 100%; }
+    .pchk-row { gap: 6px 12px; }
+    .pbatch-item { flex-wrap: wrap; }
+    .pbatch-item .nm { flex-basis: calc(100% - 70px); }
+    .pbatch-item .acts { margin-left: auto; }
+}
+@media (max-width: 600px) {
+    #p-batch-ovl .pmfoot { flex-wrap: wrap; gap: 6px; }
+    #p-batch-ovl .pmfoot .sp { display: none; }
+    #p-batch-ovl .pmfoot .pbtn { flex: 1 1 calc(50% - 6px); justify-content: center; }
+    #p-batch-ovl .pmfoot #p-batch-start { flex-basis: 100%; }
 }

@@ -113,14 +113,17 @@
             style: 'auto',
             length: 4500,
             stream: true,
-            autosave: true
+            autosave: true,
+            refSitesOn: false,
+            refSites: []
         },
         busy: false,
         abort: null,
         liveRaw: '',
         view: 'card',
         savedId: '',
-        lastAt: 0
+        lastAt: 0,
+        siteNotes: []
     };
     var scrollEl = $('p-scroll');
     var msgsEl = $('p-msgs');
@@ -155,6 +158,7 @@
             Object.keys(S.settings).forEach(function (k) {
                 if (d.settings[k] !== undefined) S.settings[k] = d.settings[k];
             });
+            S.settings.refSites = normalizeSiteList(S.settings.refSites);
         }
         S.savedId = d.savedId || '';
         S.messages = Array.isArray(d.messages) ? d.messages.map(function (m) {
@@ -243,12 +247,15 @@
                 if (api.key) h.Authorization = 'Bearer ' + api.key;
                 return h;
             })();
+        if (window.AIIdentity) headers = window.AIIdentity.apply(headers, window.AIIdentity.settings(), api.model);
         headers = mergeHeaders(headers, parseCustomHeaders(api.customHeaders));
         var overrides = {
             max_tokens: opts.maxTokens || 12000,
             temperature: opts.temperature == null ? 0.8 : opts.temperature,
             stream: stream
         };
+        var cache = window.CacheOptimizer?.buildCacheParams({ apiUrl: api.url, apiProtocol: proto }, messages);
+        if (cache) messages = cache.messages;
         var body;
         if (proto !== 'openai' && window.ApiProtocol && ApiProtocol.buildBody) {
             body = ApiProtocol.buildBody({
@@ -262,6 +269,7 @@
                 temperature: overrides.temperature,
                 max_tokens: overrides.max_tokens
             };
+            if (cache) Object.assign(body, cache.bodyOverrides);
             if (stream) body.stream = true;
         }
         /* DeepSeek 的服务端搜索工具：只有 OpenAI 兼容协议直接声明；Claude/Gemini 走各自协议时
@@ -284,7 +292,8 @@
         err.status = res.status;
         return err;
     }
-    async function readSSE(res, onDelta, signal) {
+    async function readSSE(res, onDelta, signal, apiUrl) {
+        var usage;
         var reader = res.body.getReader();
         var decoder = new TextDecoder('utf-8');
         var buf = '', text = '';
@@ -304,6 +313,7 @@
                 var data;
                 try { data = JSON.parse(payload); } catch (e) { continue; }
                 if (data.error) throw new Error(data.error.message || '接口返回错误');
+                if (data.usage) usage = data.usage;
                 var choice = data.choices && data.choices[0];
                 var d = choice && (choice.delta || choice.message);
                 if (!d) continue;
@@ -318,6 +328,7 @@
                 }
             }
         }
+        window.CacheOptimizer?.recordUsage({ apiUrl: apiUrl }, usage);
         return text;
     }
     async function callChat(messages, opts) {
@@ -332,7 +343,7 @@
         var lastErr = null;
         for (var i = 0; i < variants.length; i++) {
             var req = buildChatRequest(api, messages, {
-                stream: S.settings.stream && i === 0,
+                stream: opts.stream !== false && S.settings.stream && i === 0,
                 maxTokens: variants[i].maxTokens,
                 temperature: variants[i].temperature,
                 dsSearch: opts.dsSearch === true && i === 0
@@ -347,9 +358,10 @@
                 if (!res.ok) throw await readError(res);
                 var ct = String(res.headers.get('content-type') || '');
                 if (req.stream && ct.indexOf('text/event-stream') >= 0) {
-                    return await readSSE(res, opts.onDelta, S.abort && S.abort.signal);
+                    return await readSSE(res, opts.onDelta, S.abort && S.abort.signal, api.url);
                 }
                 var data = await res.json();
+                window.CacheOptimizer?.recordUsage({ apiUrl: api.url }, data?.usage);
                 if (req.protocol !== 'openai' && window.ApiProtocol && ApiProtocol.normalizeResponse) {
                     try { data = ApiProtocol.normalizeResponse(req.protocol, data); } catch (e) { }
                 }
@@ -427,7 +439,8 @@
             if (mode === 'off') rmode.classList.add('warn');
         }
     }
-    async function runSearch(query, silent) {
+    async function runSearch(query, silent, opts) {
+        opts = opts || {};
         var api = readApi();
         var mode = currentSearchMode(api);
         if (mode === 'off') return [];
@@ -437,12 +450,12 @@
         if (!api.key && !isLocalUrl(endpoint)) { if (!silent) toast('搜索接口需要 API Key', 'err'); return []; }
         var q = String(query || '').trim().slice(0, 128);
         if (!q) return [];
-        var status = pushStatus('正在联网查证：' + q);
+        var status = opts.noStatus ? null : pushStatus('正在联网查证：' + q);
         try {
             var baseHeaders = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + api.key };
             var custom = parseCustomHeaders(api.customHeaders);
             var headers = mergeHeaders(baseHeaders, custom);
-            var payload = JSON.stringify({ query: q, count: 8, need_content: false });
+            var payload = JSON.stringify({ query: q, count: opts.count || 8, need_content: opts.needContent === true });
             var res;
             try {
                 res = await fetch(endpoint, {
@@ -458,7 +471,7 @@
                     method: 'POST', headers: baseHeaders, body: payload,
                     signal: S.abort ? S.abort.signal : undefined
                 });
-                toast('搜索接口不接受自定义请求头，本次已临时去掉后重试', 'err');
+                if (!opts.noStatus) toast('搜索接口不接受自定义请求头，本次已临时去掉后重试', 'err');
             }
             if (!res.ok && (res.status === 400 || res.status === 403) && Object.keys(custom).length) {
                 res = await fetch(endpoint, {
@@ -477,22 +490,323 @@
                     authority: r.authority,
                     score: r.rerank_score,
                     snippet: String(r.snippet || ''),
-                    summary: String(r.summary || r.content || '')
+                    summary: String(r.summary || r.content || ''),
+                    content: String(r.content || '')
                 };
             }).filter(function (r) { return r.title || r.summary; });
-            S.research = results;
-            status.done('查证完成：' + results.length + ' 条资料');
-            renderResearch();
-            updateResearchBadge();
-            saveDraft();
+            if (!opts.noStore) {
+                S.research = results;
+                if (status) status.done('查证完成：' + results.length + ' 条资料');
+                renderResearch();
+                updateResearchBadge();
+                saveDraft();
+            }
             return results;
         } catch (e) {
-            if (e && e.name === 'AbortError') { status.remove(); return []; }
-            status.fail('查证失败：' + (e.message || e));
+            if (e && e.name === 'AbortError') { if (status) status.remove(); return []; }
+            if (status) status.fail('查证失败：' + (e.message || e));
             if (!silent) toast('查证失败：' + (e.message || e) + '。可以继续用模型自身知识，或检查自定义请求头。', 'err');
             return [];
         }
     }
+
+    /* ============================================================
+       资料站：用户填角色故事站，生成时抓页面 / 搜索兜底
+       - 填了路径：先读该页，再从页内找角色链接
+       - 只填域名：先试 sitemap.xml，再读首页找角色链接
+       - 跨域被拦：改用 site:域名 角色名 的搜索接口
+       ============================================================ */
+    function parseSiteList(raw) {
+        var seen = {};
+        return String(raw || '').split(/[\r\n,，]+/).map(function (x) {
+            var v = x.trim();
+            if (!v) return null;
+            if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+            try {
+                var u = new URL(v);
+                if (!/^https?:$/.test(u.protocol)) return null;
+                u.hash = '';
+                if (seen[u.href]) return null;
+                seen[u.href] = 1;
+                return u;
+            } catch (e) { return null; }
+        }).filter(Boolean).slice(0, 8);
+    }
+
+    function normalizeSiteList(list) {
+        var seen = {};
+        return (Array.isArray(list) ? list : []).map(function (x) {
+            var v = x && typeof x === 'object' && x.href ? x.href : String(x || '').trim();
+            if (!v) return null;
+            if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+            try {
+                var u = new URL(v);
+                if (!/^https?:$/.test(u.protocol)) return null;
+                u.hash = '';
+                if (seen[u.href]) return null;
+                seen[u.href] = 1;
+                return u;
+            } catch (e) { return null; }
+        }).filter(Boolean).slice(0, 8);
+    }
+
+    function fetchWithTimeout(url, ms) {
+        var ctl = new AbortController();
+        var timer = setTimeout(function () { ctl.abort(); }, ms || 8000);
+        return fetch(url, {
+            mode: 'cors',
+            credentials: 'omit',
+            redirect: 'follow',
+            signal: ctl.signal,
+            headers: { 'Accept': 'text/html,application/xhtml+xml,text/plain,application/xml;q=0.9,*/*;q=0.8' }
+        }).then(function (res) {
+            clearTimeout(timer);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            return res;
+        }, function (e) {
+            clearTimeout(timer);
+            throw e;
+        });
+    }
+
+    function htmlToText(html) {
+        var doc;
+        try { doc = new DOMParser().parseFromString(String(html || ''), 'text/html'); }
+        catch (e) { return { title: '', text: String(html || '').replace(/<[^>]+>/g, ' ') }; }
+        doc.querySelectorAll('script,style,noscript,svg,iframe,header,footer,nav,form,aside,.nav,.menu,.footer,.header,.sidebar,.comment,.comments').forEach(function (n) { n.remove(); });
+        var main = doc.querySelector('article,main,.content,.entry-content,.post-content,#content') || doc.body;
+        var text = String((main && main.textContent) || '').replace(/\s+/g, ' ').trim();
+        return { title: String(doc.title || '').trim(), text: text };
+    }
+
+    function safeDecode(s) {
+        try { return decodeURIComponent(s); } catch (e) { return String(s || ''); }
+    }
+
+    function absoluteLinks(html, base, name) {
+        var out = [], seen = {};
+        var doc;
+        try { doc = new DOMParser().parseFromString(String(html || ''), 'text/html'); } catch (e) { return out; }
+        doc.querySelectorAll('a[href]').forEach(function (a) {
+            var href = a.getAttribute('href') || '';
+            var text = String(a.textContent || '').replace(/\s+/g, ' ').trim();
+            if (!/^https?:\/\//i.test(href)) {
+                try { href = new URL(href, base).href; } catch (e) { return; }
+            }
+            var hit = (name && (text.indexOf(name) >= 0 || safeDecode(href).indexOf(name) >= 0));
+            if (!hit) return;
+            try {
+                var u = new URL(href);
+                if (!/^https?:$/.test(u.protocol)) return;
+                if (u.host !== new URL(base).host) return;
+                u.hash = '';
+                if (seen[u.href]) return;
+                seen[u.href] = 1;
+                out.push(u.href);
+            } catch (e) { }
+        });
+        return out.slice(0, 6);
+    }
+
+    function markdownLinks(md, base, name) {
+        var out = [], seen = {};
+        String(md || '').replace(/\[([^\]]{1,120})\]\((https?:\/\/[^)\s]+)\)/g, function (_, text, href) {
+            try {
+                var u = new URL(href);
+                if (!/^https?:$/.test(u.protocol)) return '';
+                if (u.host !== new URL(base).host) return '';
+                u.hash = '';
+                if (seen[u.href]) return '';
+                if (name && (String(text).indexOf(name) < 0 && safeDecode(u.href).indexOf(name) < 0)) return '';
+                seen[u.href] = 1;
+                out.push(u.href);
+            } catch (e) { }
+            return '';
+        });
+        return out.slice(0, 8);
+    }
+
+    function sitemapLinks(xml, base, name) {
+        var out = [], seen = {};
+        String(xml || '').replace(/<loc>([^<]+)<\/loc>/gi, function (_, loc) {
+            var href = String(loc || '').trim().replace(/&amp;/g, '&');
+            try {
+                var u = new URL(href, base);
+                if (!/^https?:$/.test(u.protocol)) return;
+                if (u.host !== new URL(base).host) return;
+                u.hash = '';
+                if (seen[u.href]) return;
+                if (name && safeDecode(u.href).indexOf(name) < 0) return;
+                seen[u.href] = 1;
+                out.push(u.href);
+            } catch (e) { }
+            return '';
+        });
+        return out.slice(0, 8);
+    }
+
+    function deriveFetchEndpoint() {
+        var s = deriveSearchEndpoint(readApi());
+        if (!s) return '';
+        if (/\/tools\/search$/i.test(s)) return s.replace(/\/tools\/search$/i, '/tools/fetch');
+        if (/api\.deepseek\.com/i.test(s)) return 'https://api.deepseek.com/v1/tools/fetch';
+        return '';
+    }
+
+    /* DeepSeek Fetch：服务端抓网页并返回 Markdown，不受浏览器跨域限制。
+       只有配了搜索/Fetch 接口和 Key 时才走；失败再退回浏览器直连。 */
+    async function deepseekFetchPage(url) {
+        var api = readApi();
+        var endpoint = deriveFetchEndpoint();
+        if (!endpoint || (!api.key && !isLocalUrl(endpoint))) return null;
+        var ctl = new AbortController();
+        var timer = setTimeout(function () { ctl.abort(); }, 15000);
+        var outer = S.abort;
+        var onAbort = function () { ctl.abort(); };
+        if (outer) outer.signal.addEventListener('abort', onAbort, { once: true });
+        try {
+            var fetchHeaders = mergeHeaders({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + api.key }, parseCustomHeaders(api.customHeaders));
+            var res = await fetch(endpoint, {
+                method: 'POST',
+                headers: fetchHeaders,
+                body: JSON.stringify({ url: url }),
+                signal: ctl.signal
+            });
+            clearTimeout(timer);
+            if (outer) outer.signal.removeEventListener('abort', onAbort);
+            if (!res.ok) return null;
+            var data = await res.json();
+            if (!data || !data.content) return null;
+            return { url: url, html: '', title: String(data.title || ''), text: String(data.content || '') };
+        } catch (e) {
+            clearTimeout(timer);
+            if (outer) outer.signal.removeEventListener('abort', onAbort);
+            return null;
+        }
+    }
+
+    async function readSitePage(url, raw) {
+        var directError = null;
+        try {
+            var res = await fetchWithTimeout(url, 6000);
+            var ct = String(res.headers.get('content-type') || '');
+            if (ct && !/text\/html|text\/plain|application\/xml|application\/xhtml/i.test(ct)) throw new Error('不是网页');
+            var body = await res.text();
+            if (body.length > 900000) body = body.slice(0, 900000);
+            var parsed = htmlToText(body);
+            return { url: url, html: body, title: parsed.title, text: parsed.text };
+        } catch (e) {
+            directError = e;
+        }
+        if (raw) throw directError || new Error('读取失败');
+        /* 浏览器直连常被 CORS 挡；失败再让服务端 Fetch 抓成 Markdown。 */
+        var md = await deepseekFetchPage(url);
+        if (md && md.text) {
+            if (md.text.length > 900000) md.text = md.text.slice(0, 900000);
+            return md;
+        }
+        throw directError || new Error('读取失败');
+    }
+
+    async function collectSiteNotes(work, character, onState) {
+        var sites = normalizeSiteList(S.settings.refSites).slice(0, 8);
+        var name = String(character || '').trim();
+        if (!name || !sites.length) return [];
+        var notes = [], seen = {};
+        var jobs = sites.map(async function (site, siteIndex) {
+            var rootPath = site.pathname === '/' || site.pathname === '';
+            var pages = [];
+            var got = 0;
+            try {
+                if (rootPath) {
+                    var sm = null;
+                    try { sm = await readSitePage(site.origin + '/sitemap.xml', true); } catch (e) { }
+                    if (!sm) {
+                        try { sm = await deepseekFetchPage(site.origin + '/sitemap.xml'); } catch (e) { }
+                    }
+                    var links = sm ? sitemapLinks(sm.html || sm.text, site.origin + '/', name) : [];
+                    if (!links.length) {
+                        var home = null;
+                        try { home = await readSitePage(site.origin + '/', true); } catch (e) { }
+                        if (!home) home = await deepseekFetchPage(site.origin + '/');
+                        if (home) {
+                            links = home.html
+                                ? absoluteLinks(home.html, home.url, name)
+                                : markdownLinks(home.text, home.url, name);
+                            if (!links.length && home.text.indexOf(name) >= 0) pages.push(home);
+                        }
+                    }
+                    for (var i = 0; i < Math.min(links.length, 2); i++) {
+                        try { pages.push(await readSitePage(links[i])); } catch (e) { }
+                    }
+                } else {
+                    var page = await readSitePage(site.href);
+                    var inner = page.html
+                        ? absoluteLinks(page.html, page.url, name)
+                        : markdownLinks(page.text, page.url, name);
+                    inner = inner.filter(function (u) { return u !== page.url; });
+                    if (page.text.indexOf(name) >= 0) pages.push(page);
+                    for (var j = 0; j < Math.min(inner.length, 2); j++) {
+                        try { pages.push(await readSitePage(inner[j])); } catch (e) { }
+                    }
+                }
+            } catch (e) { /* 跨域 / 404 / 超时：走搜索兜底 */ }
+
+            pages.forEach(function (p) {
+                if (!p.text || p.text.length < 60 || seen[p.url]) return;
+                seen[p.url] = 1;
+                got++;
+                notes.push({ url: p.url, title: p.title || site.hostname, text: p.text.slice(0, 5000), kind: 'site', order: siteIndex });
+            });
+
+            if (!got) {
+                var q = 'site:' + site.hostname + ' ' + name + (work ? ' ' + work : '') + ' 角色 故事 设定';
+                var hits = await runSearch(q, true, { noStatus: true, noStore: true, needContent: true, count: 5 });
+                for (var hi = 0; hi < Math.min(hits.length, 2); hi++) {
+                    var hit = hits[hi];
+                    if (!hit.url || seen[hit.url]) continue;
+                    seen[hit.url] = 1;
+                    got++;
+                    var hitText = hit.content || hit.summary || hit.snippet || '';
+                    try {
+                        var full = await deepseekFetchPage(hit.url);
+                        if (full && full.text && full.text.length > hitText.length) {
+                            hitText = full.text;
+                            if (full.title) hit.title = full.title;
+                        }
+                    } catch (e) { }
+                    notes.push({ url: hit.url, title: hit.title || site.hostname, text: String(hitText || '').slice(0, 5000), kind: 'site', order: siteIndex });
+                }
+            }
+        });
+        if (onState) onState('正在读取资料站…');
+        await Promise.all(jobs);
+        var total = 0;
+        notes.sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
+        return notes.filter(function (n) {
+            if (!n.text || total >= 4) return false;
+            total++;
+            return true;
+        });
+    }
+
+    function resolveSubject() {
+        if (S.mode === 'oc') return {};
+        if (S.card && S.card.name) return { work: String(S.card.source || '').replace(/[《》]/g, ''), character: S.card.name };
+        if (S.form.character) return { work: S.form.work || '', character: S.form.character };
+        var last = S.messages.slice().reverse().filter(function (m) { return m.role === 'user'; })[0];
+        if (last) {
+            var t = String(last.text || '');
+            var m = t.match(/《([^》]{1,40})》[^\n]{0,16}?[「『]([^」』\n]{1,24})[」』]/);
+            if (m) return { work: m[1].trim(), character: m[2].trim() };
+            m = t.match(/《([^》]{1,40})》\s*的\s*([^\s，。！？、；：「」『』《》的]{1,24})/);
+            if (m) return { work: m[1].trim(), character: m[2].trim() };
+            m = t.match(/[「『]([^」』\n]{1,24})[」』]/);
+            if (m) return { work: '', character: m[1].trim() };
+        }
+        return {};
+    }
+
     function updateResearchBadge() {
         var n = $('p-research-n');
         if (n) n.textContent = S.research.length || '0';
@@ -843,10 +1157,36 @@
             if (autoQuery && !opts.skipSearch && searchMode === 'deepseek') {
                 await runSearch(autoQuery, true);
             }
+            /* 用户指定资料站：只在从零写 IP 卡时抓一次。改卡时设定已经在卡里，
+               再抓一遍既慢又可能把新页面内容塞乱。 */
+            var siteNotes = [];
+            if (S.settings.refSitesOn && !opts.skipSites && !S.card && S.mode !== 'oc' && (S.settings.refSites || []).length) {
+                var subject = resolveSubject();
+                if (subject.character) {
+                    siteNotes = await collectSiteNotes(subject.work, subject.character, function (t) {
+                        var st = pushStatus(t);
+                        setTimeout(function () { st.remove(); }, 4000);
+                    });
+                    S.siteNotes = siteNotes;
+                    if (siteNotes.length) {
+                        siteNotes.forEach(function (n) {
+                            S.research.push({
+                                title: n.title || '资料站页面', url: n.url, site: '资料站',
+                                summary: String(n.text || '').slice(0, 500), kind: 'site'
+                            });
+                        });
+                        renderResearch();
+                        updateResearchBadge();
+                    } else {
+                        toast('资料站没读到可用页面（可能被跨域拦截，或没有可用的搜索接口），本次跳过', 'err');
+                    }
+                }
+            }
             var sys = SK.systemPrompt({
                 mode: S.mode,
                 card: S.card,
                 research: opts.skipSearch ? [] : S.research,
+                siteNotes: siteNotes,
                 form: S.mode === 'oc' ? S.form : null,
                 style: S.settings.style,
                 targetLength: Number(S.settings.length) || 4500
@@ -989,6 +1329,7 @@
         var prose = parsed.prose || '';
         var meta = [];
         if (S.lastSearchUsed === 'ds-chat') meta.push({ text: 'DS 对话内搜索', level: 'ok' });
+        if (S.siteNotes && S.siteNotes.length) meta.push({ text: '资料站 ' + S.siteNotes.length + ' 页', level: 'ok' });
         if (S.research && S.research.length) meta.push({ text: '查证 ' + S.research.length + ' 条', level: 'ok' });
         meta = meta.concat([
             { text: '提示词 ' + check.stats.promptChars + ' 字', level: check.stats.promptChars >= 3000 ? 'ok' : 'bad' },
@@ -1309,9 +1650,6 @@
         var o = $(id);
         if (o) o.classList.remove('on');
     }
-    function closeAllOverlays() {
-        document.querySelectorAll('.povl.on').forEach(function (o) { o.classList.remove('on'); });
-    }
 
     function idbSet(key, value) {
         return new Promise(function (resolve) {
@@ -1337,15 +1675,10 @@
         });
     }
 
-    async function saveToSite() {
-        if (!S.card || !S.card.systemPrompt) { toast('还没有卡可以保存', 'err'); return; }
-        var c = SK.check(S.card);
-        if (c.stats.fail > 0) {
-            var ok = window.confirm('自检还有 ' + c.stats.fail + ' 项没过（提示词长度/台词条数/开场白等）。仍然保存到本站吗？');
-            if (!ok) return;
-        }
-        var entry = SK.toFriendEntry(S.card);
-        S.card.friendId = entry.id;
+    async function persistCard(card) {
+        if (!card || !card.systemPrompt) return null;
+        var entry = SK.toFriendEntry(card);
+        card.friendId = entry.id;
         var all = readJSON('customFriendsData', {}) || {};
         if (!all || typeof all !== 'object') all = {};
         all[entry.id] = entry;
@@ -1354,9 +1687,21 @@
             localStorage.setItem('customFriendsData__savedAt', String(Date.now()));
         } catch (e) {
             toast('浏览器存储写不进去（可能满了）：' + e.message, 'err');
-            return;
+            return null;
         }
         await idbSet('customFriendsData', JSON.stringify(all));
+        return entry;
+    }
+
+    async function saveToSite() {
+        if (!S.card || !S.card.systemPrompt) { toast('还没有卡可以保存', 'err'); return; }
+        var c = SK.check(S.card);
+        if (c.stats.fail > 0) {
+            var ok = window.confirm('自检还有 ' + c.stats.fail + ' 项没过（提示词长度/台词条数/开场白等）。仍然保存到本站吗？');
+            if (!ok) return;
+        }
+        var entry = await persistCard(S.card);
+        if (!entry) return;
         S.savedId = entry.id;
         saveDraftNow();
         renderJson();
@@ -1401,9 +1746,9 @@
         toast('已导出 JSON，可直接在角色市场「导入角色卡」', 'ok');
     }
 
-    function openWorkbuddy() {
+    function openAgentTask() {
         if (!S.card) { toast('还没有卡', 'err'); return; }
-        var text = SK.workbuddy(S.card, S.research);
+        var text = SK.agentTask(S.card, S.research);
         $('p-wb-text').textContent = text;
         openOverlay('p-wb-ovl');
     }
@@ -1413,13 +1758,10 @@
         toast('已下载浏览器版技能', 'ok');
     }
     function downloadSkillPack() {
-        var a = document.createElement('a');
-        a.href = './downloads/mysw-roleplay-card.zip';
-        a.download = 'mysw-roleplay-card.zip';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        toast('已开始下载完整技能包', 'ok');
+        /* 原生 download 直链：无需生成 Blob，也不依赖任何特定 Agent 工具。 */
+        var a = $('p-skill-full');
+        if (!a) return;
+        toast('已开始下载 Skill ZIP，可在支持 Skill 的 Agent 工具中导入', 'ok');
     }
 
     /* ============================================================
@@ -1466,6 +1808,8 @@
         $('p-cfg-length').value = String(S.settings.length);
         $('p-cfg-stream').checked = !!S.settings.stream;
         $('p-cfg-autosave').checked = !!S.settings.autosave;
+        $('p-cfg-sites-on').checked = !!S.settings.refSitesOn;
+        $('p-cfg-sites').value = normalizeSiteList(S.settings.refSites).map(function (u) { return u.href; }).join('\n');
         openOverlay('p-cfg-ovl');
     }
     function saveSettings() {
@@ -1475,6 +1819,8 @@
         S.settings.length = Number($('p-cfg-length').value) || 4500;
         S.settings.stream = $('p-cfg-stream').checked;
         S.settings.autosave = $('p-cfg-autosave').checked;
+        S.settings.refSitesOn = $('p-cfg-sites-on').checked;
+        S.settings.refSites = parseSiteList($('p-cfg-sites').value);
         saveDraftNow();
         updateSearchChip();
         closeOverlay('p-cfg-ovl');
@@ -1487,6 +1833,7 @@
         S.card = null;
         S.messages = [];
         S.research = [];
+        S.siteNotes = [];
         S.form = {};
         S.savedId = '';
         S.lastRaw = '';
@@ -1503,11 +1850,432 @@
         S.card = null;
         S.messages = [];
         S.research = [];
+        S.siteNotes = [];
         S.savedId = '';
         S.lastRaw = '';
         saveDraftNow();
         renderAll();
         scrollBottom();
+    }
+
+    /* ============================================================
+       批量生成
+       - 顺序写，单张失败不拖垮整批
+       - 结果存本机，关掉弹窗还能回来保存 / 导出
+       - 导出为一个 zip（store，不压缩），里面每张一个 JSON
+    ============================================================ */
+    var BATCH_KEY = 'myswCardBatchV1';
+    var BATCH_MAX = 24;
+    var B = { items: [], running: false, opts: null };
+
+    function loadBatch() {
+        var d = readJSON(BATCH_KEY, null);
+        if (d && Array.isArray(d.items)) {
+            B.items = d.items.filter(function (x) { return x && x.character; }).slice(0, BATCH_MAX).map(function (x) {
+                if (x.status === 'running') x.status = 'stopped';
+                return x;
+            });
+            B.work = d.work || '';
+            B.list = d.list || '';
+            B.extra = d.extra || '';
+            B.opts = d.opts || null;
+        }
+        return B.items.length;
+    }
+    function saveBatch() {
+        try {
+            var slim = B.items.map(function (x) {
+                return {
+                    work: x.work, character: x.character, brief: x.brief || '', status: x.status,
+                    error: x.error || '', saved: !!x.saved,
+                    card: x.status === 'done' ? x.card : null
+                };
+            });
+            localStorage.setItem(BATCH_KEY, JSON.stringify({
+                at: Date.now(), items: slim,
+                work: B.work || '', list: B.list || '', extra: B.extra || '', opts: B.opts || null
+            }));
+        } catch (e) { }
+    }
+    function parseBatchList() {
+        var workDefault = String(($('p-batch-work') || {}).value || '').trim();
+        var raw = String(($('p-batch-list') || {}).value || '');
+        var out = [], seen = {};
+        raw.split(/\r?\n/).forEach(function (line) {
+            var t = line.trim();
+            if (!t || t.charAt(0) === '#') return;
+            var work = workDefault, character = t, brief = '';
+            var parts = t.split(/\s*[|｜]\s*/);
+            if (parts.length >= 3) {
+                work = parts[0].trim();
+                character = parts[1].trim();
+                brief = parts.slice(2).join(' | ').trim();
+            } else if (parts.length === 2) {
+                work = parts[0].trim();
+                character = parts[1].trim();
+            }
+            character = character.replace(/^[《「『]+|[》」』]+$/g, '').trim();
+            if (!character) return;
+            var key = (work + '|' + character).toLowerCase();
+            if (seen[key]) return;
+            seen[key] = 1;
+            out.push({ work: work, character: character, brief: brief });
+        });
+        return out.slice(0, BATCH_MAX);
+    }
+
+    function renderBatch() {
+        var wrap = $('p-batch-progress');
+        var list = $('p-batch-items');
+        if (!wrap || !list) return;
+        var done = B.items.filter(function (x) { return x.status === 'done'; }).length;
+        var total = B.items.length;
+        wrap.hidden = !total;
+        $('p-batch-summary').textContent = done + ' / ' + total + ' 张已完成';
+        $('p-batch-state').textContent = B.running ? '正在生成…' : (total ? (done === total ? '全部完成' : '已暂停') : '');
+        $('p-batch-start').disabled = B.running;
+        $('p-batch-start').innerHTML = B.running ? '<i class="ri-loader-4-line"></i> 正在生成…' : '<i class="ri-sparkling-2-line"></i> 开始批量生成';
+        $('p-batch-stop').hidden = !B.running;
+        $('p-batch-export').disabled = !done;
+        $('p-batch-save-all').disabled = !done || B.running;
+        list.innerHTML = '';
+        B.items.forEach(function (item, i) {
+            var row = el('div', 'pbatch-item ' + item.status);
+            var idx = el('span', 'idx', String(i + 1));
+            var nm = el('div', 'nm');
+            var b = el('b', '', item.character + (item.work ? ' · 《' + item.work + '》' : ''));
+            var small = el('small', '');
+            if (item.status === 'done') {
+                var c = SK.check(item.card);
+                small.textContent = '提示词 ' + c.stats.promptChars + ' 字 · 台词 ' + c.stats.promptQuotes + ' 条 · 开场白 ' + c.stats.welcomeChars + ' 字' + (c.stats.fail ? ' · ' + c.stats.fail + ' 项未过' : (c.stats.warn ? ' · ' + c.stats.warn + ' 项待改' : ' · 自检全过')) + (item.saved ? ' · 已保存' : '');
+            } else if (item.status === 'error') {
+                small.textContent = item.error || '失败';
+            } else if (item.status === 'running') {
+                small.textContent = item.note || '正在写…';
+            } else if (item.status === 'stopped') {
+                small.textContent = '已停止，未开始';
+            } else {
+                small.textContent = '排队中';
+            }
+            nm.appendChild(b); nm.appendChild(small);
+            var st = el('span', 'st',
+                item.status === 'done' ? (item.saved ? '已保存' : '已完成') :
+                item.status === 'error' ? '失败' :
+                item.status === 'running' ? '生成中' :
+                item.status === 'stopped' ? '已停止' : '排队');
+            var acts = el('div', 'acts');
+            if (item.status === 'done') {
+                var edit = el('button', '', '编辑');
+                edit.type = 'button';
+                edit.addEventListener('click', function () { editBatchItem(i); });
+                var save = el('button', '', item.saved ? '再存一次' : '保存');
+                save.type = 'button';
+                save.addEventListener('click', function () { saveBatchItem(i); });
+                acts.appendChild(edit); acts.appendChild(save);
+            } else if (item.status === 'error' || item.status === 'stopped' || item.status === 'pending') {
+                var retry = el('button', '', item.status === 'pending' ? '生成' : '重试');
+                retry.type = 'button';
+                retry.disabled = B.running;
+                retry.addEventListener('click', function () { retryBatchItem(i); });
+                acts.appendChild(retry);
+            }
+            row.appendChild(idx); row.appendChild(nm); row.appendChild(st); row.appendChild(acts);
+            list.appendChild(row);
+        });
+    }
+
+    function openBatch() {
+        openOverlay('p-batch-ovl');
+        if (!B.running && !B.items.length) loadBatch();
+        $('p-batch-work').value = B.work || S.form.work || '';
+        $('p-batch-list').value = B.list || '';
+        $('p-batch-extra').value = B.extra || '';
+        var op = B.opts || {};
+        $('p-batch-search').checked = op.search !== false;
+        $('p-batch-sites').checked = op.sites !== undefined ? !!op.sites : !!(S.settings.refSitesOn && (S.settings.refSites || []).length);
+        $('p-batch-autosave').checked = !!op.autosave;
+        renderBatch();
+    }
+
+    function batchQuery(item) {
+        return ((item.work ? item.work + ' ' : '') + item.character + ' 官方设定 性格 台词 语音 剧情').trim();
+    }
+
+    async function generateOneCard(item, opts) {
+        opts = opts || {};
+        var research = [], siteNotes = [];
+        if (opts.search !== false && currentSearchMode(readApi()) === 'deepseek') {
+            item.note = '正在联网查证…'; renderBatch();
+            research = await runSearch(batchQuery(item), true, { noStatus: true, noStore: true });
+            if (S.abort && S.abort.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        }
+        if (opts.sites && (S.settings.refSites || []).length) {
+            item.note = '正在读取资料站…'; renderBatch();
+            siteNotes = await collectSiteNotes(item.work, item.character, function (t) { item.note = t; renderBatch(); });
+            if (S.abort && S.abort.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        }
+        item.note = '正在写卡…'; renderBatch();
+        var extra = String(($('p-batch-extra') || {}).value || '').trim();
+        var sys = SK.systemPrompt({
+            mode: 'ip', research: research, siteNotes: siteNotes, form: null,
+            style: S.settings.style, targetLength: Number(S.settings.length) || 4500,
+            batch: true, extra: extra
+        });
+        var today = new Date();
+        var dateStr = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+        var userText = '请写' + (item.work ? '《' + item.work + '》的' : '') + '「' + item.character + '」的角色卡。' +
+            (item.brief ? '\n这张的单独要求：' + item.brief : '') + (extra ? '\n' + extra : '');
+        var messages = [
+            { role: 'system', content: '【当前日期】' + dateStr + '\n\n' + sys },
+            { role: 'user', content: userText }
+        ];
+        var full = await callChat(messages, { maxTokens: 12000, temperature: 0.75, stream: false });
+        var parsed = SK.parse(full);
+        if (!parsed.ok) {
+            item.note = '格式不对，正在重排…'; renderBatch();
+            var retry = messages.concat([
+                { role: 'assistant', content: String(full || '').slice(0, 1200) },
+                { role: 'user', content: '（系统提醒，不是用户在说话）你没有按协议输出。请立刻重做这一张：只输出 ===CARD_META=== / ===PROMPT=== / ===WELCOME=== / ===END===，不要提问、不要扮演、不要解释格式。' }
+            ]);
+            full = await callChat(retry, { maxTokens: 12000, temperature: 0.5, stream: false });
+            parsed = SK.parse(full);
+        }
+        if (!parsed.ok) throw new Error(parsed.reason || '模型没有按协议输出');
+        var card = parsed.card || {};
+        card.friendId = 'custom_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+        if (!card.name) card.name = item.character;
+        if (!card.source) card.source = item.work ? '《' + item.work + '》' : '';
+        if (!card.avatar) { card.avatar = avatarFor(card.name); card.avatarAuto = true; }
+        return card;
+    }
+
+    async function runBatch(items) {
+        if (B.running) return;
+        var api = readApi();
+        if (!apiReady(api)) { toast('还没有可用的 API：先去主站「设置 → AI 配置」填地址、Key、模型', 'err'); return; }
+        B.items = items.map(function (x) {
+            return { work: x.work, character: x.character, brief: x.brief || '', status: 'pending', error: '', card: null, saved: false, note: '' };
+        });
+        B.running = true;
+        S.abort = new AbortController();
+        setBusy(true);
+        saveBatch();
+        renderBatch();
+        var opts = {
+            search: !!($('p-batch-search') || {}).checked,
+            sites: !!($('p-batch-sites') || {}).checked,
+            autosave: !!($('p-batch-autosave') || {}).checked
+        };
+        try {
+            for (var i = 0; i < B.items.length; i++) {
+                if (S.abort.signal.aborted) break;
+                var item = B.items[i];
+                if (item.status === 'done') continue;
+                item.status = 'running'; item.error = ''; item.note = '';
+                renderBatch();
+                try {
+                    var card = await generateOneCard(item, opts);
+                    item.card = card;
+                    item.status = 'done';
+                    item.note = '';
+                    if (opts.autosave) {
+                        var entry = await persistCard(card);
+                        item.saved = !!entry;
+                    }
+                    saveBatch();
+                    renderBatch();
+                } catch (e) {
+                    if (e && e.name === 'AbortError') {
+                        item.status = 'stopped';
+                        break;
+                    }
+                    item.status = 'error';
+                    item.error = apiErrorMessage(e).slice(0, 180);
+                    saveBatch();
+                    renderBatch();
+                    if (e && (e.status === 401 || e.status === 402 || e.status === 403)) break;
+                }
+            }
+        } finally {
+            if (S.abort && S.abort.signal.aborted) {
+                B.items.forEach(function (x) {
+                    if (x.status === 'running' || x.status === 'pending') x.status = 'stopped';
+                });
+            }
+            B.running = false;
+            S.abort = null;
+            setBusy(false);
+            saveBatch();
+            renderBatch();
+        }
+        var done = B.items.filter(function (x) { return x.status === 'done'; }).length;
+        var stopped = B.items.some(function (x) { return x.status === 'stopped'; });
+        toast((stopped ? '已停止：完成 ' : '批量完成：') + done + ' / ' + B.items.length + ' 张', done ? 'ok' : 'err');
+    }
+
+    function startBatch() {
+        if (B.running) return;
+        var items = parseBatchList();
+        if (!items.length) { toast('先在列表里写角色名，一行一个', 'err'); return; }
+        B.work = String(($('p-batch-work') || {}).value || '').trim();
+        B.list = String(($('p-batch-list') || {}).value || '').trim();
+        B.extra = String(($('p-batch-extra') || {}).value || '').trim();
+        B.opts = {
+            search: !!($('p-batch-search') || {}).checked,
+            sites: !!($('p-batch-sites') || {}).checked,
+            autosave: !!($('p-batch-autosave') || {}).checked
+        };
+        if (($('p-batch-sites') || {}).checked && !(S.settings.refSites || []).length) {
+            toast('还没填资料站：先到「工坊设置 → 资料站」加地址，或取消这个勾选', 'err');
+            return;
+        }
+        if (B.items.some(function (x) { return x.status === 'done'; })) {
+            if (!window.confirm('已经有一批结果。重新开始会覆盖它们（已保存到本站的角色不受影响），继续吗？')) return;
+        }
+        runBatch(items);
+    }
+
+    function editBatchItem(i) {
+        var item = B.items[i];
+        if (!item || !item.card || B.running) return;
+        if (S.card && !window.confirm('把这张设为当前草稿？当前没保存的草稿会被替换（已保存到本站的角色不受影响）。')) return;
+        S.card = item.card;
+        S.mode = 'ip';
+        S.form = { work: item.work, character: item.character, brief: item.brief || '' };
+        S.messages = [{ role: 'assistant', text: '这是批量生成的第 ' + (i + 1) + ' 张「' + item.character + '」。可以直接改，也可以回批量面板继续处理其它卡。', at: Date.now() }];
+        S.savedId = item.saved ? (item.card.friendId || '') : '';
+        S.research = [];
+        S.siteNotes = [];
+        saveDraftNow();
+        saveBatch();
+        renderAll();
+        updateSaveButtons();
+        closeOverlay('p-batch-ovl');
+        if (window.innerWidth <= 900) setMobileView('work');
+        toast('已载入「' + item.character + '」', 'ok');
+    }
+
+    async function saveBatchItem(i) {
+        var item = B.items[i];
+        if (!item || !item.card) return;
+        var entry = await persistCard(item.card);
+        if (!entry) return;
+        item.saved = true;
+        saveBatch();
+        renderBatch();
+        toast('已保存「' + item.character + '」到本站', 'ok');
+    }
+
+    async function saveAllBatch() {
+        var todo = B.items.filter(function (x) { return x.status === 'done' && !x.saved; });
+        if (!todo.length) { toast('没有待保存的卡', 'err'); return; }
+        var n = 0;
+        for (var i = 0; i < todo.length; i++) {
+            var entry = await persistCard(todo[i].card);
+            if (entry) { todo[i].saved = true; n++; }
+        }
+        saveBatch();
+        renderBatch();
+        toast('已保存 ' + n + ' 张到本站', n ? 'ok' : 'err');
+    }
+
+    async function retryBatchItem(i) {
+        if (B.running) return;
+        var item = B.items[i];
+        if (!item) return;
+        B.running = true;
+        S.abort = new AbortController();
+        setBusy(true);
+        item.status = 'running'; item.error = ''; item.note = '';
+        renderBatch();
+        try {
+            var card = await generateOneCard(item, {
+                search: !!($('p-batch-search') || {}).checked,
+                sites: !!($('p-batch-sites') || {}).checked,
+                autosave: !!($('p-batch-autosave') || {}).checked
+            });
+            item.card = card;
+            item.status = 'done';
+            if (($('p-batch-autosave') || {}).checked) {
+                var entry = await persistCard(card);
+                item.saved = !!entry;
+            }
+        } catch (e) {
+            if (e && e.name === 'AbortError') item.status = 'stopped';
+            else { item.status = 'error'; item.error = apiErrorMessage(e).slice(0, 180); }
+        } finally {
+            B.running = false;
+            S.abort = null;
+            setBusy(false);
+            saveBatch();
+            renderBatch();
+        }
+    }
+
+    /* --- 极简 ZIP（store，不压缩）：批量导出每张一个 JSON --- */
+    var CRC_TABLE = null;
+    function crcTable() {
+        if (CRC_TABLE) return CRC_TABLE;
+        CRC_TABLE = new Uint32Array(256);
+        for (var n = 0; n < 256; n++) {
+            var c = n;
+            for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            CRC_TABLE[n] = c >>> 0;
+        }
+        return CRC_TABLE;
+    }
+    function crc32(bytes) {
+        var t = crcTable(), c = 0xFFFFFFFF;
+        for (var i = 0; i < bytes.length; i++) c = t[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+        return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+    function zipStore(files) {
+        var enc = new TextEncoder();
+        var chunks = [], central = [], offset = 0;
+        var now = new Date();
+        var dosTime = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xFFFF;
+        var dosDate = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xFFFF;
+        function u16(n) { return [n & 255, (n >>> 8) & 255]; }
+        function u32(n) { return [n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]; }
+        files.forEach(function (f) {
+            var name = enc.encode(f.name);
+            var data = enc.encode(f.content);
+            var crc = crc32(data);
+            var local = [].concat([0x50, 0x4b, 0x03, 0x04], u16(20), u16(0x0800), u16(0), u16(dosTime), u16(dosDate), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0));
+            var localBytes = new Uint8Array(local);
+            chunks.push(localBytes, name, data);
+            var cen = [].concat([0x50, 0x4b, 0x01, 0x02], u16(20), u16(20), u16(0x0800), u16(0), u16(dosTime), u16(dosDate), u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0), u16(0), u16(0), u16(0), u32(0), u32(offset));
+            central.push(new Uint8Array(cen), name);
+            offset += localBytes.length + name.length + data.length;
+        });
+        var cenSize = central.reduce(function (n, a) { return n + a.length; }, 0);
+        var end = new Uint8Array([].concat([0x50, 0x4b, 0x05, 0x06], u16(0), u16(0), u16(files.length), u16(files.length), u32(cenSize), u32(offset), u16(0)));
+        var all = chunks.concat(central, [end]);
+        var total = all.reduce(function (n, a) { return n + a.length; }, 0);
+        var out = new Uint8Array(total), pos = 0;
+        all.forEach(function (a) { out.set(a, pos); pos += a.length; });
+        return out;
+    }
+    function exportBatch() {
+        var done = B.items.filter(function (x) { return x.status === 'done' && x.card; });
+        if (!done.length) { toast('还没有可导出的卡', 'err'); return; }
+        var files = [], used = {};
+        done.forEach(function (item, i) {
+            var entry = SK.toFriendEntry(item.card);
+            var base = '角色卡-' + String(i + 1).padStart(2, '0') + '-' + safeFileName(item.card.name || item.character || '未命名');
+            var name = base + '.json', n = 2;
+            while (used[name]) { name = base + '-' + n + '.json'; n++; }
+            used[name] = 1;
+            files.push({ name: name, content: JSON.stringify(entry, null, 2) });
+        });
+        var bytes = zipStore(files);
+        var blob = new Blob([bytes], { type: 'application/zip' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'MySW-角色卡-批量-' + new Date().toISOString().slice(0, 10) + '.zip';
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        toast('已导出 ' + files.length + ' 张角色卡', 'ok');
     }
 
     /* ============================================================
@@ -1597,7 +2365,7 @@
             if (b) b.addEventListener('click', saveToSite);
         });
         var wb = $('p-wb-btn');
-        if (wb) wb.addEventListener('click', openWorkbuddy);
+        if (wb) wb.addEventListener('click', openAgentTask);
         var jb = $('p-json-btn');
         if (jb) jb.addEventListener('click', function () { switchView('json'); });
         var ej = $('p-export-json');
@@ -1617,6 +2385,20 @@
         });
         var rn = $('p-reset-btn');
         if (rn) rn.addEventListener('click', resetCard);
+
+        var bb = $('p-batch-btn');
+        if (bb) bb.addEventListener('click', openBatch);
+        var bstart = $('p-batch-start');
+        if (bstart) bstart.addEventListener('click', startBatch);
+        var bstop = $('p-batch-stop');
+        if (bstop) bstop.addEventListener('click', function () {
+            if (S.abort) S.abort.abort();
+            toast('正在停下，当前这张不会保存', 'ok');
+        });
+        var bexport = $('p-batch-export');
+        if (bexport) bexport.addEventListener('click', exportBatch);
+        var bsaveall = $('p-batch-save-all');
+        if (bsaveall) bsaveall.addEventListener('click', saveAllBatch);
         var mb = $('p-meta-btn');
         if (mb) mb.addEventListener('click', openMeta);
         var ms = $('p-meta-save');
@@ -1668,7 +2450,7 @@
         if (wcopy) wcopy.addEventListener('click', function () { copyText($('p-wb-text').textContent, '任务单已复制'); });
         var wdl = $('p-wb-dl');
         if (wdl) wdl.addEventListener('click', function () {
-            download('WorkBuddy-角色卡-' + safeFileName(S.card && S.card.name) + '.md', $('p-wb-text').textContent, 'text/markdown;charset=utf-8');
+            download('Agent-角色卡-' + safeFileName(S.card && S.card.name) + '.md', $('p-wb-text').textContent, 'text/markdown;charset=utf-8');
         });
 
         var pcopy = $('p-prompt-copy');
@@ -1685,9 +2467,6 @@
         });
         document.querySelectorAll('.povl').forEach(function (o) {
             o.addEventListener('mousedown', function (ev) { if (ev.target === o) o.classList.remove('on'); });
-        });
-        document.addEventListener('keydown', function (ev) {
-            if (ev.key === 'Escape') closeAllOverlays();
         });
         bindEditors();
     }

@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My SW · 装进浏览器里的 AI 角色聊天</title>
+<meta name="description" content="My SW 是一个纯前端的 AI 角色聊天应用：免注册、不需要服务器、聊天记录只存在你自己的浏览器里。74 位预置角色、群聊、语C、谁是卧底、狼人杀，全部开箱可用。">
+<meta name="theme-color" content="#080a0f">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
+<link rel="manifest" href="./manifest.json">
+<link rel="stylesheet" href="./site.css">
+<meta property="og:type" content="website">
+<meta property="og:title" content="My SW · 装进浏览器里的 AI 角色聊天">
+<meta property="og:description" content="免注册、无服务器，聊天记录只存在你自己的浏览器里。74 位预置角色、群聊、语C、谁是卧底、狼人杀。">
+<meta property="og:image" content="./shots/chat.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h13m0 0-5.5-5.5M18 12l-5.5 5.5"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H9l-4 4v-4H6.5A2.5 2.5 0 0 1 4 13.5z"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c0-3 2.5-5 5.5-5s5.5 2 5.5 5"/><path d="M16 6.2a3 3 0 0 1 0 5.6M17.5 14.4c2 .6 3 2.3 3 4.6"/></symbol>
+  <symbol id="i-mask" viewBox="0 0 24 24"><path d="M3.5 8.5c0-1.7 1.3-3 3-3h11c1.7 0 3 1.3 3 3 0 5.5-3.8 9-8.5 9S3.5 14 3.5 8.5Z"/><path d="M8 10.5h2.5M13.5 10.5H16"/></symbol>
+  <symbol id="i-spy" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l4.5 4.5"/></symbol>
+  <symbol id="i-wolf" viewBox="0 0 24 24"><path d="M4 4.5l3.5 3h9l3.5-3v7.5c0 4.1-3.6 7.5-8 7.5s-8-3.4-8-7.5z"/><path d="M9 11.5h.01M15 11.5h.01"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5"/><path d="M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0z"/><path d="M12 17v4"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6.5" cy="5.5" r="2.2"/><circle cx="6.5" cy="18.5" r="2.2"/><circle cx="17.5" cy="12" r="2.2"/><path d="M6.5 7.7v8.6M8.7 12h6.6"/></symbol>
+  <symbol id="i-memory" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="3"/><path d="M9.5 9.5h5v5h-5z"/><path d="M9 2.5v2.5M15 2.5v2.5M9 19v2.5M15 19v2.5M2.5 9H5M2.5 15H5M19 9h2.5M19 15h2.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10" width="15" height="10.5" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v10.5m0 0-4-4m4 4 4-4"/><path d="M5 18.5h14"/></symbol>
+</svg>
+
+<a class="skip-link" href="#content">跳到主要内容</a>
+<header class="nav" id="nav">
+  <div class="nav-inner">
+    <a class="brand" href="./">
+      <span class="brand-mark">SW</span>
+      <span class="brand-text">My&nbsp;SW<em>官方站</em></span>
+    </a>
+    <button class="nav-toggle" id="navToggle" type="button" aria-label="主导航" aria-controls="navLinks" aria-expanded="false">
+      <span></span><span></span><span></span>
+    </button>
+    <nav class="nav-links" id="navLinks" aria-label="主导航">
+      <a href="#features">功能</a>
+      <a href="#preview">界面</a>
+      <a href="#cast">角色</a>
+      <a href="#start">上手</a>
+      <a href="#faq">常见问题</a>
+      <a class="nav-docs" href="../docs.html">使用文档</a>
+      <a class="btn btn-gold btn-sm" href="../index.html">进入主站</a>
+    </nav>
+  </div>
+</header>
+
+<main id="content" tabindex="-1">
+  <section class="hero">
+    <div class="hero-glow" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="hero-copy">
+        <p class="eyebrow"><span class="dot"></span>纯前端 · 免注册 · 数据不出本机</p>
+        <h1>把一个 AI 角色聊天室<br><em>装进浏览器里</em></h1>
+        <p class="lede">不需要服务器，不需要注册，打开网页就能和 74 位预置角色说话。还能自己捏角色、拉一群人开群聊、玩一局谁是卧底——所有聊天记录只躺在你自己的设备上。</p>
+        <div class="cta-row">
+          <a class="btn btn-gold" href="../index.html">立刻开始聊<svg class="ico"><use href="#i-arrow"/></svg></a>
+          <a class="btn btn-ghost" href="../docs.html">三分钟配置指南</a>
+        </div>
+        <ul class="facts">
+          <li><b>74</b><span>位预置角色</span></li>
+          <li><b>11</b><span>个实验插件</span></li>
+          <li><b>0</b><span>台服务器</span></li>
+          <li><b>100%</b><span>本机存储</span></li>
+        </ul>
+      </div>
+      <figure class="hero-shot reveal">
+        <div class="frame">
+          <div class="frame-bar"><i></i><i></i><i></i><span>mysw · 主站</span></div>
+          <a class="shot-link" href="./shots/chat.png" aria-label="放大主界面截图"><img src="./shots/chat.png" alt="My SW 主界面：左侧角色列表，右侧聊天窗口" loading="eager" width="1440" height="880"></a>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="section-head reveal">
+      <p class="kicker">功能</p>
+      <h2>该有的都有，不该上传的都不上传</h2>
+      <p class="sub">从单人陪聊到多人桌游，从提示词编辑到上下文压缩，全部在本地跑。</p>
+    </div>
+    <div class="grid grid-features">
+      <article class="card reveal">
+        <span class="card-ico"><svg class="ico"><use href="#i-chat"/></svg></span>
+        <h3>多角色私聊</h3>
+        <p>74 位预置角色开箱可用，每位都有独立人设、开场白与可选提示词版本。也能一键导入别人的角色卡。</p>
+      </article>
+      <article class="card reveal">
+        <span class="card-ico"><svg class="ico"><use href="#i-users"/></svg></span>
+        <h3>群聊与主持人</h3>
+        <p>把几个角色拉进一个群，AI 会按人设轮流接话；也可以指定主持人控场，或者只让被 @ 的人开口。</p>
+      </article>
+      <article class="card reveal">
+        <span class="card-ico"><svg class="ico"><use href="#i-mask"/></svg></span>
+        <h3>语C 扮演</h3>
+        <p>设定你的扮演角色、说话风格和场景设定，AI 会当作世界设定的一部分，不会把你当成两个人。</p>
+      </article>
+      <article class="card reveal">
+        <span class="card-ico"><svg class="ico"><use href="#i-spy"/></svg></span>
+        <h3>谁是卧底</h3>
+        <p>内置 104 组词对，发牌翻面有动画。AI 只知道自己的词，靠推理投票——你也能当卧底。</p>
+      </article>
+      <article class="card reveal">
+        <span class="card-ico"><svg class="ico"><use href="#i-wolf"/></svg></span>
+        <h3>狼人杀</h3>
+        <p>6～12 人局，狼人、预言家、女巫、猎人、村民齐活。AI 的决策走本地规则，只有发言才用模型。</p>
+      </article>
+      <article class="card reveal">
+        <span class="card-ico"><svg class="ico"><use href="#i-plug"/></svg></span>
+        <h3>插件实验室</h3>
+        <p>好感度、假记忆、谁是卧底、急死我了……官方插件一键导入，也可以自己写一个 .js 丢进去。</p>
+      </article>
+      <article class="card reveal">
+        <span class="card-ico"><svg class="ico"><use href="#i-branch"/></svg></span>
+        <h3>分支与多线程</h3>
+        <p>同一段剧情可以走多条线：从任意一条消息长出分支，或用「‹ 2/3 ›」在同一条回复的多个版本间切换。</p>
+      </article>
+      <article class="card reveal">
+        <span class="card-ico"><svg class="ico"><use href="#i-memory"/></svg></span>
+        <h3>记忆与省 Token</h3>
+        <p>长期记忆、世界书、上下文压缩按需触发。聊得再久也不会把每一轮历史都塞进请求里。</p>
+      </article>
+      <article class="card reveal">
+        <span class="card-ico"><svg class="ico"><use href="#i-lock"/></svg></span>
+        <h3>数据只在你手里</h3>
+        <p>聊天记录、角色、API Key 全部存在浏览器本地，没有后台账号，也就没有「被爬库」这回事。整站还能导出成 JSON 备份，换设备随时搬走。</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="section section-alt" id="preview">
+    <div class="section-head reveal">
+      <p class="kicker">界面</p>
+      <h2>没有教程也能摸明白</h2>
+      <p class="sub">顺手的细节都堆在这些页面上：文档、插件市场、角色卡市场。</p>
+    </div>
+    <div class="preview-grid">
+      <figure class="frame frame-wide reveal">
+        <div class="frame-bar"><i></i><i></i><i></i><span>使用文档 · 带搜索与目录</span></div>
+        <a class="shot-link" href="./shots/docs.png" aria-label="放大使用文档截图"><img src="./shots/docs.png" alt="My SW 使用文档页面" loading="lazy" width="1440" height="880"></a>
+        <figcaption>从「注册 API 平台」到「调教人设」的完整中文文档，含各平台价格对照与自查清单。</figcaption>
+      </figure>
+      <figure class="frame frame-wide reveal">
+        <div class="frame-bar"><i></i><i></i><i></i><span>插件市场</span></div>
+        <a class="shot-link" href="./shots/market.png" aria-label="放大插件市场截图"><img src="./shots/market.png" alt="My SW 插件市场页面" loading="lazy" width="1440" height="880"></a>
+        <figcaption>主站开着时点「一键导入」就装好，也可以下载 .js 离线导入。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="cast">
+    <div class="section-head reveal">
+      <p class="kicker">角色</p>
+      <h2>74 位，先挑一个开始</h2>
+      <p class="sub">内置角色涵盖《崩坏：星穹铁道》《崩坏3》等作品，点一下头像就能直接开聊；另有角色卡市场可以继续扩充。</p>
+    </div>
+    <ul class="cast-row reveal">
+      <li><a href="../index.html?friend=march7th" title="和三月七开始聊天"><img src="./cast/march7th.jpg" alt="三月七" loading="lazy" width="64" height="64"><span>三月七</span></a></li>
+      <li><a href="../index.html?friend=hanabi" title="和花火开始聊天"><img src="./cast/hanabi.jpg" alt="花火" loading="lazy" width="64" height="64"><span>花火</span></a></li>
+      <li><a href="../index.html?friend=hysilens" title="和海瑟音开始聊天"><img src="./cast/hysilens.jpg" alt="海瑟音" loading="lazy" width="64" height="64"><span>海瑟音</span></a></li>
+      <li><a href="../index.html?friend=anaxa" title="和那刻夏开始聊天"><img src="./cast/anaxa.jpg" alt="那刻夏" loading="lazy" width="64" height="64"><span>那刻夏</span></a></li>
+      <li><a href="../index.html?friend=tribbie" title="和缇宝开始聊天"><img src="./cast/tribbie.jpg" alt="缇宝" loading="lazy" width="64" height="64"><span>缇宝</span></a></li>
+      <li><a href="../index.html?friend=aglaea" title="和阿格莱雅开始聊天"><img src="./cast/aglaea.jpg" alt="阿格莱雅" loading="lazy" width="64" height="64"><span>阿格莱雅</span></a></li>
+      <li><a href="../index.html?friend=elysia" title="和爱莉希雅开始聊天"><img src="./cast/elysia.jpg" alt="爱莉希雅" loading="lazy" width="64" height="64"><span>爱莉希雅</span></a></li>
+      <li><a href="../index.html?friend=lycurgus" title="和来古士开始聊天"><img src="./cast/lycurgus.jpg" alt="来古士" loading="lazy" width="64" height="64"><span>来古士</span></a></li>
+      <li class="cast-more"><a href="../index.html" title="去主站看全部角色"><b>+66</b><span>站内还有这些</span></a></li>
+    </ul>
+  </section>
+
+  <section class="section section-alt" id="start">
+    <div class="section-head reveal">
+      <p class="kicker">上手</p>
+      <h2>三步，五分钟</h2>
+      <p class="sub">My SW 本身不含模型，你需要准备一个自己的 API Key——这也是它能永久免费的原因。</p>
+    </div>
+    <ol class="steps">
+      <li class="reveal"><span class="step-no">1</span><h3>拿一个 Key</h3><p>在 DeepSeek、OpenRouter、硅基流动或中转平台注册并充值，创建一个以 <code>sk-</code> 开头的 Key。</p></li>
+      <li class="reveal"><span class="step-no">2</span><h3>填进设置</h3><p>打开主站，点输入框左边的齿轮 →「系统设置」，依次填入接口地址、Key、模型名，点「测试连接」。</p></li>
+      <li class="reveal"><span class="step-no">3</span><h3>开聊</h3><p>回首页挑一个角色，或者自己新建。想省钱就把最大回复长度调小，想更稳就开上下文压缩。</p></li>
+    </ol>
+    <p class="start-note reveal">卡住了？<a href="../docs.html">使用文档</a>里有逐屏截图式的步骤，以及「为什么调用不了」的自查清单。</p>
+  </section>
+
+  <section class="section" id="faq">
+    <div class="section-head reveal">
+      <p class="kicker">常见问题</p>
+      <h2>你可能想问的</h2>
+      <p class="sub">没找到答案就去翻<a class="inline-link" href="../docs.html">使用文档</a>，那里写得更细。</p>
+    </div>
+    <div class="faq-list">
+      <details class="reveal"><summary>要注册账号吗？</summary><p>不用。My SW 没有账号体系，打开网页就能用，也不收集任何个人信息。</p></details>
+      <details class="reveal"><summary>聊天记录存在哪里？会被别人看到吗？</summary><p>存在你自己浏览器的 localStorage / IndexedDB 里，不会上传到任何服务器。代价是：清理浏览器数据、换浏览器或换设备后记录不会自动同步，重要剧情记得在设置里导出备份。</p></details>
+      <details class="reveal"><summary>一定要自己准备 API Key 吗？</summary><p>是。应用本身不内置模型，也不代付调用费用。文档里列了常见平台的价格对照（含人民币 / 美元两种口径）和优惠时段，挑最便宜的填进去即可。</p></details>
+      <details class="reveal"><summary>手机上能用吗？</summary><p>能。布局是响应式的，也可以「添加到主屏幕」当 PWA 用，装过一次之后离线也能翻旧记录。</p></details>
+      <details class="reveal"><summary>打开网站发现内容很旧、或者页面不对？</summary><p>多半是离线缓存还停在旧版本。在主站里点「设置 → 更多 → 刷新网站」，选「清掉离线缓存后重载」，就会重新拉一份最新的。</p></details>
+      <details class="reveal"><summary>角色和图片的版权归谁？</summary><p>本站是非官方同人二创工具，角色设定与立绘版权归米哈游等原厂所有，仅供娱乐交流，不用于商业用途。</p></details>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="foot-inner">
+    <div class="foot-brand">
+      <span class="brand-mark">SW</span>
+      <div>
+        <strong>My SW</strong>
+        <p>纯前端 AI 角色聊天 · 数据不出本机</p>
+      </div>
+    </div>
+    <nav class="foot-links" aria-label="页脚导航">
+      <a href="../index.html">进入主站</a>
+      <a href="../docs.html">使用文档</a>
+      <a href="../forum.html">论坛</a>
+      <a href="../plugin-marketplace.html">插件市场</a>
+      <a href="https://x.com/MySliverWolf" target="_blank" rel="noopener noreferrer">作者的 X：@MySliverWolf ↗</a>
+      <a href="../legal.html">隐私政策与用户协议</a>
+    </nav>
+  </div>
+  <p class="foot-note">本站为《崩坏：星穹铁道》等游戏 / 动漫作品的非官方网站，AI 内容仅供娱乐互动，不代表官方设定。</p>
+</footer>
+
+<script src="./site.js" defer></script>
+</body>
+</html>
