@@ -75,6 +75,8 @@
             'body.zzz-theme .ad-btn:hover{background:var(--zzz-pill-hover,#26262a);}',
             'body.zzz-theme .ad-btn.primary{background:var(--zzz-lime,#aed437);border-color:var(--zzz-lime,#aed437);color:#10120a;}',
             'body.zzz-theme .ad-card.danger .ad-btn.primary{background:var(--zzz-red,#e03b2a);color:#fff;}',
+            '.ad-overlay :focus-visible{outline:2px solid currentColor;outline-offset:2px;}',
+            '@media(prefers-reduced-motion:reduce){.ad-overlay,.ad-overlay.show,.ad-card{transition:none;}}',
             // 键盘弹出时把卡片顶到可视区中央，避免被软键盘盖住（iOS/安卓都适用）
             '@media (max-height:520px){.ad-overlay{align-items:flex-start;padding-top:10px;}.ad-card{max-height:calc(100vh - 20px);max-height:100dvh;}}'
         ].join('\n');
@@ -85,6 +87,7 @@
 
     const queue = [];
     let running = false;
+    let dialogId = 0;
 
     function pump() {
         if (running) return;
@@ -169,17 +172,26 @@
                     || (kind === 'confirm' ? '请确认'
                         : (kind === 'prompt' ? '请输入'
                             : (isChoice ? '请选择' : '提示')))));
+                const opener = document.activeElement;
+                head.id = 'app-dialog-heading-' + (++dialogId);
+                overlay.setAttribute('aria-labelledby', head.id);
                 card.appendChild(head);
 
                 // 正文
                 const message = String(options.message === undefined || options.message === null ? '' : options.message).trim();
-                if (message) card.appendChild(el('div', 'ad-msg', message));
+                if (message) {
+                    const description = el('div', 'ad-msg', message);
+                    description.id = 'app-dialog-message-' + dialogId;
+                    overlay.setAttribute('aria-describedby', description.id);
+                    card.appendChild(description);
+                }
 
                 // 输入区（prompt）
                 let field = null;
                 if (kind === 'prompt') {
                     const body = el('div', 'ad-body');
                     field = el(multiline ? 'textarea' : 'input');
+                    field.setAttribute('aria-labelledby', message ? overlay.getAttribute('aria-describedby') : head.id);
                     if (!multiline) field.type = options.inputType === 'number' ? 'number' : 'text';
                     field.value = options.value === undefined || options.value === null ? '' : String(options.value);
                     if (options.placeholder) field.placeholder = String(options.placeholder);
@@ -188,6 +200,7 @@
                         if (options.min !== undefined) field.min = options.min;
                         if (options.max !== undefined) field.max = options.max;
                         field.inputMode = 'decimal';
+                        field.step = 'any'; // 允许小数；范围由 min / max 约束。
                     }
                     if (multiline) field.rows = Number(options.rows) || 4;
                     body.appendChild(field);
@@ -218,6 +231,7 @@
                     quit.appendChild(el('span', null, options.cancelText || '取消'));
                     quit.addEventListener('click', () => finish(cancelValue()));
                     foot.appendChild(quit);
+                    cancelBtn = quit;
                 } else {
                     if (kind !== 'alert') {
                         cancelBtn = el('button', 'ad-btn');
@@ -232,9 +246,10 @@
                     okBtn.appendChild(iconSpan(options.danger ? 'ri-delete-bin-6-line' : 'ri-check-line'));
                     okBtn.appendChild(el('span', null,
                         options.okText || (kind === 'confirm' ? '确定' : (kind === 'prompt' ? '确定' : '好的'))));
-                    okBtn.addEventListener('click', () => finish(
-                        kind === 'prompt' ? (field ? field.value : '') : (kind === 'confirm' ? true : undefined)
-                    ));
+                    okBtn.addEventListener('click', () => {
+                        if (field && !field.reportValidity()) { field.focus(); return; }
+                        finish(field ? field.value : (kind === 'confirm' ? true : undefined));
+                    });
                     foot.appendChild(okBtn);
                     primaryBtn = okBtn;
                 }
@@ -242,11 +257,15 @@
                 overlay.appendChild(card);
 
                 let closed = false;
+                const background = Array.from(document.body.children).filter(n => n instanceof HTMLElement && !n.inert && !/^(SCRIPT|STYLE|LINK)$/.test(n.tagName));
                 const finish = (value) => {
                     if (closed) return;
                     closed = true;
                     document.removeEventListener('keydown', onKey, true);
+                    overlay.inert = true;
                     overlay.classList.remove('show');
+                    background.forEach(n => { n.inert = false; });
+                    if (opener?.isConnected) opener.focus?.({ preventScroll: true });
                     setTimeout(() => {
                         try { overlay.remove(); } catch (e) {}
                         done();          // 关闭动画结束后再放下一个排队中的对话框
@@ -255,23 +274,26 @@
                 };
 
                 const onKey = (e) => {
-                    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(cancelValue()); return; }
-                    if (isChoice && /^[1-9]$/.test(e.key)) {
+                    if (e.isComposing || e.keyCode === 229) return;
+                    if (e.key === 'Tab') {
+                        const controls = overlay.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled)');
+                        const first = controls[0], last = controls[controls.length - 1];
+                        if (!overlay.contains(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+                            e.preventDefault(); (e.shiftKey ? last : first).focus();
+                        }
+                        return;
+                    }
+                    if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); finish(cancelValue()); return; }
+                    if (isChoice && !e.altKey && !e.ctrlKey && !e.metaKey && /^[1-9]$/.test(e.key)) {
                         // 数字键直选第 N 个按钮（超出数量则忽略）
                         const target = foot.querySelectorAll('.ad-btn')[Number(e.key) - 1];
                         if (target) { e.preventDefault(); e.stopPropagation(); target.click(); }
                         return;
                     }
                     if (e.key === 'Enter') {
-                        // choice：Enter 选第一个主按钮（没有主按钮则选第一个）
-                        if (isChoice) {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            const target = primaryBtn || foot.querySelector('.ad-btn');
-                            if (target) target.click();
-                            return;
-                        }
-                        // 数字键 1-9 直选 choice 按钮
+                        // Let the focused button perform its native action (including Cancel).
+                        if (e.target.closest?.('button') && overlay.contains(e.target)) return;
+                        if (!field || e.target !== field) return;
                         if (multiline && !(e.ctrlKey || e.metaKey)) return;
                         e.preventDefault();
                         e.stopPropagation();
@@ -298,20 +320,10 @@
                 document.addEventListener('keydown', onKey, true);
 
                 document.body.appendChild(overlay);
-                requestAnimationFrame(() => overlay.classList.add('show'));
-                setTimeout(() => {
-                    if (!field) {
-                        /* 触屏不主动聚焦：会让键盘/视口跳动，按钮位置变了更容易点空 */
-                        if (!matchMedia('(hover: none)').matches) {
-                            try { if (primaryBtn) primaryBtn.focus(); } catch (e) {}
-                        }
-                        return;
-                    }
-                    try {
-                        field.focus({ preventScroll: false });
-                        if (!multiline && typeof field.select === 'function') field.select();
-                    } catch (e) { try { field.focus(); } catch (e2) {} }
-                }, 70);
+                background.forEach(n => { n.inert = true; });
+                overlay.classList.add('show');
+                (field || (options.danger && cancelBtn) || primaryBtn || cancelBtn).focus({ preventScroll: true });
+                if (field && !multiline) field.select();
             });
             pump();
         });

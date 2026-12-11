@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>冰火人关卡市场 · My SW</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net data:; img-src 'self' data: blob: https:; connect-src 'self' https: http://127.0.0.1:* http://localhost:* http://*.local:*; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="description" content="浏览 My SW 随站提供的冰火人关卡，预览地图，一键导入本机工坊。">
+<link rel="canonical" href="https://mysw-yg.pages.dev/icefire-market.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="My SW">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="冰火人关卡市场 · My SW">
+<meta property="og:description" content="预览预置关卡的地图和机关，选一关导入本机工坊。">
+<meta property="og:url" content="https://mysw-yg.pages.dev/icefire-market.html">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css">
+<link rel="stylesheet" href="mysw-core.css">
+<link rel="stylesheet" href="character-market.css">
+<link rel="stylesheet" href="sr-theme.css">
+<link rel="stylesheet" href="zzz-theme.css">
+<link rel="stylesheet" href="wuwa-theme.css">
+<link rel="stylesheet" href="ds-theme.css">
+<link rel="stylesheet" href="icefire-market.css">
+<script src="selection-color.js"></script>
+<script src="i18n.js"></script>
+<link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
+</head>
+<body class="market-page icefire-market">
+<script>
+/* 主题引导：和角色卡市场一致，先把 body 类名挂好，避免首屏闪一下默认色。 */
+(function () {
+    try {
+        var m = localStorage.getItem('themeMode') || 'dark';
+        var b = document.body;
+        b.classList.toggle('light-theme', m === 'light' || m === 'sr' || m === 'ds');
+        b.classList.toggle('sr-theme', m === 'sr' || m === 'sr-dark');
+        b.classList.toggle('sr-dark-theme', m === 'sr-dark');
+        b.classList.toggle('zzz-theme', m === 'zzz');
+        b.classList.toggle('wuwa-theme', m === 'wuwa');
+        b.classList.toggle('ds-theme', m === 'ds' || m === 'ds-dark');
+        b.classList.toggle('ds-dark-theme', m === 'ds-dark');
+        document.documentElement.setAttribute('data-theme-mode', m);
+        if (JSON.parse(localStorage.getItem('chatSettings') || '{}').glassEffectEnabled === false) {
+            document.documentElement.classList.add('glass-off');
+        }
+    } catch (e) {}
+})();
+</script>
+
+<header class="market-topbar">
+    <a class="market-brand" href="index.html" title="回到短信"><i class="ri-disc-line"></i> My SW <span>冰火人关卡市场</span></a>
+    <nav class="market-nav">
+        <a href="index.html"><i class="ri-message-3-line"></i> 短信</a>
+        <a href="forum.html"><i class="ri-discuss-line"></i> 论坛</a>
+        <a href="character.html"><i class="ri-store-2-line"></i> 角色卡市场</a>
+        <a href="plugin-marketplace.html"><i class="ri-puzzle-line"></i> 插件市场</a>
+        <a href="docs.html"><i class="ri-book-2-line"></i> 文档</a>
+    </nav>
+    <button class="icon-btn small-icon-btn" id="market-theme-btn" type="button" title="切换深色/浅色主题" aria-label="切换深色/浅色主题"><i class="ri-sun-line"></i></button>
+</header>
+
+<main class="ifm-main">
+
+    <!-- 首屏：用墙拼出来的猫耳朵 -->
+    <section class="ifm-hero">
+        <div class="ifm-hero-txt">
+            <div class="ifm-hero-tags">
+                <span class="ifm-chip"><i class="ri-map-2-line"></i> 预置关卡</span>
+                <span class="ifm-chip">40 × 20</span>
+                <span class="ifm-chip">双人协作</span>
+            </div>
+            <h1>用墙拼出来的<em>猫耳朵</em></h1>
+            <p>整张图就是一只猫头：两只三角耳朵、圆圆的脑袋、收下去的下巴，全是一格一格的墙。脸壳里留了两块腮当台阶，中间一道门柱把出口分开，还有火湖、水湖和一小段毒泥——好看，也能真玩。</p>
+            <div class="ifm-hero-actions">
+                <button class="ifm-primary-btn" id="ifm-hero-import" type="button"><i class="ri-download-2-line"></i> 一键导入这关</button>
+                <button class="ifm-ghost-btn" id="ifm-hero-open" type="button"><i class="ri-play-circle-line"></i> 看大图</button>
+            </div>
+        </div>
+        <div class="ifm-hero-stage">
+            <canvas id="ifm-hero-canvas" aria-label="猫耳朵关卡预览"></canvas>
+            <span class="ifm-stage-tag">关卡总览 · 点开可放大</span>
+        </div>
+    </section>
+
+    <div class="ifm-toolbar">
+        <label class="ifm-search"><i class="ri-search-line"></i><input type="search" id="ifm-search" placeholder="搜关卡名 / 标签 / 玩法" aria-label="搜索关卡"></label>
+        <select id="ifm-tag" aria-label="按标签筛选"></select>
+        <select id="ifm-sort" aria-label="排序方式">
+            <option value="default">默认顺序</option>
+            <option value="size">地图最大</option>
+            <option value="name">按名字</option>
+        </select>
+    </div>
+
+    <div class="ifm-section-title">
+        <span>预置关卡列表</span>
+        <small id="ifm-count" aria-live="polite"></small>
+    </div>
+
+    <div class="ifm-grid" id="ifm-grid"></div>
+
+    <div class="ifm-foot">
+        <p><i class="ri-information-line"></i> 导入的关卡会写进主站的「冰火人工坊」，在首页实验室面板里打开冰火人 → 选关就能看到。想改、想删、想导出，回主站工坊操作即可。</p>
+        <p>想自己做关卡？在<a href="index.html">主站</a>打开冰火人工坊，做好后可以导出文件分享给朋友。</p>
+    </div>
+</main>
+
+<div class="market-modal" id="ifm-modal" hidden>
+    <div class="market-dialog" role="dialog" aria-modal="true" aria-labelledby="ifm-modal-title">
+        <button class="market-dialog-close" id="ifm-modal-close" type="button" aria-label="关闭"><i class="ri-close-line"></i></button>
+        <h2 id="ifm-modal-title"></h2>
+        <div class="market-dialog-body" id="ifm-modal-body"></div>
+    </div>
+</div>
+
+<div id="market-toast" role="status" aria-live="polite"></div>
+
+<script src="icefire-market-data.js"></script>
+<script src="icefire-market.js"></script>
+</body>
+</html>

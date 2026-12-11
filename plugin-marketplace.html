@@ -900,7 +900,9 @@ kbd {
 /* ---------------- 响应式 ---------------- */
 @media (max-width: 720px) {
     .topbar { padding: 10px 16px; }
-    .topbar-nav { display: none; }
+    .topbar { flex-wrap: wrap; gap: 4px 12px; }
+    .topbar-nav a { font-size: .82rem; padding: 4px 8px; }
+    .topbar-nav .nav-primary { display: none; }
     .wrap { padding: 0 16px; }
     .hero { padding: 40px 0 18px; }
     .plugin-grid { grid-template-columns: 1fr; }
@@ -944,14 +946,26 @@ html.glass-off *::after {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
 }
-html.glass-off .mp-header,
-html.glass-off .mp-card,
-html.glass-off .mp-search,
-html.glass-off .mp-toolbar {
-    background: #1d1f27 !important;
-}
+html.glass-off .topbar { background: var(--bg-secondary); }
+#plugins, #install { scroll-margin-top: 6.5rem; }
+.pc-import-status:empty { margin: 0; height: 0; }
+.plugin-card:has(.pc-import-status:empty) .pc-import-status { margin-top: -14px; }
+body.light-theme { --text-muted: #545d6e; }
+body.light-theme.sr-theme { background-color: #ebe8e2; background-image: none; }
+.light-theme .topbar, .light-theme .plugin-card, .light-theme .modal, .light-theme .modal-head, .light-theme .modal-foot, .light-theme .toast, .light-theme .guide { background: var(--bg-card); }
+.light-theme .search-box input, .light-theme .step-list li, .light-theme kbd { background: var(--bg-tertiary); }
+.light-theme .hero h1 .grad { background: none; color: #75561c; }
+.light-theme .pc-title h3, .light-theme .pc-meta b, .light-theme .step-list b, .light-theme .modal-close:hover { color: var(--text-primary); }
+.light-theme .tag.green, .light-theme .pc-import-status.ok, .light-theme .btn.copied { color: #205f41; }
+.light-theme .tag.blue { color: #254f82; } .light-theme .tag.pink { color: #833652; }
+.light-theme .tag.purple { color: #614186; } .light-theme .tag.orange, .light-theme .filter-count.is-empty, .light-theme .pc-import-status.warn { color: #784614; }
+.light-theme .pc-import-status.info, .light-theme .search-box input::placeholder { color: var(--text-secondary); }
+.light-theme .tag.gold { color: #70501e; }
+:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
 </style>
 <script src="i18n.js"></script><script src="ad-lab.js" defer></script>
+<!-- 自定义选中文本配色（设置 → 界面外观）：全站同一份配色 -->
+<script src="selection-color.js"></script>
 <link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
 </head>
 <body>
@@ -992,7 +1006,7 @@ html.glass-off .mp-toolbar {
         <p>这里收录经过验证的 MySW 扩展插件。<strong>主站开着时点「一键导入」就能直接装进去</strong>，也可以下载 <code>.js</code> 文件后从「设置 → 插件」导入，无需额外配置。</p>
 
         <div class="hero-stats">
-            <span class="stat-chip">插件总数 <b id="stat-total">11</b></span>
+            <span class="stat-chip">插件总数 <b id="stat-total">17</b></span>
             <span class="stat-chip">下载格式 <b>.js</b></span>
             <span class="stat-chip">全部免费 <b>¥0</b></span>
         </div>
@@ -1000,21 +1014,31 @@ html.glass-off .mp-toolbar {
 
     <!-- ============ 工具条 ============ -->
     <div class="toolbar">
-        <label class="search-box">
+        <div class="search-box" role="search">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/>
             </svg>
             <input type="search" id="plugin-search" placeholder="搜索插件名称、描述或 ID…" autocomplete="off" spellcheck="false" aria-label="搜索插件">
             <button type="button" class="search-clear" id="search-clear" hidden aria-label="清除搜索">✕</button>
-        </label>
+        </div>
         <span class="filter-count" id="filter-count" hidden aria-live="polite"></span>
     </div>
 
-    <div class="section-label">全部插件</div>
+    <h2 class="section-label" id="library-heading">全部插件</h2>
 
     <!-- ============ 插件网格 ============ -->
-    <section class="plugin-grid" id="plugins">
+    <section class="plugin-grid" id="plugins" aria-labelledby="library-heading">
 
+        <!-- 新工具复用一个卡片模板；源码与旧插件一样只作为文本分发。 -->
+        <template id="utility-card">
+            <article class="plugin-card">
+                <div class="pc-head"><div class="pc-icon" aria-hidden="true"></div><div class="pc-title"><h3></h3><div class="pc-id"></div></div></div>
+                <div class="pc-tags"><span class="tag gold">官方</span><span class="tag green">免费</span><span class="tag blue">工具</span></div>
+                <p class="pc-desc"></p>
+                <div class="pc-meta"><span>大小 <b data-role="size">—</b></span><span>版本 <b>v1.0.0</b></span><span>权限 <b data-role="permissions"></b></span></div>
+                <div class="pc-actions"><button type="button" class="btn btn-ghost" data-action="download">下载 .js</button><button type="button" class="btn btn-ghost" data-action="view">查看代码</button></div>
+            </article>
+        </template>
         <!-- ① 提示词版本查看器 -->
         <article class="plugin-card"
                  data-name="提示词版本查看器"
@@ -1578,7 +1602,8 @@ html.glass-off .mp-toolbar {
             <li><b>一键导入（推荐）</b>：先把 MySW 主站开在任意标签页，回到这里点卡片上的 <b>一键导入</b>。主站会弹出确认框，核对插件名与权限后点「导入」，插件就直接装好了 —— 不用下载、不用找文件。</li>
             <li>主站会立刻回执，本页会显示「已发送到主站，请切到主站标签页确认」。确认框里能看到来源、插件标识和它要的权限。</li>
             <li>主站没开或换了浏览器：本页会在 1.6 秒后自动改为下载 <kbd>.js</kbd>，之后按老办法装：<b>设置 → 插件 → 导入插件</b>，选择该文件。</li>
-            <li>无论走哪条路，插件导入后都是<b>未启用</b>状态，打开右侧开关才生效。</li>
+            <li>首次导入的市场插件默认<b>未启用</b>。在主站「设置 → 插件」开启所需权限和插件开关；覆盖导入会保留已有开关。</li>
+            <li>想试新玩法：启用「即兴开场牌」后在聊天中单独发送 <kbd>抽个开场</kbd>；「四位密码锁」和「深海打捞」从聊天页的插件按钮开始，不用模型额度。</li>
             <li>带参数的插件（虚假记忆 / AI 角色性转 / 和AI玩跳一跳 / 角色一致性守卫 / 去AI味 / 提示词体检 / 设定速记本 / 回复长度限幅 / 快捷短语板）可在插件设置里调整参数。</li>
             <li>「和AI玩跳一跳」需要 <b>useApi</b> 权限才能让 AI 帮你跳，关掉它仍可手动玩；「提示词体检」「设定速记本」「快捷短语板」需要 <b>useDom</b> 权限才能挂悬浮按钮。</li>
             <li>只改提示词的三个插件（角色一致性守卫 / 去AI味 / 回复长度限幅）<b>不需要任何权限</b>，装上打开开关就生效。</li>
@@ -1590,12 +1615,12 @@ html.glass-off .mp-toolbar {
 <!-- ============ 页脚 ============ -->
 <footer class="footer">
     <div class="wrap">
-        <b>MySW 插件市场</b> · 所有插件均在本地运行，不会上传你的对话数据。
+        <b>MySW 插件市场</b> · 请在主站核对插件权限。导出摘录只会下载到本机；启用提示词插件后，其内容会随聊天请求发给你配置的模型。
     </div>
 </footer>
 
 <!-- ============ 代码弹窗 ============ -->
-<div class="modal-overlay" id="code-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+<div class="modal-overlay" id="code-modal" data-focus-dialog="#modal-close" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal" role="document">
         <div class="modal-head">
             <b id="modal-title">插件源码</b>
@@ -1603,7 +1628,7 @@ html.glass-off .mp-toolbar {
             <button class="modal-close" id="modal-close" type="button" aria-label="关闭">✕</button>
         </div>
         <div class="modal-body">
-            <pre id="code-block" tabindex="0"></pre>
+            <pre id="code-block" data-no-i18n tabindex="0" aria-label="插件源码"></pre>
         </div>
         <div class="modal-foot">
             <button class="btn btn-ghost" id="copy-code" type="button">
@@ -1636,6 +1661,203 @@ html.glass-off .mp-toolbar {
      用 type="text/plain" 存放，浏览器不会执行它，
      JS 通过 textContent 读取后生成 Blob 供下载。
      ============================================================ -->
+
+<script type="text/plain" id="src-scene-deck">MySWPlugins.register({
+  id: "mysw-scene-deck", name: "即兴开场牌", enabled: false,
+  description: "单独发送“抽个开场”抽取一张剧情卡；可以在后面加一个主题。不触碰其他消息。",
+  permissions: [],
+  transformText(text) {
+    const match = String(text).trim().match(/^抽个开场(?:[：: \t]+([^\r\n]{1,80}))?$/);
+    if (!match) return text;
+    const scenes = [
+      "末班车到站，站牌却写着我们第一次见面的日期。司机只肯回答一个问题。",
+      "失物招领处放着我们明天才会弄丢的东西，领取时必须说明失物经过。",
+      "雨停了，只有一扇窗上的雨滴还在往上爬。窗里的人朝我们招了招手。",
+      "我们接手一家只开一晚的小店。第一位客人想用一段记忆换走架上最普通的杯子。",
+      "我们收到同一张请柬，各自看到的地址不同，但走进去后竟然隔桌相望。",
+      "一部没有胶卷的相机吐出一张合照。照片里我们之间空着的位置，刚好多了一把椅子。",
+      "广播通知大家领取遗落的影子。排到我们时，柜台后面却剩下三个。",
+      "电台开始播一封没有寄出的信。读到一半，主持人停下来说：最后一句得由你们决定。"
+    ];
+    if (!this.deck?.length) {
+      this.deck = scenes.slice();
+      for (let i = this.deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.deck[i], this.deck[j]] = [this.deck[j], this.deck[i]];
+      }
+      if (this.deck[this.deck.length - 1] === this.last) this.deck.reverse();
+    }
+    this.last = this.deck.pop();
+    return "来玩一幕即兴短剧。" + (match[1] ? "这次的主题是「" + match[1].trim() + "」。" : "") + this.last + "请用你自己的身份做出第一个行动，把接下来的选择留给我。";
+  },
+  deactivate() { this.deck = null; this.last = null; }
+});
+</script>
+<script type="text/plain" id="src-code-lock">MySWPlugins.register({
+  id: "mysw-code-lock", name: "四位密码锁", enabled: false,
+  description: "六次机会猜四个不重复的数字。每次猜测都留下位置和数字命中的线索。",
+  permissions: ["ui"],
+  newRound() {
+    const digits = Array.from("0123456789");
+    this.secret = "";
+    for (let i = 0; i < 4; i++) this.secret += digits.splice(Math.floor(Math.random() * digits.length), 1)[0];
+    this.guesses = []; this.done = false;
+  },
+  guess(value) {
+    if (this.done || !/^\d{4}$/.test(value) || new Set(value).size !== 4) return "请输入四个不同的数字，可以用 0 开头。";
+    if (this.guesses.some(g => g.value === value)) return "这组试过了，没有扣次数。";
+    const digits = Array.from(value);
+    const exact = digits.filter((d, i) => this.secret[i] === d).length;
+    const near = digits.filter(d => this.secret.includes(d)).length - exact;
+    this.guesses.push({ value, exact, near });
+    this.done = exact === 4 || this.guesses.length === 6;
+    return "";
+  },
+  activate(params, plugin, ctx) {
+    if (!ctx.ui.available || this.button?.el.isConnected) return;
+    this.button = ctx.ui.button({ icon: "ri-lock-unlock-line", label: "四位密码锁", onClick: () => {
+      if (this.panel) { this.panel.close(); return; }
+      if (!this.secret) this.newRound();
+      this.panel = ctx.ui.panel({ title: "🔐 四位密码锁", width: 340, onClose: () => { this.panel = null; } });
+      const body = this.panel.el;
+      const draw = () => {
+        const rows = this.guesses.map(g => "<li><b>" + g.value + "</b>　" + g.exact + " A · " + g.near + " B</li>").join("");
+        this.panel.setContent('<p>密码是四个不同的数字。A 是数字和位置都对，B 是数字对、位置错。</p>' +
+          (rows ? '<ol aria-label="猜测记录">' + rows + '</ol>' : '') +
+          (this.done ? '<p>' + (this.guesses.at(-1).exact === 4 ? '锁开了！' : '机会用完了。') + ' 密码是 <b>' + this.secret + '</b>。</p><button type="button" class="btn btn-outline" data-restart>换一把锁</button>' :
+          '<form><label>第 ' + (this.guesses.length + 1) + ' / 6 次 <input type="text" name="digits" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="如 0123"></label> <button type="submit" class="btn btn-primary">试锁</button><p data-feedback role="status"></p></form>'));
+        if (!this.done) body.getElementsByTagName('input')[0]?.focus();
+      };
+      body.addEventListener('submit', event => {
+        event.preventDefault();
+        const error = this.guess(event.target.elements.digits.value.trim());
+        if (error) { body.getElementsByTagName('form')[0].lastElementChild.textContent = error; return; }
+        draw();
+      });
+      body.addEventListener('click', event => { if (event.target.closest('[data-restart]')) { this.newRound(); draw(); } });
+      draw();
+    }});
+  },
+  deactivate() { this.panel?.close(); this.button?.remove(); this.button = null; this.secret = ""; this.guesses = []; }
+});
+</script>
+<script type="text/plain" id="src-deep-dive">MySWPlugins.register({
+  id: "mysw-deep-dive", name: "深海打捞", enabled: false,
+  description: "带一罐氧气下潜，稳妥搜寻或冒险探洞，再赶在氧气用完前带着收获上浮。",
+  permissions: ["ui"],
+  newDive() { this.dive = { air: 7, depth: 0, cargo: 0, notes: [], end: "" }; },
+  act(action) {
+    const d = this.dive;
+    if (!d || d.end) return;
+    if (action === 'surface') {
+      if (!d.cargo) return;
+      d.end = '安全上浮！本次带回 ' + d.cargo + ' 分宝物。';
+      this.best = Math.max(this.best || 0, d.cargo); return;
+    }
+    if (action !== 'reef' && action !== 'cave') return;
+    const cave = action === 'cave';
+    const cost = cave ? 1 + Math.floor(Math.random() * 3) : 1;
+    d.depth++; d.air = Math.max(0, d.air - cost);
+    if (!d.air) { d.end = '应急浮囊把你送回了船上，但没能带回货袋。本次 0 分。'; return; }
+    const finds = cave ? ['沉船的罗盘', '夜光珍珠', '银色船铃'] : ['彩色海玻璃', '海螺化石', '遗落的铜币'];
+    const points = 1 + (cave ? 2 + Math.floor(Math.random() * 4) : 0) + Math.floor(d.depth / 3);
+    d.cargo += points;
+    d.notes.push('第 ' + d.depth + ' 层：' + finds[Math.floor(Math.random() * finds.length)] + '（+' + points + ' 分，耗氧 ' + cost + ' 格）');
+  },
+  activate(params, plugin, ctx) {
+    if (!ctx.ui.available || this.button?.el.isConnected) return;
+    this.button = ctx.ui.button({ icon: "ri-ship-line", label: "深海打捞", onClick: () => {
+      if (this.panel) { this.panel.close(); return; }
+      if (!this.dive) this.newDive();
+      this.panel = ctx.ui.panel({ title: "⚓ 深海打捞", width: 340, onClose: () => { this.panel = null; } });
+      const draw = () => {
+        const d = this.dive;
+        this.panel.setContent('<p><b>氧气 ' + d.air + '/7　货袋 ' + d.cargo + ' 分</b>　最高 ' + (this.best || 0) + ' 分</p>' +
+          '<p>礁石耗氧 1 格；洞穴耗氧 1–3 格，宝物更值钱。氧气归零会丢掉整袋，上浮不耗氧。</p>' +
+          (d.notes.length ? '<ul>' + d.notes.map(n => '<li>' + n + '</li>').join('') + '</ul>' : '') +
+          (d.end ? '<p role="status">' + d.end + '</p><button type="button" class="btn btn-primary" data-dive="again">再潜一次</button>' :
+          '<button type="button" class="btn btn-outline" data-dive="reef">搜礁石</button> <button type="button" class="btn btn-outline" data-dive="cave">探洞穴</button> <button type="button" class="btn btn-primary" data-dive="surface"' + (d.cargo ? '' : ' disabled') + '>收手上浮</button>'));
+      };
+      this.panel.el.addEventListener('click', event => {
+        const action = event.target.closest('[data-dive]')?.dataset.dive;
+        if (!action) return;
+        if (action === 'again' && this.dive.end) this.newDive(); else this.act(action);
+        draw();
+      });
+      draw();
+    }});
+  },
+  deactivate() { this.panel?.close(); this.button?.remove(); this.button = null; this.dive = null; this.best = 0; }
+});
+</script>
+
+<script type="text/plain" id="src-chat-excerpt">MySWPlugins.register({
+  id: "mysw-chat-excerpt", name: "对话摘录导出", enabled: false,
+  description: "按需将当前对话最近一段文字导出为 TXT，不含附件和系统消息。",
+  permissions: ["ui", "chatRead", "download"],
+  params: [{ key: "limit", label: "取最近几条消息（1–200）", type: "number", value: 30, min: 1, max: 200 }],
+  activate(params, plugin, ctx) {
+    this.limit = Math.max(1, Math.min(200, Math.trunc(Number(params.limit)) || 30));
+    if (this.button?.el.isConnected) return;
+    this.button = ctx.ui.button({ icon: "ri-file-download-line", label: "导出摘录", title: "下载当前对话的文字摘录", onClick: () => {
+      const lines = ctx.chat.read(this.limit)
+        .filter(m => (m.role === "mine" || m.role === "other") && m.type === "text" && m.content.trim())
+        .map(m => (m.role === "mine" ? "我" : "对方") + "：" + m.content);
+      if (!lines.length) { ctx.toast("最近消息中没有可导出的文字。"); return; }
+      const now = new Date();
+      ctx.download.save("对话摘录-" + now.toISOString().replace(/[:.]/g, "-") + ".txt",
+        "对话摘录 · " + now.toLocaleString() + "\n" + lines.length + " 条文字；每条最多 4000 个字符，不含附件。\n\n" + lines.join("\n\n"), "text/plain;charset=utf-8");
+      ctx.toast("已开始下载 " + lines.length + " 条文字摘录。");
+    }});
+  },
+  deactivate() { this.button?.remove(); this.button = null; }
+});
+</script>
+<script type="text/plain" id="src-break-reminder">MySWPlugins.register({
+  id: "mysw-break-reminder", name: "休息提醒", enabled: false,
+  description: "手动开启一次定时提醒。再点可取消，不申请系统通知。",
+  permissions: ["ui"],
+  params: [{ key: "minutes", label: "提醒间隔（分钟，下次开始时生效）", type: "number", value: 25, min: 1, max: 180 }],
+  activate(params, plugin, ctx) {
+    this.minutes = Math.max(1, Math.min(180, Math.trunc(Number(params.minutes)) || 25));
+    if (this.button?.el.isConnected) return;
+    this.deactivate();
+    this.button = ctx.ui.button({ icon: "ri-timer-line", label: "开始休息计时", onClick: () => {
+      if (this.timer != null) {
+        clearTimeout(this.timer); this.timer = null;
+        this.button.setLabel("开始休息计时"); ctx.toast("已取消休息提醒。"); return;
+      }
+      const minutes = this.minutes;
+      this.button.setLabel("取消 " + minutes + " 分钟计时");
+      ctx.toast(minutes + " 分钟后在本页提醒。");
+      this.timer = setTimeout(() => {
+        this.timer = null;
+        this.button?.setLabel("休息时间到了 · 重新计时");
+        ctx.toast("休息时间到了，离开屏幕活动一下吧。");
+      }, minutes * 60000);
+    }});
+  },
+  deactivate() { clearTimeout(this.timer); this.timer = null; this.button?.remove(); this.button = null; }
+});
+</script>
+<script type="text/plain" id="src-role-glossary">MySWPlugins.register({
+  id: "mysw-role-glossary", name: "角色术语表", enabled: false,
+  description: "为系统提示词补充统一译名和称呼，可按角色设定里的关键词限定生效范围。",
+  permissions: [],
+  params: [
+    { key: "scope", label: "设定关键词（留空对所有角色生效）", type: "text", value: "" },
+    { key: "terms", label: "每行一个称呼或术语及其说明（最多 30 行，每行 120 字符）", type: "textarea", value: "" }
+  ],
+  transformPrompt(text, params) {
+    const base = String(text ?? ""), scope = String(params.scope || "").trim();
+    if (scope && !base.includes(scope)) return base;
+    const terms = [...new Set(String(params.terms || "").split(/\r?\n/).map(s => s.trim().slice(0,120)).filter(Boolean))].slice(0,30);
+    if (!terms.length) return base;
+    const glossary = "【角色术语表：沿用以下称呼与含义】\n" + terms.join("\n");
+    return base.includes(glossary) ? base : base + "\n\n" + glossary;
+  }
+});
+</script>
 
 <!-- ① 提示词版本查看器 -->
 <script type="text/plain" id="src-prompt-viewer">MySWPlugins.register({
@@ -3331,6 +3553,29 @@ MySWPlugins.register({
     /* ============================================================
        1) 收集所有插件卡片与源码
        ============================================================ */
+    var template = document.getElementById('utility-card');
+    var catalogEntries = [
+        ['scene-deck', '即兴开场牌', '🎭', '发送「抽个开场」或「抽个开场：雨夜」和角色开演。八张剧情卡一轮不重样；只改这条主动发送的消息，按正常聊天计费。', '无', '聊天玩法'],
+        ['code-lock', '四位密码锁', '🔐', '用六次猜测打开四位密码锁，从每次的 A / B 反馈排除数字。关闭面板可以接着猜；刷新或停用会重置。纯本地，不用模型。', '界面', '推理小游戏'],
+        ['deep-dive', '深海打捞', '⚓', '只有七格氧气：稳搜礁石、冒险探洞，还是现在收手？只有安全上浮才能计分。比较本次启用期间的最高分，不用模型。', '界面', '冒险小游戏'],
+        ['chat-excerpt', '对话摘录导出', '📄', '从当前对话最近 1–200 条消息中提取文字并下载 TXT；每条最多 4000 个字符。不含附件，不是完整备份。', '界面、读取对话、下载'],
+        ['break-reminder', '休息提醒', '⏱', '点按钮开始一次 1–180 分钟的计时，再点取消。到时在本页提醒，不申请系统通知；刷新或关闭页面会取消。', '界面'],
+        ['role-glossary', '角色术语表', '📖', '在插件参数中每行填一个统一译名或称呼，按设定关键词选择角色。术语会随系统提示词发给当前模型，留空不生效。', '无']
+    ];
+    catalogEntries.forEach(function (entry) {
+        var card = template.content.firstElementChild.cloneNode(true);
+        var id = 'mysw-' + entry[0];
+        Object.assign(card.dataset, {id:id, source:'src-' + entry[0], name:entry[1], desc:entry[3], file:id + '.js', version:'v1.0.0'});
+        card.querySelector('h3').textContent = entry[1];
+        card.querySelector('.pc-id').textContent = id;
+        card.querySelector('.pc-icon').textContent = entry[2];
+        card.querySelector('.pc-desc').textContent = entry[3];
+        card.querySelector('.tag.blue').textContent = entry[5] || '工具';
+        card.querySelector('[data-role="permissions"]').textContent = entry[4];
+        card.querySelector('[data-action="download"]').setAttribute('aria-label', '下载 ' + entry[1] + ' 插件');
+        card.querySelector('[data-action="view"]').setAttribute('aria-label', '查看 ' + entry[1] + ' 源码');
+        template.before(card);
+    });
     var cards = Array.prototype.slice.call(
         document.querySelectorAll('.plugin-card[data-source]')
     );
@@ -3349,7 +3594,7 @@ MySWPlugins.register({
         card.__haystack = [
             card.dataset.name || '',
             card.dataset.id || '',
-            card.dataset.desc || ''
+            card.dataset.desc || '', card.querySelector('.pc-tags')?.textContent || ''
         ].join(' ').toLowerCase();
 
         // 把大小写进卡片元信息
@@ -3378,9 +3623,7 @@ MySWPlugins.register({
     /* ============================================================
        2) 极简 JS 语法高亮
        ------------------------------------------------------------
-       先把注释和字符串「挖出来」当作占位符放到一边，再在剩下的骨架
-       上匹配关键字 / 数字 / 内置对象，最后把占位符还原成 <span>。
-       这样能避免字符串里的 "function" 或注释里的 // 被重复高亮。
+       注释、字符串、数字和标识符分开着色，生成 HTML 前统一转义。
        ============================================================ */
     var KEYWORDS = [
         'function','return','if','else','for','while','var','let','const',
@@ -3398,48 +3641,20 @@ MySWPlugins.register({
         'performance','requestAnimationFrame','cancelAnimationFrame','isFinite','Number'
     ].join('|');
 
+    var keywordSet = new Set(KEYWORDS.split('|')), builtinSet = new Set(BUILTINS.split('|'));
     function highlightJS(code) {
-        var escaped = escapeHtml(code);
-        var slots = [];
-        var counter = 0;
-
-        // 用 \u0001 编号 \u0002 收尾（这两个控制字符不会出现在源码里）
-        function mask(re, cls) {
-            escaped = escaped.replace(re, function (m) {
-                var key = '\u0001' + (counter++) + '\u0002';
-                slots.push({ key: key, html: '<span class="tok-' + cls + '">' + m + '</span>' });
-                return key;
-            });
-        }
-
-        // 顺序很重要：注释 → 字符串（模板串要先于普通串）
-        mask(/\/\*[\s\S]*?\*\//g, 'comment');
-        mask(/\/\/[^\n]*/g, 'comment');
-        mask(/`(?:\\.|[^`\\])*`/g, 'string');
-        mask(/"(?:\\.|[^"\\])*"/g, 'string');
-        mask(/'(?:\\.|[^'\\])*'/g, 'string');
-
-        // 此时剩下的内容里已经没有注释/字符串了
-        escaped = escaped.replace(new RegExp('\\b(?:' + KEYWORDS + ')\\b', 'g'),
-            '<span class="tok-kw">$&</span>');
-        escaped = escaped.replace(/\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b/g,
-            '<span class="tok-num">$&</span>');
-        escaped = escaped.replace(new RegExp('\\b(?:' + BUILTINS + ')\\b', 'g'),
-            '<span class="tok-builtin">$&</span>');
-
-        // 还原占位符（循环几轮以支持嵌套，理论上不会发生）
-        for (var round = 0; round < 3; round++) {
-            var changed = false;
-            for (var i = 0; i < slots.length; i++) {
-                if (escaped.indexOf(slots[i].key) !== -1) {
-                    escaped = escaped.split(slots[i].key).join(slots[i].html);
-                    changed = true;
-                }
-            }
-            if (!changed) break;
-        }
-
-        return escaped;
+        // 单遍分词，渲染过的文本不再参与匹配；未识别的 JS 原样显示。
+        var tokens = /(\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|(\b\d+(?:\.\d+)?(?:[eE][+-]?\d+)?\b)|(\b[A-Za-z_$][\w$]*\b)/g;
+        var out = [], pos = 0;
+        code.replace(tokens, function (token, comment, string, number, word, offset) {
+            out.push(escapeHtml(code.slice(pos, offset)));
+            var cls = comment ? 'comment' : string ? 'string' : number ? 'num' : keywordSet.has(word) ? 'kw' : builtinSet.has(word) ? 'builtin' : '';
+            var text = escapeHtml(token);
+            out.push(cls ? '<span class="tok-' + cls + '">' + text + '</span>' : text);
+            pos = offset + token.length;
+        });
+        out.push(escapeHtml(code.slice(pos)));
+        return out.join('');
     }
 
     /* ============================================================
@@ -3502,14 +3717,14 @@ MySWPlugins.register({
 
         modalFileName.textContent = currentFile + ' · ' + lineCount + ' 行';
         codeBlock.innerHTML = highlightJS(currentCode);
-        codeBlock.scrollTop = 0;
+        codeBlock.parentElement.scrollTop = codeBlock.parentElement.scrollLeft = 0;
 
         lastFocused = document.activeElement;
         modal.classList.add('show');
         document.body.style.overflow = 'hidden';
 
         // 打开后把焦点送进弹窗，方便键盘用户
-        setTimeout(function () { codeBlock.focus(); }, 0);
+        codeBlock.focus({preventScroll:true});
     }
 
     function closeModal() {
@@ -3596,7 +3811,7 @@ MySWPlugins.register({
         if (!el) return;
         el.textContent = text || '';
         el.className = 'pc-import-status' + (tone ? ' ' + tone : '');
-        el.hidden = !text;
+        el.hidden = false;
     }
 
     function setImportBusy(btn, busy) {
@@ -3623,6 +3838,12 @@ MySWPlugins.register({
                 if (settled) return;
                 settled = true;
                 clearTimeout(timeoutId);
+                btn.textContent = '等待主站确认…';
+                timeoutId = setTimeout(function () {
+                    installJobs.delete(nonce);
+                    setImportBusy(btn, false);
+                    setImportStatus(statusEl, '尚未收到结果。请先在主站检查插件列表；未安装时可重新导入。', 'warn');
+                }, 90000);
                 setImportStatus(statusEl, '已发送到主站 —— 切到主站标签页，在弹框里点「导入」就装好了', 'info');
             },
             result: function (data) {
@@ -3671,6 +3892,7 @@ MySWPlugins.register({
         if (actions) {
             var importBtn = document.createElement('button');
             importBtn.type = 'button';
+            importBtn.setAttribute('aria-label', '一键导入 ' + card.dataset.name);
             importBtn.className = 'btn btn-primary pc-import-btn';
             importBtn.innerHTML = IMPORT_ICON + ' 一键导入';
             importBtn.title = '直接把插件装进已打开的 MySW（主站）';
@@ -3684,7 +3906,7 @@ MySWPlugins.register({
 
             var statusEl = document.createElement('p');
             statusEl.className = 'pc-import-status';
-            statusEl.hidden = true;
+            statusEl.setAttribute('role', 'status');
             actions.parentNode.insertBefore(statusEl, actions.nextSibling);
 
             importBtn.addEventListener('click', function () {
@@ -3715,13 +3937,14 @@ MySWPlugins.register({
             ta.setAttribute('readonly', '');
             ta.style.position = 'fixed';
             ta.style.top = '-1000px';
-            document.body.appendChild(ta);
+            modal.appendChild(ta);
             ta.select();
-            var ok = document.execCommand('copy');
-            document.body.removeChild(ta);
-            return ok;
+            return document.execCommand('copy');
         } catch (e) {
             return false;
+        } finally {
+            if (ta) ta.remove();
+            if (modal.classList.contains('show')) copyBtn.focus({preventScroll:true});
         }
     }
 
@@ -3791,7 +4014,7 @@ MySWPlugins.register({
 
         // 搜索框清空按钮
         if (searchClear) {
-            if (kw) searchClear.removeAttribute('hidden');
+            if (searchInput.value) searchClear.removeAttribute('hidden');
             else searchClear.setAttribute('hidden', '');
         }
 
@@ -3857,6 +4080,7 @@ MySWPlugins.register({
 })();
 </script>
 
+<script src="dialog-focus.js"></script>
 <script src="modal-resize.js"></script>
 <script>
 /* —— 插件市场「查看源码」弹窗拉板：底部拉杆调高、右下角调宽+高，双击恢复，大小记住 —— */

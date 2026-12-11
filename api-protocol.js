@@ -183,14 +183,25 @@
 
     // 拆出 system 与会话（Anthropic / Gemini 都把 system 放顶层）
     function splitMessages(messages) {
-        var systemParts = [];
+        var systemParts = [], systemBlocks = [], hasBreakpoint = false;
         var convo = [];
         (Array.isArray(messages) ? messages : []).forEach(function (m) {
             if (!m || !m.role) return;
             var role = String(m.role);
             if (role === 'system' || role === 'developer') {
                 var s = contentToText(m.content);
-                if (s) systemParts.push(s);
+                if (s) {
+                    systemParts.push(s);
+                    if (Array.isArray(m.content)) {
+                        m.content.forEach(function (part) {
+                            var text = typeof part === 'string' ? part : (part && part.type === 'text' && part.text);
+                            if (!text) return;
+                            var block = { type: 'text', text: text };
+                            if (part.cache_control) { block.cache_control = part.cache_control; hasBreakpoint = true; }
+                            systemBlocks.push(block);
+                        });
+                    } else systemBlocks.push({ type: 'text', text: s });
+                }
                 return;
             }
             // tool 消息要留一手：Anthropic 没有 role:'tool'，它是一条带 tool_result 块的 user 消息，
@@ -199,11 +210,12 @@
                 role: role === 'assistant' ? 'assistant' : 'user',
                 content: m.content,
                 toolCallId: role === 'tool' ? (m.tool_call_id || '') : '',
+                toolName: role === 'tool' ? (m.name || '') : '',
                 isTool: role === 'tool',
                 toolCalls: Array.isArray(m.tool_calls) ? m.tool_calls : null
             });
         });
-        return { system: systemParts.join('\n\n'), convo: convo };
+        return { system: systemParts.join('\n\n'), systemBlocks: hasBreakpoint ? systemBlocks : null, convo: convo };
     }
 
     /* 一条 tool 消息 → 一条带 tool_result 块的 user 消息。
@@ -290,26 +302,31 @@
 
     /* ------------------------------------------------------------------
        思考强度（设置 → 生成参数里的「思考强度」下拉）
-       UI 只给五个档位，三家接口的写法各不一样：
-         OpenAI     reasoning_effort: 'low' / 'medium' / 'high'（由上层直接塞进 body，
-                    走不到这里）
+       UI 提供 none / minimal / low / medium / high / xhigh / max 七个档位。
+       OpenAI 的完整阶梯是 high < xhigh < max：xhigh 从 GPT-5.1-Codex-Max 起
+       才有，max 是目前的最高档；较早的型号只认到 high，传高一级会直接 400。
+       三家接口的写法各不一样：
+         OpenAI     reasoning_effort: 'low' / 'medium' / 'high' / 'xhigh' / 'max'
+                    （由上层直接塞进 body，走不到这里）
          Anthropic  thinking: { type:'enabled', budget_tokens: N }，而且开思考时
                     temperature 只能是 1、max_tokens 必须大于预算，否则 400
          Gemini     generationConfig.thinkingConfig.thinkingBudget: N（0 = 关）
-       预算优先用用户填的数字，没填就按档位折算。只读 overrides，不读 apiSettings：
-       后台小任务（摘要 / 记忆提取）不该被主对话的强度拖慢。
+       预算优先用用户填的数字，没填就按档位折算。Claude / Gemini 只认预算、
+       不认档位名，各家模型上限又不一样（超了同样 400），所以最高两档都压在
+       32k 以内；只有 OpenAI 系才会真的收到 xhigh / max 这两个名字。
+       只读 overrides，不读 apiSettings：后台小任务（摘要 / 记忆提取）不该被
+       主对话的强度拖慢。
  */
-    var EFFORT_BUDGET = { minimal: 1024, low: 2048, medium: 8192, high: 24576 };
-    var EFFORT_NAMES = ['none', 'minimal', 'low', 'medium', 'high'];
+    var EFFORT_BUDGET = { minimal: 1024, low: 2048, medium: 8192, high: 24576, xhigh: 28672, max: 32000 };
+    var EFFORT_NAMES = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
     function resolveReasoning(overrides) {
         var effort = String((overrides && overrides.reasoning_effort) || '').trim().toLowerCase();
         if (EFFORT_NAMES.indexOf(effort) < 0) return null;
         if (effort === 'none') return { effort: effort, budget: 0 };
         var custom = toNum(overrides && overrides.reasoning_budget);
-        var budget = (custom !== null && custom > 0)
-            ? Math.round(custom)
-            : EFFORT_BUDGET[effort];
+        var useCustom = custom !== null && custom > 0;
+        var budget = useCustom ? Math.round(custom) : EFFORT_BUDGET[effort];
         return { effort: effort, budget: budget };
     }
 
@@ -346,7 +363,7 @@
                 return { role: m.role, content: toAnthropicContent(m.content) };
             })
         };
-        if (split.system) body.system = split.system;
+        if (split.system) body.system = split.systemBlocks || split.system;
 
         var temperature = toNum(overrides && overrides.temperature);
         if (temperature !== null) body.temperature = temperature;
@@ -366,7 +383,7 @@
             if (reasoning.effort === 'none') {
                 body.thinking = { type: 'disabled' };
             } else {
-                var budget = Math.min(32000, Math.max(1024, reasoning.budget));
+                var budget = Math.min(64000, Math.max(1024, reasoning.budget));
                 body.thinking = { type: 'enabled', budget_tokens: budget };
                 delete body.temperature;
                 delete body.top_p;
@@ -386,7 +403,9 @@
                     input_schema: fn.parameters || { type: 'object', properties: {} }
                 };
             });
-            if (overrides.tool_choice === 'auto') body.tool_choice = { type: 'auto' };
+            if (overrides.tool_choice === 'auto' || overrides.tool_choice === 'none') {
+                body.tool_choice = { type: overrides.tool_choice };
+            }
         }
 
         if (overrides && overrides.stream === true) body.stream = true;
@@ -410,10 +429,9 @@
             var parts;
             if (m.isTool) {
                 // Gemini 的「工具结果」是一条 role:user、带 functionResponse 的 contents 项，
-                // 名字必须和模型发来的 functionCall.name 对上；这里只有 id 可用，
-                // 所以调用方约定 id 里带工具名（见 mysw-core 的 buffet_<hop>_<name>），
-                // 取不到名字时退回通用名，模型仍能读懂上下文。
-                var name = String(m.toolCallId || '').split('#')[0] || 'find_messages';
+                // 名称单独传递，不把它塞进 OpenAI 的配对 ID。旧调用方仍可用 name#id。
+                var legacyId = String(m.toolCallId || '');
+                var name = m.toolName || (legacyId.includes('#') ? legacyId.split('#')[0] : 'find_messages');
                 parts = [{ functionResponse: {
                     name: name,
                     response: { content: contentToText(m.content) || '（空）' }
@@ -428,7 +446,9 @@
                     if (typeof args === 'string') {
                         try { args = JSON.parse(args); } catch (e) { args = {}; }
                     }
-                    parts.push({ functionCall: { name: fn.name, args: args || {} } });
+                    var part = { functionCall: { name: fn.name, args: args || {} } };
+                    if (c.thoughtSignature) part.thoughtSignature = c.thoughtSignature;
+                    parts.push(part);
                 });
             } else {
                 parts = toGeminiParts(m.content);
@@ -464,7 +484,7 @@
             gc.thinkingConfig = {
                 thinkingBudget: reasoning.effort === 'none'
                     ? 0
-                    : Math.min(32000, Math.max(0, reasoning.budget))
+                    : Math.min(65536, Math.max(0, reasoning.budget))
             };
         }
         if (Object.keys(gc).length) body.generationConfig = gc;
@@ -486,6 +506,9 @@
             }];
         }
 
+        if (tools && tools.length && overrides.tool_choice === 'none') {
+            body.toolConfig = { functionCallingConfig: { mode: 'NONE' } };
+        }
         return body;
     }
 
@@ -511,18 +534,20 @@
     }
 
     function usageChunk() {
-        if (!pendingUsage.input && !pendingUsage.output) return null;
+        if (!pendingUsage.input && !pendingUsage.output && !pendingUsage.cacheRead && !pendingUsage.cacheWrite) return null;
         // Anthropic 的 input_tokens 不含缓存命中/写入的那部分，而 OpenAI 的
         // prompt_tokens 是「含缓存的总输入」。要保持语义一致，得把缓存量加回来，
         // 否则长对话开了 prompt caching 之后，这里显示的输入量会明显偏小。
-        var promptTotal = pendingUsage.input + pendingUsage.cacheRead;
+        var promptTotal = pendingUsage.input + pendingUsage.cacheRead + (pendingUsage.cacheWrite || 0);
         var u = {
             prompt_tokens: promptTotal,
             completion_tokens: pendingUsage.output,
             total_tokens: promptTotal + pendingUsage.output
         };
-        if (pendingUsage.cacheRead) {
-            // 主程序的缓存命中率统计读的是 OpenAI 这个字段
+        if (pendingUsage.cacheWrite != null) {
+            u.input_tokens = pendingUsage.input;
+            u.cache_read_input_tokens = pendingUsage.cacheRead;
+            u.cache_creation_input_tokens = pendingUsage.cacheWrite;
             u.prompt_tokens_details = { cached_tokens: pendingUsage.cacheRead };
         }
         return u;
@@ -571,7 +596,8 @@
             if (type === 'message_start') {
                 var mu = (data.message && data.message.usage) || {};
                 pendingUsage.input = toNum(mu.input_tokens) || 0;
-                pendingUsage.cacheRead = (toNum(mu.cache_read_input_tokens) || 0) + (toNum(mu.cache_creation_input_tokens) || 0);
+                pendingUsage.cacheRead = toNum(mu.cache_read_input_tokens) || 0;
+                pendingUsage.cacheWrite = mu.cache_read_input_tokens != null || mu.cache_creation_input_tokens != null ? (toNum(mu.cache_creation_input_tokens) || 0) : null;
             } else if (type === 'content_block_delta') {
                 var d = data.delta || {};
                 if (d.type === 'text_delta' && d.text) out.choices[0].delta.content = d.text;
@@ -657,9 +683,10 @@
                     finish_reason: data.stop_reason || 'stop'
                 }],
                 usage: {
-                    prompt_tokens: toNum(au.input_tokens) || 0,
+                    ...au,
+                    prompt_tokens: (toNum(au.input_tokens) || 0) + (toNum(au.cache_read_input_tokens) || 0) + (toNum(au.cache_creation_input_tokens) || 0),
                     completion_tokens: toNum(au.output_tokens) || 0,
-                    total_tokens: (toNum(au.input_tokens) || 0) + (toNum(au.output_tokens) || 0)
+                    total_tokens: (toNum(au.input_tokens) || 0) + (toNum(au.cache_read_input_tokens) || 0) + (toNum(au.cache_creation_input_tokens) || 0) + (toNum(au.output_tokens) || 0)
                 }
             };
         }
@@ -676,7 +703,8 @@
                         gCalls.push({
                             id: 'call_' + gCalls.length,
                             type: 'function',
-                            function: { name: p.functionCall.name, arguments: JSON.stringify(p.functionCall.args || {}) }
+                            function: { name: p.functionCall.name, arguments: JSON.stringify(p.functionCall.args || {}) },
+                            thoughtSignature: p.thoughtSignature
                         });
                         return;
                     }

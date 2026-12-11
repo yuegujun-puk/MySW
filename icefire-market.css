@@ -1,0 +1,470 @@
+/* ============================================================
+   冰火人关卡市场（icefire-market.html）
+   与角色卡市场共用 .market-topbar / .market-ghost / #market-toast，
+   这里只补「关卡卡片 / 缩略图 / 关卡信息」这部分。
+   ============================================================ */
+
+body.icefire-market {
+    background:
+        radial-gradient(1100px 520px at 12% -10%, rgba(255, 122, 60, .10), transparent 60%),
+        radial-gradient(900px 460px at 88% -6%, rgba(79, 183, 255, .10), transparent 62%),
+        var(--mk-bg);
+}
+
+.ifm-main {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 18px 18px 64px;
+}
+
+/* ---------- 首屏：猫耳朵观赏区 ---------- */
+.ifm-hero {
+    display: grid;
+    grid-template-columns: minmax(0, 1.02fr) minmax(0, 1.24fr);
+    gap: 22px;
+    align-items: center;
+    padding: 18px;
+    margin-bottom: 16px;
+    border: 1px solid var(--mk-line);
+    border-radius: 16px;
+    background:
+        linear-gradient(120deg, rgba(230, 199, 138, .07), rgba(230, 199, 138, 0) 46%),
+        var(--mk-panel);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .3);
+}
+.ifm-hero-txt h1 {
+    margin: 2px 0 8px;
+    font-size: 1.32rem;
+    letter-spacing: .3px;
+}
+.ifm-hero-txt h1 em {
+    font-style: normal;
+    color: var(--mk-gold);
+}
+.ifm-hero-txt p {
+    margin: 0 0 10px;
+    font-size: .84rem;
+    line-height: 1.85;
+    color: var(--mk-muted);
+}
+.ifm-hero-tags {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 14px;
+}
+.ifm-chip {
+    font-size: .72rem;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--mk-line);
+    color: var(--mk-muted);
+    background: rgba(255, 255, 255, .03);
+}
+.ifm-hero-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.ifm-hero-stage {
+    position: relative;
+    padding: 10px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, .07);
+    background: #0f1116;
+}
+.ifm-hero-stage canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+}
+.ifm-hero-stage .ifm-stage-tag {
+    position: absolute;
+    right: 20px;
+    top: 20px;
+    font-size: .7rem;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(15, 17, 22, .78);
+    border: 1px solid rgba(255, 255, 255, .1);
+    color: #c9ccd6;
+    backdrop-filter: blur(6px);
+}
+
+/* ---------- 工具条 ---------- */
+.ifm-toolbar {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    margin: 20px 0 12px;
+}
+.ifm-toolbar .ifm-search {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 1 1 220px;
+    min-width: 0;
+    padding: 8px 11px;
+    border-radius: 10px;
+    border: 1px solid var(--mk-line);
+    background: var(--mk-panel);
+    color: var(--mk-muted);
+}
+.ifm-toolbar .ifm-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--mk-text);
+    font-size: .84rem;
+}
+.ifm-toolbar select {
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--mk-line);
+    background: var(--mk-panel);
+    color: var(--mk-text);
+    font-size: .82rem;
+}
+.ifm-section-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    margin: 6px 0 12px;
+    font-size: .95rem;
+}
+.ifm-section-title small {
+    font-size: .74rem;
+    color: var(--mk-muted);
+}
+
+/* ---------- 关卡卡片 ---------- */
+.ifm-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(272px, 1fr));
+    gap: 14px;
+}
+.ifm-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--mk-line);
+    border-radius: 14px;
+    background: var(--mk-panel);
+    overflow: hidden;
+    transition: border-color .18s, transform .18s, box-shadow .18s;
+}
+.ifm-card:hover {
+    border-color: #5a6070;
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px rgba(0, 0, 0, .32);
+}
+.ifm-thumb {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 9px 9px 0;
+    border: 0;
+    background: #0f1116;
+    cursor: pointer;
+}
+.ifm-thumb canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 7px;
+}
+.ifm-thumb .ifm-badge {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    font-size: .68rem;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(15, 17, 22, .8);
+    border: 1px solid rgba(255, 255, 255, .1);
+    color: #cfd3dc;
+}
+.ifm-thumb .ifm-badge.ok {
+    color: #8fdcb4;
+    border-color: rgba(143, 220, 180, .4);
+    background: rgba(143, 220, 180, .12);
+}
+.ifm-body {
+    padding: 10px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    flex: 1;
+}
+.ifm-name {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: .95rem;
+    font-weight: 600;
+}
+.ifm-meta {
+    font-size: .73rem;
+    color: var(--mk-muted);
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.ifm-meta i {
+    font-size: .8rem;
+    vertical-align: -1px;
+}
+.ifm-tip {
+    font-size: .76rem;
+    line-height: 1.75;
+    color: #a6abb8;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 0;
+}
+.ifm-actions {
+    display: flex;
+    gap: 7px;
+    margin-top: auto;
+    padding-top: 3px;
+}
+.ifm-actions button {
+    flex: 1;
+    padding: 7px 10px;
+    border-radius: 9px;
+    border: 1px solid var(--mk-line);
+    background: transparent;
+    color: var(--mk-text);
+    font-size: .78rem;
+    cursor: pointer;
+    transition: border-color .16s, color .16s, background .16s;
+}
+.ifm-actions button:hover {
+    border-color: var(--mk-gold);
+    color: var(--mk-gold);
+}
+.ifm-actions button.primary {
+    border-color: rgba(230, 199, 138, .5);
+    color: var(--mk-gold);
+    background: rgba(230, 199, 138, .08);
+}
+.ifm-actions button.done {
+    border-color: rgba(143, 220, 180, .4);
+    color: #8fdcb4;
+    background: rgba(143, 220, 180, .08);
+}
+.ifm-actions button[disabled] {
+    opacity: .55;
+    cursor: default;
+}
+
+/* ---------- 详情弹窗 ---------- */
+.ifm-modal-stage {
+    padding: 10px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, .08);
+    background: #0f1116;
+    margin-bottom: 12px;
+}
+.ifm-modal-stage canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 8px;
+}
+.ifm-kv {
+    display: grid;
+    grid-template-columns: 74px 1fr;
+    gap: 4px 10px;
+    font-size: .8rem;
+    color: #c2c6d0;
+    margin-bottom: 12px;
+}
+.ifm-kv b {
+    color: var(--mk-muted);
+    font-weight: 400;
+}
+.ifm-modal-tip {
+    font-size: .8rem;
+    line-height: 1.85;
+    color: var(--mk-muted);
+    border-left: 2px solid rgba(230, 199, 138, .45);
+    padding-left: 10px;
+    margin: 0 0 14px;
+}
+.ifm-modal-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.ifm-modal-actions button {
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--mk-line);
+    background: transparent;
+    color: var(--mk-text);
+    font-size: .82rem;
+    cursor: pointer;
+}
+.ifm-modal-actions button.primary {
+    border-color: rgba(230, 199, 138, .55);
+    color: var(--mk-gold);
+    background: rgba(230, 199, 138, .1);
+}
+.ifm-modal-actions button:hover {
+    border-color: var(--mk-gold);
+    color: var(--mk-gold);
+}
+.ifm-hint {
+    font-size: .74rem;
+    line-height: 1.8;
+    color: var(--mk-muted);
+    margin: 12px 0 0;
+}
+
+/* ---------- 底栏 ---------- */
+.ifm-foot {
+    margin-top: 34px;
+    padding-top: 14px;
+    border-top: 1px solid var(--mk-line);
+    font-size: .74rem;
+    line-height: 1.9;
+    color: var(--mk-muted);
+}
+.ifm-foot a {
+    color: var(--mk-gold);
+    text-decoration: none;
+}
+
+@media (max-width: 860px) {
+    .ifm-hero {
+        grid-template-columns: 1fr;
+        gap: 14px;
+        padding: 14px;
+    }
+    .ifm-hero-txt h1 {
+        font-size: 1.15rem;
+    }
+    .ifm-main {
+        padding: 12px 12px 52px;
+    }
+    .ifm-grid {
+        grid-template-columns: repeat(auto-fill, minmax(100%, 1fr));
+    }
+}
+
+/* ---------- 浅色主题：--mk-text 在浅色下还是浅色，这里逐项改深，别让按钮「白字白底」 ---------- */
+body.light-theme.icefire-market {
+    background: #f3f1ec;
+    color: #2b2f3a;
+}
+body.light-theme .ifm-hero,
+body.light-theme .ifm-card,
+body.light-theme .ifm-toolbar .ifm-search,
+body.light-theme .ifm-toolbar select {
+    background: #fffdf8;
+    border-color: #ddd4c4;
+    color: #2b2f3a;
+}
+body.light-theme .ifm-hero-txt h1,
+body.light-theme .ifm-name,
+body.light-theme .ifm-kv,
+body.light-theme .ifm-section-title {
+    color: #262a33;
+}
+body.light-theme .ifm-hero-txt p,
+body.light-theme .ifm-tip,
+body.light-theme .ifm-meta,
+body.light-theme .ifm-kv b,
+body.light-theme .ifm-modal-tip,
+body.light-theme .ifm-hint,
+body.light-theme .ifm-foot,
+body.light-theme .ifm-section-title small {
+    color: #5d6270;
+}
+body.light-theme .ifm-chip {
+    color: #6b6a68;
+    border-color: #ddd4c4;
+    background: #fffdf8;
+}
+body.light-theme .ifm-actions button,
+body.light-theme .ifm-modal-actions button,
+body.light-theme .ifm-ghost-btn {
+    color: #3a3e48;
+    border-color: #d3c6b1;
+    background: #fffdf8;
+}
+body.light-theme .ifm-actions button.primary,
+body.light-theme .ifm-modal-actions button.primary {
+    color: #7d5a1c;
+    border-color: rgba(190, 150, 80, .55);
+    background: rgba(230, 199, 138, .24);
+}
+body.light-theme .ifm-actions button.done,
+body.light-theme .ifm-modal-actions button.done,
+body.light-theme .ifm-primary-btn.done {
+    color: #1d7452;
+    border-color: rgba(31, 122, 85, .38);
+    background: rgba(31, 122, 85, .1);
+}
+body.light-theme .ifm-toolbar .ifm-search input {
+    color: #2b2f3a;
+}
+body.light-theme .ifm-hero-stage,
+body.light-theme .ifm-modal-stage {
+    border-color: #d8cfbe;
+}
+
+/* ---------- 首屏按钮 ---------- */
+.ifm-primary-btn,
+.ifm-ghost-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 9px 15px;
+    border-radius: 10px;
+    font-size: .84rem;
+    cursor: pointer;
+    border: 1px solid var(--mk-line);
+    background: transparent;
+    color: var(--mk-text);
+    transition: border-color .16s, color .16s, background .16s, transform .16s;
+}
+.ifm-primary-btn {
+    border-color: rgba(230, 199, 138, .55);
+    color: #1a1712;
+    background: linear-gradient(180deg, #f0d8a4, #dfbe86);
+    font-weight: 600;
+}
+.ifm-primary-btn:hover {
+    transform: translateY(-1px);
+    background: linear-gradient(180deg, #f7e3b6, #e7c992);
+}
+.ifm-primary-btn.done,
+.ifm-primary-btn[disabled] {
+    background: rgba(143, 220, 180, .14);
+    border-color: rgba(143, 220, 180, .45);
+    color: #8fdcb4;
+    cursor: default;
+    transform: none;
+}
+.ifm-ghost-btn:hover {
+    border-color: var(--mk-gold);
+    color: var(--mk-gold);
+}
+
+/* 详情弹窗里「已在工坊」的状态色 */
+.ifm-modal-actions button.done,
+.ifm-modal-actions button[disabled] {
+    border-color: rgba(143, 220, 180, .42);
+    color: #8fdcb4;
+    background: rgba(143, 220, 180, .1);
+    cursor: default;
+}

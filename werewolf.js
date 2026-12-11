@@ -114,9 +114,10 @@
         var s = apiSettings();
         return Boolean(s && s.apiUrl && s.apiKey);
     }
+    var aiFailures = 0;
     function askAi(system, user, maxTokens) {
         var s = apiSettings();
-        if (!s || !s.apiUrl || !window.ApiModule || typeof ApiModule.requestSmallTask !== 'function') {
+        if (aiFailures >= 2 || !s || !s.apiUrl || !window.ApiModule || typeof ApiModule.requestSmallTask !== 'function') {
             return Promise.resolve('');
         }
         var task = ApiModule.requestSmallTask(s, system, user, {
@@ -124,9 +125,13 @@
             temperature: 0.95,
             label: '狼人杀'
         }).catch(function () { return ''; });
-        var timeout = new Promise(function (r) { setTimeout(function () { r(''); }, 26000); });
+        var token = runToken, timer;
+        var timeout = new Promise(function (r) { timer = setTimeout(function () { r(''); }, 12000); });
         return Promise.race([task, timeout]).then(function (v) {
-            return String(v == null ? '' : v).trim();
+            clearTimeout(timer);
+            var text = String(v == null ? '' : v).trim();
+            if (token === runToken) aiFailures = text ? 0 : aiFailures + 1;
+            return text;
         });
     }
 
@@ -470,6 +475,7 @@
             startedAt: Date.now()
         };
         runToken += 1;
+        aiFailures = 0;
         renderStage();
         playReveal(runToken);
         saveState();
@@ -683,7 +689,7 @@
         var o = (opts && typeof opts === 'object') ? opts : (opts ? { secret: true } : {});
         var last = state.log[state.log.length - 1];
         if (!last || last.day !== state.day) { last = { day: state.day, items: [] }; state.log.push(last); }
-        last.items.push({ name: name, text: text, secret: !!o.secret, tip: o.tip || '' });
+        last.items.push({ name: name, text: text, pid: o.pid, secret: !!o.secret, tip: o.tip || '' });
     }
 
     /* 所有人都能听见的部分：发言 + 主持人公告 + 票型（不含投票动机） */
@@ -921,11 +927,11 @@
                         if (savedP) witch.acts.push({ day: state.day, kind: 'heal', targetName: savedP.name });
                     }
                 }
-                // 毒药：第 3 天以后、且场上还有狼时，小概率毒一个可疑的
-                if (!healed && state.witchPoison && state.day >= 3 && Math.random() < 0.28) {
-                    var pool = alivePlayers().filter(function (p) { return !p.isMe && p.id !== witch.id; });
-                    if (pool.length) {
-                        poisonedId = pick(pool).id;
+                // 没有足够依据就留药；不区别对待玩家与 AI。
+                if (!healed && state.witchPoison && state.day >= 2) {
+                    var suspect = voteAi(witch, alivePlayers().filter(x => x.id !== wolfTargetId));
+                    if (suspect && suspect.score >= 2) {
+                        poisonedId = suspect.id;
                         state.witchPoison = false;
                         logLine('女巫', '用毒药毒了 ' + byId(poisonedId).name, { secret: true });
                         witch.acts.push({ day: state.day, kind: 'poison', targetName: byId(poisonedId).name });
@@ -971,10 +977,16 @@
 
     function wolfPickAi(pool) {
         if (!pool || !pool.length) return null;
-        // 优先刀"信息位"：已知的预言家/女巫 > 普通好人；这里没有公开信息，就随机偏向话多的
-        var weighted = pool.slice();
-        // 简单启发：稍微偏向名字靠后的人（避免每次都刀第一个），但保持随机
-        return pick(weighted).id;
+        // 只认公开跳身份或指认狼同伴的发言。没人给过线索（尤其首夜）才盲选。
+        var pub = publicLogItems();
+        var wolves = wolvesAlive();
+        var scored = shuffle(pool).map(function (c) {
+            var lines = pub.filter(function (it) { return spokenBy(it, c); });
+            var weight = lines.some(function (it) { return /我是预言家|我验过|我的查验/.test(it.text); }) ? 3 : 0;
+            if (lines.some(function (it) { return wolves.some(function (w) { return stance(it.text, w.name) > 0; }); })) weight += 2;
+            return { id: c.id, weight: weight };
+        });
+        return scored.sort(function (a, b) { return b.weight - a.weight; })[0].id;
     }
 
     async function hunterShot(hunter, token) {
@@ -992,10 +1004,7 @@
             await sleep(1200);
             return [pid];
         }
-        // AI 猎人：带走一个"最可疑"的（此处用随机+偏好非狼，制造一点戏剧性）
-        var target = pick(pool);
-        logLine('猎人', '开枪带走了 ' + target.name);
-        return [target.id];
+        return hunterChoice(hunter, pool);
     }
 
     async function dawn(dead, token) {
@@ -1040,14 +1049,14 @@
                 var line = await waitForMyLine(token);
                 if (token !== runToken) return;
                 if (!line) line = '我先过。';
-                logLine(p.name, line);
+                logLine(p.name, line, { pid: p.id });
                 setDialog(p.name, line, false);
                 await sleep(Math.min(2800, 600 + line.length * 32));
             } else {
                 setDialog(p.name, '……', true);
                 var aiLine = await aiSpeak(p);
                 if (token !== runToken) return;
-                logLine(p.name, aiLine);
+                logLine(p.name, aiLine, { pid: p.id });
                 setDialog(p.name, aiLine, false);
                 await sleep(Math.min(4200, 800 + aiLine.length * 40));
             }
@@ -1157,7 +1166,8 @@
             myNameSafe() ? '坐在你对面一起玩的人叫「' + myNameSafe() + '」，可以直呼其名。' : '',
             dayLogText(22) ? '【已经说过的话】\n' + dayLogText(22) : '（今天是第一轮发言）',
             '',
-            '1~2 句口语，像真人围坐聊天：可以点名、可以质问、可以敷衍、可以开玩笑；不要旁白、不要括号动作、不要提「AI」「模型」「提示词」。',
+            '1~2 句口语。如果有人质疑过你，先回应那个具体问题；否则从已经说过的话里挑一个值得核对的细节，点名问一个对方能回答的问题。不要杜撰票型、引语或夜里发生的事。',
+            '如果还没有公开线索，就说清你接下来要观察什么，不凭空认狼。不要旁白、括号动作或泛泛地说「大家谨慎投票」。',
             '只输出你要说的那两句话本身。'
         ].filter(function (x) { return x !== false && x != null && x !== ''; }).join('\n');
 
@@ -1213,22 +1223,15 @@
         var body = String(text).replace(/[。～~！？!?，,]+$/, '');
         return pick(st.lead) + body + pick(st.tail);
     }
-    function saidToday() {
-        var out = [];
-        publicLogItems().forEach(function (it) {
-            if (it.name !== '主持人' && it.name !== '投票') out.push(it.text);
-        });
-        return out;
-    }
     function fallbackSay(p) {
-        var pool = p.role === 'wolf'
-            ? ['我好人啊，别投我', '昨晚挺安静的，我没什么信息', '我觉得得看谁在带节奏', '我先过，听听后面怎么说']
-            : ['我是好人，昨晚什么都没看到', '我怀疑刚才说话含糊的那个', '再听听吧，现在下结论太早', '我票投给最像狼的那个'];
-        var used = saidToday();
-        var free = pool.filter(function (x) {
-            return used.indexOf(x) < 0 && used.indexOf(voiceWrap(p, x)) < 0;
-        });
-        return voiceWrap(p, pick(free.length ? free : pool));
+        var check = p.role === 'seer' && (p.checks || []).filter(function (c) { return byId(c.targetId)?.alive; }).slice(-1)[0];
+        if (check) return voiceWrap(p, '我验过' + check.targetName + '，是' + (check.isWolf ? '狼人。我今天投' + check.targetName : '好人，今天先别动这张牌'));
+        var lead = voteAi(p, alivePlayers());
+        if (lead) return voiceWrap(p, '我现在怀疑' + byId(lead.id).name + '。' + lead.reason);
+        var others = alivePlayers().filter(function (x) { return x.id !== p.id && (p.role !== 'wolf' || x.role !== 'wolf'); });
+        if (!others.length) return '我先听听。';
+        var next = others[((p.index || 0) + state.day) % others.length];
+        return voiceWrap(p, next.name + '，' + ['你会先听谁的解释？我想等你给个名字', '如果今天有人报查验，你打算怎么核对', '你最想追问谁？先说依据，别急着定票'][(p.index || 0) % 3]);
     }
 
     /* ================= 投票 ================= */
@@ -1271,26 +1274,49 @@
 
     var votingNow = false;   // 一次投票只算一次：平票后按钮若还在，重复点击会重复计票
 
-    function collectAiVotes(myVoteId) {
+    async function decideBallot(p, pool) {
+        var token = runToken;
+        var legal = pool.filter(x => x.alive && x.id !== p.id && (p.role !== 'wolf' || x.role !== 'wolf') &&
+            !(p.role === 'seer' && (p.checks || []).some(c => c.targetId === x.id && !c.isWolf)));
+        var local = voteAi(p, legal);
+        if (!legal.length || local?.score >= 90 || !hasApi()) return local;
+        var sys = '你是狼人杀玩家「' + p.name + '」，身份：' + roleLabel(p) + '。你合法知道：' + (knownFor(p).join('；') || '无额外信息') +
+            '。用自己此前公开说过的话、其他人的发言和已揭晓的票型判断。不要把夜间私密信息写进公开理由。';
+        var user = dayLogText(32) + '\n只投候选：' + legal.map((x,i) => (i+1) + '. ' + x.name).join('；') +
+            '\n只输出 JSON：{"n":编号,"quote":"公开发言的一段原话","reason":"为什么这句话影响你的判断"}。没依据可以弃票 n=0。';
+        var raw = await askAi(sys, user, 150);
+        if (token !== runToken) return null;
+        try {
+            var b = JSON.parse(raw.match(/\{[\s\S]*\}/)?.[0] || 'null');
+            if (b?.n === 0) return null;
+            var target = Number.isInteger(b?.n) && legal[b.n-1];
+            var quote = typeof b?.quote === 'string' && b.quote.trim();
+            if (!target || !quote || quote.length < 2 || !publicLogItems().some(it => it.text.includes(quote) && (spokenBy(it,target) || it.text.includes(target.name)))) return local;
+            // 公示可核对的原话，不把模型生成的私下推演泄露给玩家。
+            return { id: target.id, reason: '我投' + target.name + '，依据是「' + quote.slice(0,36) + '」。' };
+        } catch (e) { return local; }
+    }
+
+    async function collectAiVotes(myVoteId) {
         if (votingNow) return;
         votingNow = true;
-        if (els.actions) els.actions.innerHTML = '';
+        if (els.actions) els.actions.textContent = '大家正在核对发言，写下自己的票…';
+        var token = runToken;
         markSelectable([]);
         var alive = alivePlayers();
         var votes = {};
         var reasons = {};
         if (myVoteId) votes['me'] = myVoteId;
 
-        alive.forEach(function (p) {
-            if (p.isMe) return;
-            var pool = alive.filter(function (x) { return x.id !== p.id; });
-            if (!pool.length) return;
-            var pr = voteAi(p, pool);
-            if (pr && pr.id) {
-                votes[p.id] = pr.id;
-                reasons[p.id] = voteReason(p, byId(pr.id), pr.kind);
-            }
-        });
+        var voters = alive.filter(p => !p.isMe);
+        for (var i=0; i<voters.length; i+=2) {
+            await Promise.all(voters.slice(i,i+2).map(async function (p) {
+                var ballot = await decideBallot(p, alive);
+                if (ballot) { votes[p.id] = ballot.id; reasons[p.id] = ballot.reason; }
+            }));
+            if (token !== runToken) return;
+        }
+        if (els.actions) els.actions.innerHTML = '';
 
         state.votes = votes;
         state.voteDetail = Object.keys(votes).map(function (vid) {
@@ -1316,7 +1342,10 @@
             var v = byId(vid);
             return (v ? v.name : '?') + '：' + reasons[vid];
         }).filter(Boolean).join('；');
-        logLine('投票', desc || '无人投票', { tip: tips });
+        var abstainers = alive.filter(function (v) { return !votes[v.id]; }).map(function (v) { return v.name; });
+        var ballotText = [desc, abstainers.length ? '弃票：' + abstainers.join('、') : ''].filter(Boolean).join('；');
+        logLine('投票', ballotText, { tip: tips });
+        state.log[state.log.length - 1].ballot = Object.assign({}, votes);
 
         if (!top.length) {
             setDialog('投票结果', '没有人投票，本轮跳过。', true);
@@ -1369,52 +1398,71 @@
             await sleep(1000);
             return [pid];
         }
-        var target = pick(pool);
-        logLine('猎人', '开枪带走了 ' + target.name);
-        return [target.id];
+        return hunterChoice(hunter, pool);
     }
 
-    /* AI 投票的理由：以前只有一串「A→B」，玩家看不到角色为什么投他。
-       这里按角色的立场与口吻生成一句短理由，不额外发请求。
-       狼的理由必须写成好人也会说的话 —— 否则玩家一眼就看穿谁是狼。 */
-    function voteReason(p, target, kind) {
-        if (!target) return '';
-        var lines;
-        if (p.role === 'wolf') {
-            lines = ['他今天发言最空，我投他', '他一直在带节奏，我不放心', '先跟票吧，我也觉得他有问题'];
-        } else if (kind === 'quiet') {
-            lines = ['他今天几乎没说话', '问到他就不吭声，很奇怪', '话太少，看不出立场'];
-        } else if (p.role === 'seer') {
-            lines = ['我的判断不会错，就是他', '他说的和我验的对不上'];
-        } else {
-            lines = ['他说的话我一个字都不信', '总觉得他绕开了关键', '他急着推别人，很可疑'];
+    function hunterChoice(hunter, pool) {
+        var choice = voteAi(hunter, pool);
+        if (!choice || choice.score < 2) { logLine('猎人', '没有足够线索，放弃开枪'); return []; }
+        logLine('猎人', '开枪带走了 ' + byId(choice.id).name);
+        return [choice.id];
+    }
+
+    function spokenBy(it, p) {
+        return !it.secret && (it.pid != null ? it.pid === p.id : it.name === p.name);
+    }
+
+    // 只认点名的表态。被问了一句、或名字在同段出现，不等于被指认为狼。
+    function stance(text, name) {
+        for (var clause of String(text).split(/[。！？!?；;]/)) {
+            var at = clause.indexOf(name);
+            if (at < 0) continue;
+            var pre = clause.slice(0, at).trimEnd(), post = clause.slice(at + name.length).replace(/^[「」『』，,：:\s]+/, '');
+            if (/不(?:怀疑|投)$/.test(pre) || /^(?:不是狼|是好人|是金水)/.test(post)) return -1;
+            if (/(?:我怀疑|我现在怀疑|我今天投|我投|我要投|查杀)[「『]?$/.test(pre) || /^(?:是狼人|是狼[，,。\s]*$|是查杀)/.test(post)) return 1;
         }
-        var t = voiceWrap(p, pick(lines));
-        return t.length > 20 ? t.slice(0, 20) : t;
+        return 0;
     }
 
-    /* AI 投票：狼不投狼；好人用「谁像狼」的弱启发 + 噪声。
-       返回依据 kind，让票上的理由和真实判断对得上 —— 否则玩家会觉得在编。 */
     function voteAi(p, pool) {
+        var today = (state.log || []).find(function (g) { return g.day === state.day; });
+        var discussion = today?.items?.some(it => !it.secret && state.players.some(q => spokenBy(it, q))) ? today : (state.log || []).filter(g => g.day < state.day).slice(-1)[0];
+        var lines = (discussion?.items || []).filter(function (it) { return !it.secret && state.players.some(q => spokenBy(it, q)); });
+        var prior = (state.log || []).filter(g => g.ballot).slice(-1)[0];
         var isWolf = p.role === 'wolf';
-        var options = pool.filter(function (x) {
-            if (isWolf) return ROLE_META[x.role].side === 'good';   // 狼只投好人
-            return true;
-        });
-        if (!options.length) options = pool;
-        if (!isWolf) {
-            var pub = publicLogItems();
-            var scored = options.map(function (x) {
-                var s = Math.random();
-                var words = 0;
-                pub.forEach(function (it) { if (it.name === x.name) words += (it.text || '').length; });
-                var quiet = Math.max(0, 0.3 - words / 400);   // 话越少越可疑
-                return { id: x.id, s: s + quiet, quiet: quiet > 0.12 };
-            });
-            scored.sort(function (a, b) { return b.s - a.s; });
-            return { id: scored[0].id, kind: scored[0].quiet ? 'quiet' : 'noise' };
-        }
-        return { id: pick(options).id, kind: 'wolf' };
+        var options = pool.filter(x => x.alive && x.id !== p.id && (!isWolf || x.role !== 'wolf'));
+        var ranked = options.map(function (x) {
+            var evidence = [], score = 0;
+            function note(weight, reason) { score += weight; evidence.push({ weight, reason }); }
+            var checked = p.role === 'seer' && (p.checks || []).find(c => c.targetId === x.id);
+            if (checked && !checked.isWolf) return null;
+            if (checked) note(100, lines.some(it => spokenBy(it, p) && stance(it.text, x.name) > 0) ? '我坚持刚才的指认。' : '这一票我有把握。');
+            if (p.role === 'witch' && (p.acts || []).some(a => a.kind === 'heal' && a.targetName === x.name)) score -= 4;
+            var seen = new Set();
+            for (var it of lines) {
+                var view = stance(it.text, x.name);
+                if (!view || seen.has(it.name)) continue;
+                seen.add(it.name);
+                if (view < 0) { score -= 1; continue; }
+                var own = spokenBy(it, p), claim = /验过|查验|查杀/.test(it.text);
+                note(own ? 3 : claim ? 4 : 1, own ? '我刚才已经点过这个名字。' : it.name + '点过他：' + it.text.slice(0, 24));
+            }
+            var last = lines.filter(it => spokenBy(it, x)).slice(-1)[0];
+            if (last && /^(?:我先过|过[。！!]?\s*$|没什么信息|我没什么信息)/.test(last.text)) note(0.8, '他说「' + last.text.slice(0, 16) + '」，还没给判断。');
+            var prevTarget = prior?.ballot[x.id] && byId(prior.ballot[x.id]);
+            if (prevTarget && !prevTarget.alive) {
+                if (prevTarget.role === 'wolf') score -= 1.5;
+                else note(1.5, '他第' + prior.day + '天投过已翻好人牌的' + prevTarget.name + '。');
+            }
+            if (isWolf && last && /我是预言家|我验过/.test(last.text)) note(2, '我还不信这次报验，想让他把依据讲全。');
+            evidence.sort((a,b) => b.weight - a.weight);
+            return { id: x.id, score, reason: evidence[0]?.reason || '' };
+        }).filter(x => x && x.score > 0);
+        // 相同证据下按不同座位轮转，不用随机噪声盖过验人和票型。
+        var count = state.players.length, seat = p.index || 0;
+        function tie(x) { return ((byId(x.id).index || 0) - seat - state.day + count * 2) % count; }
+        ranked.sort((a,b) => b.score - a.score || tie(a) - tie(b));
+        return ranked[0] || null;
     }
 
     function nextDay(executed) {
@@ -1554,6 +1602,7 @@
 
     /* ================= 进出 ================= */
     function close() {
+        votingNow = false;
         runToken += 1;
         clearPending();
         if (pendingLineCleanup) { try { pendingLineCleanup(); } catch (e) { } pendingLineCleanup = null; }

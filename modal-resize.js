@@ -18,6 +18,7 @@
             border-top: 1px solid rgba(128, 128, 128, 0.25);
             user-select: none;
         }
+        .modal-pull-bar:focus-visible { outline: 2px solid var(--accent-gold, currentColor); outline-offset: -3px; }
         .modal-pull-bar::before {
             content: "";
             width: 56px;
@@ -65,7 +66,7 @@
         const MIN_H = opts.minH || 220;
 
         if (getComputedStyle(box).position === 'static') box.style.position = 'relative';
-        const clamp = (v, min, max) => Math.max(min, Math.min(v, max));
+        const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
         const applySize = (w, h) => {
             if (w) {
                 box.style.maxWidth = '95vw';
@@ -91,7 +92,22 @@
 
         const bar = document.createElement('div');
         bar.className = 'modal-pull-bar';
-        bar.title = '按住拖动调整大小，双击恢复默认';
+        bar.tabIndex = 0;
+        bar.setAttribute('role', 'button');
+        bar.title = '调整弹窗：方向键调宽高，Enter 或空格恢复默认；也可拖动或双击';
+        bar.setAttribute('aria-label', bar.title);
+        bar.addEventListener('keydown', e => {
+            if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+            switch (e.key) {
+                case 'ArrowLeft': applySize(box.offsetWidth - 24, null); break;
+                case 'ArrowRight': applySize(box.offsetWidth + 24, null); break;
+                case 'ArrowDown': applySize(null, box.offsetHeight + 24); break;
+                case 'ArrowUp': applySize(null, box.offsetHeight - 24); break;
+                case 'Enter': case ' ': resetSize(); break;
+                default: return;
+            }
+            e.preventDefault(); e.stopPropagation(); saveSize();
+        });
         if (opts.barStyle) Object.assign(bar.style, opts.barStyle);
         const corner = document.createElement('span');
         corner.className = 'modal-resize-corner';
@@ -102,15 +118,16 @@
 
         let drag = null; // { mode: 'h' | 'wh', startX, startY, startW, startH }
         const startDrag = (mode) => (e) => {
-            if (e.button !== undefined && e.button !== 0) return;
+            if (drag || !e.isPrimary || e.button !== 0) return;
             if (mode === 'h' && e.target.closest('.modal-resize-corner')) return; // 角落手柄单独处理
-            drag = { mode, startX: e.clientX, startY: e.clientY, startW: box.offsetWidth, startH: box.offsetHeight };
+            bar.setPointerCapture(e.pointerId);
+            drag = { pointerId: e.pointerId, userSelect: document.body.style.userSelect, mode, startX: e.clientX, startY: e.clientY, startW: box.offsetWidth, startH: box.offsetHeight };
             bar.classList.add('dragging');
             document.body.style.userSelect = 'none';
             e.preventDefault();
         };
         const onMove = (e) => {
-            if (!drag) return;
+            if (drag?.pointerId !== e.pointerId) return;
             const dx = e.clientX - drag.startX;
             const dy = e.clientY - drag.startY;
             // 弹窗居中显示：想让边缘跟手，位移乘 2
@@ -120,18 +137,19 @@
             );
             e.preventDefault();
         };
-        const onUp = () => {
-            if (!drag) return;
+        const onUp = e => {
+            if (drag?.pointerId !== e.pointerId) return;
+            document.body.style.userSelect = drag.userSelect;
             drag = null;
             bar.classList.remove('dragging');
-            document.body.style.userSelect = '';
             saveSize();
         };
         bar.addEventListener('pointerdown', startDrag('h'));
         corner.addEventListener('pointerdown', startDrag('wh'));
-        window.addEventListener('pointermove', onMove, { passive: false });
-        window.addEventListener('pointerup', onUp);
-        window.addEventListener('pointercancel', onUp);
+        bar.addEventListener('pointermove', onMove, { passive: false });
+        bar.addEventListener('pointerup', onUp);
+        bar.addEventListener('lostpointercapture', onUp);
+        bar.addEventListener('pointercancel', onUp);
         bar.addEventListener('dblclick', resetSize);
 
         // 恢复上次调整过的大小（宽高各自独立恢复）

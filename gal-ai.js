@@ -227,6 +227,10 @@
             if (cfg.key) headers['Authorization'] = 'Bearer ' + cfg.key;
         }
 
+        if (window.AIIdentity) headers = window.AIIdentity.apply(headers, window.AIIdentity.settings(), cfg.model);
+
+        var cache = window.CacheOptimizer?.buildCacheParams(settings, messages);
+        if (cache) messages = cache.messages;
         var body = null;
         try {
             if (window.ApiProtocol && protocol !== 'openai') {
@@ -246,6 +250,7 @@
                 max_tokens: opts.maxTokens || 8000,
                 stream: false
             };
+            if (cache && protocol === 'openai') Object.assign(body, cache.bodyOverrides);
         }
 
         var url = cfg.url;
@@ -283,6 +288,7 @@
                 throw new Error('接口返回的不是 JSON（可能被网关拦了）');
             }
             try {
+                window.CacheOptimizer?.recordUsage({ apiUrl: cfg.url }, data?.usage);
                 if (window.ApiProtocol) data = window.ApiProtocol.normalizeResponse(req.protocol, data);
             } catch (e) { /* 保持原样 */ }
 

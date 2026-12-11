@@ -1,4 +1,37 @@
-MIT License
+MySW（My SW）分项许可证 / MySW License by Component
+Copyright (c) 2026 月蛊菌
+
+一、禁止商用，禁止分发
+
+以下内容可供非商业使用，但不得用于商业目的，也不得向他人提供副本，即使免费也不例外：
+  • 随 MySW 提供的预置和内置角色卡，包括卡内的人设、提示词与开场白；
+  • MySW 官网（official-site/）、作者个人网站（author.html）及 Code 工作台
+    （包括 code/ 及主站中的工作台实现 code-lab.js）。
+禁止分发包括单独转发、分享导出的角色卡、打包发布以及搭建公开镜像；修改或改名后仍含上述内容的，也适用本条。仅向他人提供官方页面的链接不属于分发副本。
+
+二、仅限非商业使用
+
+使用文档、GAL 工作室 · 做视觉小说、隐私政策与用户协议、角色卡工坊、所有市场功能（包括角色卡市场和插件市场）及论坛均不得用于商业目的。就 MySW 自有部分而言，可以为非商业目的使用、复制、修改或分享这些部分，但须保留版权声明及本许可证，不得随附第一条禁止分发的内容。
+
+三、名称与身份
+
+不得以 MySW 或 My SW 的名义招摇撞骗，包括冒充项目作者或官方人员、虚称获得官方授权或背书、以项目名义骗取钱款或信息。注明真实来源不等于获得官方背书。
+
+四、适用范围
+
+前两条按内容和功能划分，而非仅按文件名划分；专用于这些部分的项目代码、页面和素材同样适用。商业用途包括出售副本、提供付费访问或服务，以及用于商业推广。用户独立创作的作品不会仅因使用本工具而成为 MySW 自有内容；其中如包含受限内容，仍须遵守相应条款。
+
+除前两条所列部分外，MySW 自有源代码仍按下列 MIT 许可证授权。第三方库、素材及他人创作的角色文字不由 MySW 重新授权，其权利及原有许可证不变；详见 README.md 的致谢部分。
+
+English summary
+
+1. No commercial use or redistribution: all preset and built-in character cards (including their personas, prompts and greetings), the MySW official site, the author’s personal site and the Code workspace. Do not share copies, even for free, including exported cards, bundles, modified copies containing these materials, or public mirrors. Linking to the official pages is not distribution of a copy.
+2. Non-commercial only: the user documentation, GAL Studio visual-novel tools, privacy policy and terms of service, character card workshop, all marketplace features (including the character and plugin markets), and the forum. MySW-owned portions may be used, copied, modified or shared for non-commercial purposes with the copyright notice and this license intact, excluding any item barred from redistribution under section 1.
+3. Do not impersonate MySW (My SW) or its author, falsely claim official authorization or endorsement, or use the name to defraud anyone. Accurate attribution does not imply endorsement.
+4. Sections 1 and 2 apply by content and function, including their dedicated code, pages and assets, even in shared files. Commercial use includes selling copies, charging for access or services, and commercial promotion. Using a tool does not give MySW ownership of independent user creations; restrictions still apply to any included materials. Only the remaining MySW-owned source code is licensed under MIT below. Third-party rights and licenses are unchanged.
+
+---
+MIT License — for the remaining MySW-owned source code only
 
 Copyright (c) 2026 月蛊菌
 
@@ -19,9 +52,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
----
-
-This license applies to the source code only. It does not grant any rights to
-third-party character artwork, character prompts, or bundled libraries.
-See "Credits & third-party assets" in README.md for details.

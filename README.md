@@ -8,7 +8,9 @@ No signup. No server. No telemetry. Your conversations and API keys never leave 
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+😾 [Tsundere catgirl](README.tsundere.md) · 😳 [Shy catgirl](README.shy.md) · 😼 [Mesugaki catgirl](README.mesugaki.md) · 🐧 [Stinky penguin](README.penguin.md)
+
+[![License: by component](https://img.shields.io/badge/license-by_component-blue.svg)](LICENSE)
 [![No build step](https://img.shields.io/badge/build-none-brightgreen.svg)](#quick-start)
 [![Backend](https://img.shields.io/badge/backend-none-lightgrey.svg)](#privacy--your-data)
 [![PWA](https://img.shields.io/badge/PWA-installable-blue.svg)](#browser-support)
@@ -28,6 +30,7 @@ It started as a personal tool and grew into something with a character market, a
 ### Chat
 
 - **1-on-1 and group chat** with 74 preset characters, plus any character you write yourself.
+- **Free chat** under Settings → More → Chat mode. The first message starts a conversation with no system prompt by default. Describe a role in a message or add per-chat instructions. The two modes share API settings but keep separate histories.
 - **World book** with keyword triggers, recursive scanning, probability gates and scheduled entries.
 - **Long-term memory** kept alongside the conversation, so characters remember last week.
 - **Chat variables and a status bar** — HP, affection, location, whatever your prompt defines.
@@ -45,8 +48,9 @@ It started as a personal tool and grew into something with a character market, a
 - **AI Forum** — a local-only board where your characters post threads and argue with each other.
 - **Plugin system and marketplace** — extend the UI without forking it.
 - **Lab** — a satirical "ad hell" simulator, a chess board against the current character, a study tutor with a mistake notebook, and co-op mini-games (Werewolf, Undercover, Forest Fire).
-- **Card workshop** — open `/production/`, say “this is X from Y”, and the AI writes a MySW-ready persona plus a one-screen greeting; keep chatting to revise, or build an OC from your own notes. Web research, in-browser checks, one-click save into the site, and a WorkBuddy hand-off are built in.
-- **Code workspace** — use the site as a vibe-coding assistant: the AI reads and writes project files through tools, with hot-reloaded preview. Read-only tools in one turn run concurrently while writes stay sequential, and each batch can be undone as a whole. Falls back to a text protocol when the model does not support tools.
+- **PPT Studio** — give it one topic and the AI drafts the structure slide by slide; or paste notes/Markdown and typeset them instantly. Six layouts, six themes, click-to-edit text, and a real `.pptx` export with speaker notes — packaging works offline.
+- **Card workshop** — open `/production/`, say “this is X from Y”, and the AI writes a MySW-ready persona plus a one-screen greeting; keep chatting to revise, or build an OC from your own notes. Web research, in-browser checks, one-click save into the site, a downloadable Skill ZIP, and a generic Agent task hand-off are built in.
+- **Code workspace (`/code/`)** — a standalone workspace where the AI reads and writes project files through tools. Export all files or a selection as ZIP, preview changes live, tune reasoning effort and retry behavior, or enable full mode to remove workflow soft limits while keeping manual stop and preview protections. Preview self-check is on by default: the AI takes its own screenshot after a change and can click/fill inside the preview to verify interactions, highlighting the target while it works; screenshots show up as thumbnails in the chat. Both behaviours can be turned off separately in workspace Settings, and screenshot capture auto-disables when the model cannot accept images. Enable Plan mode above the input to work toward a goal with a checklist and an explicit finish call; you can stop at any time.
 
 ### Looking at it
 
@@ -58,7 +62,7 @@ It started as a personal tool and grew into something with a character market, a
 There is no build step, no `npm install`, no bundler. The repository *is* the site.
 
 ```bash
-git clone https://github.com/your-username/mysw.git
+git clone https://github.com/yuegujun-puk/MySW.git
 cd mysw
 python3 -m http.server 8080
 ```
@@ -81,16 +85,16 @@ The protocol is inferred from the URL, and can be overridden per config. Request
 
 ## Deploying to Cloudflare Pages
 
-The site is pure static files, so Cloudflare Pages' direct upload is the shortest path:
+Before deploying publicly, remove the components that the [license](LICENSE) prohibits redistributing. Even a free mirror may not upload the full release. Check the terms for each remaining component.
 
 1. Download the release `.zip`. **Unzip it — `index.html` is at the top level**, not inside a nested folder.
 2. In the Cloudflare dashboard: **Workers & Pages → Create → Pages → Upload assets**.
-3. Drag the whole unzipped folder (or the zip itself) in. Leave the build command empty and the output directory as `/`.
+3. Upload only files cleared for redistribution, together with the required licenses and copyright notices. Leave the build command empty and the output directory as `/`.
 4. Deploy. No environment variables, no functions, no bindings.
 
 Git-based deploys work too: framework preset **None**, build command empty, output directory `/`.
 
-The repository ships an [`.assetsignore`](.assetsignore) file so that GitHub-only files (`README.md`, `LICENSE`, this file you are reading) are skipped on upload and never become public URLs on your site. Dotfiles are not served by Pages, so the ignore file itself stays private.
+The repository ships an [`.assetsignore`](.assetsignore) file that skips files such as `README.md` and `LICENSE` by default. When distributing files, check that the required notices are actually included. Dotfiles are not served by Pages, so the ignore file itself stays private.
 
 ## Project structure
 
@@ -99,13 +103,14 @@ The repository ships an [`.assetsignore`](.assetsignore) file so that GitHub-onl
 | `index.html` | The whole app shell — chat, settings, sidebar, editor modals. |
 | `mysw-core.js` / `mysw-core.css` | Core runtime and styles. |
 | `mysw-extensions.js` | Optional feature bundles, injected on demand. |
-| `production/` | Card workshop: IP/OC flows, web research, checks, save-to-site, WorkBuddy export. |
+| `production/` | Card workshop: IP/OC flows, web research, checks, save-to-site, generic Skill and Agent task exports. |
 | `gal.html` / `gal.js` / `gal-ai.js` / `gal-chat.js` | GAL Studio: node editor, player, prompt builder, chat-log reader. |
 | `forum.html`, `character.html`, `plugin-marketplace.html` | Forum, character market, plugin market. |
 | `docs.html` / `docs-en.js` | The manual, in Chinese with an English translation layer. |
 | `sw.js` | Service worker, precache manifest and versioned caches. |
 | `character-packs/` | Preset character prompts, split into chunks and loaded on demand. |
 | `sr-assets/`, `official-site/` | Artwork and the marketing page. |
+| `vendor/` | Vendored copies of the optional client libraries (`jszip`, `marked`, `dompurify`, `highlight.js`), byte-identical to the jsDelivr builds, so they load offline and behind networks that block the CDN. Each one falls back to jsDelivr if the local file is missing. |
 | `vendor/brotli-wasm/` | Vendored Brotli decoder for share codes. |
 | `legal.html` | Privacy policy and terms. |
 
@@ -124,10 +129,14 @@ Install it from the browser's "Add to Home Screen" / "Install app" menu to get a
 
 ## Credits & third-party assets
 
-- **Code:** © 2026 月蛊菌, MIT licensed.
-- **Character artwork** in `sr-assets/` and `official-site/cast/` is from *Honkai: Star Rail*, © miHoYo / HoYoverse. Included for demonstration only; not covered by the MIT license. Remove these folders if you fork this for commercial use.
+- **MySW-owned code:** © 2026 月蛊菌. Licensing varies by component; see [License](#license).
+- **Character artwork** in `sr-assets/` and `official-site/cast/` is from *Honkai: Star Rail*, © miHoYo / HoYoverse. Included for demonstration only; not covered by the MIT license. Removing these folders does not lift restrictions on other components.
 - **Character prompts and prose** in `character-packs/` are fan-made writing. If you are the author of one and want it removed or credited differently, open an issue.
 - **[brotli-wasm](https://www.npmjs.com/package/brotli-wasm)** by Ashley Claymore and contributors — Apache-2.0. See `vendor/brotli-wasm/LICENSE`.
+- **[JSZip](https://stuk.github.io/jszip/)** — MIT. `vendor/jszip.min.js`.
+- **[marked](https://marked.js.org/)** — MIT. `vendor/marked.min.js`.
+- **[DOMPurify](https://github.com/cure53/DOMPurify)** — Apache-2.0 or MPL-2.0. `vendor/purify.min.js`.
+- **[highlight.js](https://highlightjs.org/)** — BSD-3-Clause. `vendor/highlight.min.js`.
 - Icons by [Remix Icon](https://remixicon.com/) (Apache-2.0), loaded from jsDelivr.
 
 ## Contributing
@@ -138,4 +147,8 @@ If you are reporting a bug, the browser, the provider you used, and the console 
 
 ## License
 
-[MIT](LICENSE) for the code. Third-party artwork, character writing and vendored libraries keep their own terms — see [Credits](#credits--third-party-assets).
+- **No commercial use or redistribution (even for free):** preset and built-in character cards, the MySW official site, the author’s personal site, and the Code workspace.
+- **Non-commercial use only:** the user documentation, GAL Studio visual-novel tools, privacy policy and terms of service, character card workshop, all marketplace features (including character and plugin markets), and the forum.
+- **Do not misuse the MySW (My SW) name** to impersonate the project, falsely claim official authorization, or defraud anyone.
+
+The remaining MySW-owned source code is MIT-licensed. See [LICENSE](LICENSE) for the full scope and conditions. Third-party rights and licenses are unchanged; see [Credits](#credits--third-party-assets).

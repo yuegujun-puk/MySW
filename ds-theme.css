@@ -492,11 +492,11 @@ body.ds-theme .chat-search-bar {
 
 body.ds-theme .offline-banner { background: rgba(236, 19, 19, 0.08); color: var(--ds-danger); }
 
-/* 消息列表：官方正文最大宽度 840px 居中，左右 44px 内距 */
+/* 消息列表随聊天面板展开，宽屏不再额外缩进。 */
 body.ds-theme .chat-messages {
     background: transparent;
-    padding-left: max(16px, calc((100% - 840px) / 2));
-    padding-right: max(16px, calc((100% - 840px) / 2));
+    padding-left: 16px;
+    padding-right: 16px;
 }
 
 /* ==================================================================

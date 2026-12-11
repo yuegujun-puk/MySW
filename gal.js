@@ -3471,17 +3471,18 @@
             var tag = (ev.target.tagName || '').toLowerCase();
             var typing = tag === 'input' || tag === 'textarea' || tag === 'select' || ev.target.isContentEditable;
 
-            if (ev.key === 'Escape') {
-                if (!$('gal-modal').hidden) { closeModal(); ev.preventDefault(); }
+            if (ev.isComposing || ev.keyCode === 229) return;
+            if (!$('gal-modal').hidden) {
+                if (ev.key === 'Escape') { closeModal(); ev.preventDefault(); }
                 return;
             }
             var meta = ev.ctrlKey || ev.metaKey;
             if (meta && ev.key.toLowerCase() === 's') { ev.preventDefault(); saveProject(P); setSaveState('saved'); dirty = false; toast('已保存'); return; }
+            if (typing) return;
             if (meta && ev.key.toLowerCase() === 'z' && !ev.shiftKey) { ev.preventDefault(); undo(); return; }
             if (meta && (ev.key.toLowerCase() === 'y' || (ev.key.toLowerCase() === 'z' && ev.shiftKey))) { ev.preventDefault(); redo(); return; }
             if (meta && ev.key === 'Enter') { ev.preventDefault(); playFrom(sel); return; }
             if (meta && ev.key.toLowerCase() === 'd') { ev.preventDefault(); duplicateNode(sel); return; }
-            if (typing) return;
             if (ev.key === 'ArrowUp') { ev.preventDefault(); selectNode(Math.max(0, sel - 1)); }
             else if (ev.key === 'ArrowDown') { ev.preventDefault(); selectNode(Math.min(P.nodes.length - 1, sel + 1)); }
             else if (ev.key === 'Delete' || ev.key === 'Backspace') { ev.preventDefault(); deleteNode(sel); }

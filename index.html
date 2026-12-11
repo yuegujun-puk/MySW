@@ -136,10 +136,15 @@
     <!-- 绝区零主题（新艾利都 · 绳网风格，只有深色版）：
          同样排在 mysw-core.css 之后；themeMode='zzz' 时 body 挂 zzz-theme。 -->
     <link rel="stylesheet" href="zzz-theme.css">
+    <link rel="stylesheet" href="wuwa-theme.css">
     <!-- DeepSeek 网页版主题（配色与几何取自官方开源的 chat-demo）：
          浅色 themeMode='ds' → body.ds-theme；深色 themeMode='ds-dark' → body.ds-theme.ds-dark-theme。
          同样必须排在 mysw-core.css 与其它主题之后。 -->
     <link rel="stylesheet" href="ds-theme.css">
+    <link rel="stylesheet" href="free-chat.css">
+    <!-- 自定义选中文本配色（设置 → 界面外观）：必须在所有主题之后、首屏之前生效，
+         否则换页会先闪一下主题自带的选区颜色。不开时一行 CSS 都不写。 -->
+    <script src="selection-color.js"></script>
     <script src="i18n.js"></script>
 </head>
 <body>
@@ -170,18 +175,45 @@
             catch (e) { return true; }
         }
         var CDN = 'https://cdn.jsdelivr.net/npm/';
+        /* 本地优先：vendor/ 里放的是与 CDN 完全相同的字节（下面 integrity 就是它们的校验值，
+           换库时记得两处一起换）。先读本站少一次跨域、断网 / CDN 被墙时也照常加载；
+           只有本地文件缺失（部署时漏了 vendor/）才由 onerror 回退到 CDN 那一份。 */
+        var FALLBACK = {};
         var list = [];
         if (on('boot-splash.js')) list.push({ src: 'boot-splash.js' });
-        if (on('highlight.min.js')) list.push({ src: CDN + '@highlightjs/cdn-assets@11.9.0/highlight.min.js', integrity: 'sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp' });
-        if (on('jszip.min.js')) list.push({ src: CDN + 'jszip@3.10.1/dist/jszip.min.js', integrity: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG' });
+        if (on('highlight.min.js')) list.push({
+            key: 'highlight', src: 'vendor/highlight.min.js',
+            fallback: CDN + '@highlightjs/cdn-assets@11.9.0/highlight.min.js',
+            integrity: 'sha384-F/bZzf7p3Joyp5psL90p/p89AZJsndkSoGwRpXcZhleCWhd8SnRuoYo4d0yirjJp'
+        });
+        if (on('jszip.min.js')) list.push({
+            key: 'jszip', src: 'vendor/jszip.min.js',
+            fallback: CDN + 'jszip@3.10.1/dist/jszip.min.js',
+            integrity: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG'
+        });
         if (!list.length) return;
+        list.forEach(function (it) { if (it.key) FALLBACK[it.key] = it; });
+        window.__libFallback = function (key) {
+            var it = FALLBACK[key];
+            if (!it || it.done || !it.fallback) return;
+            it.done = true;
+            var s = document.createElement('script');
+            s.src = it.fallback;
+            s.async = false;
+            s.crossOrigin = 'anonymous';
+            if (it.integrity) s.integrity = it.integrity;
+            document.head.appendChild(s);
+        };
         if (document.readyState === 'loading') {
             // 解析期：脚本经 document.write 写入，仍会阻塞解析直到执行完成，
             // 与静态引用完全一致；标签文本拼接书写，源码里不出现完整标签序列。
             var html = '';
             for (var i = 0; i < list.length; i++) {
-                html += '<scr' + 'ipt src="' + list[i].src + '"' +
-                    (list[i].integrity ? ' integrity="' + list[i].integrity + '" crossorigin="anonymous"' : '') +
+                /* SRI 只加在 CDN 那一份上：本地副本是自己部署的，若哪天换了版本
+                   却没同步改哈希，带着 integrity 会连本地也一起被浏览器拒掉。 */
+                var sri = (!list[i].key && list[i].integrity) ? ' integrity="' + list[i].integrity + '" crossorigin="anonymous"' : '';
+                html += '<scr' + 'ipt src="' + list[i].src + '"' + sri +
+                    (list[i].key ? ' onerror="window.__libFallback(\'' + list[i].key + '\')"' : '') +
                     '></scr' + 'ipt>';
             }
             document.write(html);
@@ -191,7 +223,8 @@
                 var s = document.createElement('script');
                 s.src = it.src;
                 s.async = false;
-                if (it.integrity) { s.integrity = it.integrity; s.crossOrigin = 'anonymous'; }
+                if (it.integrity && !it.key) { s.integrity = it.integrity; s.crossOrigin = 'anonymous'; }
+                if (it.key) s.onerror = function () { window.__libFallback(it.key); };
                 document.body.appendChild(s);
             });
         }
@@ -226,7 +259,12 @@
     </script>
 
 
-    <div class="app-container" id="app-container" role="application" aria-label="AI 角色聊天应用">
+    <div class="app-container" id="app-container" role="region" aria-label="AI 角色聊天应用">
+        <!-- 飞讯题头独立于会话滚动区；其余主题不显示。入口复用原有动作。 -->
+        <header id="wuwa-terminal-bar" hidden aria-label="飞讯终端">
+            <span class="wuwa-brand"><i id="wuwa-brand-icon" class="wuwa-sigil" aria-hidden="true"></i><span id="wuwa-brand-title" class="wuwa-terminal-title" data-no-i18n>飞讯</span></span>
+            <!-- 右侧由 applyThemeMode 移入原侧栏操作组；不复制按钮。 -->
+        </header>
         <!-- 移动端遮罩层 -->
         <div class="sidebar-overlay" id="sidebar-overlay"></div>
 
@@ -242,6 +280,7 @@
 
         <!-- 左侧边栏 -->
         <aside class="sidebar" id="sidebar" role="navigation" aria-label="角色列表导航">
+            <div id="contacts-splitter" role="separator" tabindex="0" aria-controls="sidebar" aria-orientation="vertical" aria-label="联系人栏宽度" aria-valuemin="64" aria-valuemax="560" aria-valuenow="280" title="拖动调整联系人栏；双击恢复主题默认宽度"></div>
             <!-- 这两处由 brand-customize.js 接管：用户可在「设置 → 界面外观 → 站点标识」
                  里换成自己的名字与图标（内置图标 / 网络地址 / 本地上传三选一）。 -->
             <div class="sidebar-header"><i class="ri-message-3-fill" id="sidebar-brand-icon"></i><span class="sidebar-title" id="sidebar-brand-title">短信</span>
@@ -268,7 +307,7 @@
                  append 进 .sidebar-footer，和「批量编辑 / 建群 / 加好友 / 设置」
                  挤在同一条 240px 的行里，全开时按钮被压扁、图标叠在一起。 -->
             <div class="sidebar-tools" id="sidebar-tools" role="toolbar" aria-label="扩展功能" hidden></div>
-            <div class="sidebar-footer">
+            <div class="sidebar-footer" id="sidebar-primary-actions" role="group" aria-label="角色管理与设置">
                 <button class="icon-btn" id="batch-edit-btn" title="批量编辑自定义角色" aria-label="批量编辑自定义角色"><i class="ri-checkbox-multiple-line"></i></button>
                 <button class="icon-btn" id="batch-export-btn" title="批量导出所选角色" aria-label="批量导出所选角色" hidden><i class="ri-file-zip-line"></i></button>
                 <button class="icon-btn" id="batch-delete-btn" title="批量删除所选角色" aria-label="批量删除所选角色" hidden><i class="ri-delete-bin-2-line"></i></button>
@@ -291,11 +330,11 @@
                     <button class="icon-btn" id="clear-chat-btn" style="width: 30px; height: 30px; font-size: 0.8em;" title="清空当前聊天记录" aria-label="清空当前聊天记录"><i class="ri-delete-bin-line"></i></button>
                 </div>
             </header>
-            <div id="offline-banner" class="offline-banner" hidden><i class="ri-wifi-off-line"></i> 离线模式：当前只能查看历史记录，AI 调用已暂停。</div>
+            <div id="offline-banner" class="offline-banner" role="status" hidden><i class="ri-wifi-off-line"></i> 离线模式：当前只能查看历史记录，AI 调用已暂停。</div>
             <div class="chat-search-bar" id="chat-search-bar">
                 <i class="ri-search-line"></i>
                 <input type="search" id="chat-search-input" placeholder="搜索当前对话..." aria-label="搜索当前对话">
-                <span id="chat-search-count">0/0</span>
+                <span id="chat-search-count" role="status">0/0</span>
                 <button class="icon-btn" id="chat-search-prev" title="上一条" aria-label="上一条搜索结果"><i class="ri-arrow-up-s-line"></i></button>
                 <button class="icon-btn" id="chat-search-next" title="下一条" aria-label="下一条搜索结果"><i class="ri-arrow-down-s-line"></i></button>
             </div>
@@ -305,6 +344,11 @@
                 <i class="ri-arrow-down-line"></i>
                 <span class="stb-badge" id="scroll-to-bottom-badge" hidden></span>
             </button>
+
+            <details id="chat-buffet-trace" class="buffet-trace" hidden>
+                <summary><i class="ri-restaurant-2-line" aria-hidden="true"></i><span>取餐记录</span><span id="chat-buffet-status" role="status" aria-live="polite"></span><i class="ri-arrow-down-s-line buffet-trace-chevron" aria-hidden="true"></i></summary>
+                <div id="chat-buffet-detail" class="buffet-trace-body"></div>
+            </details>
 
             <!-- 底部输入框 -->
             <footer class="chat-input-area" role="contentinfo">
@@ -317,7 +361,7 @@
                 
                 <!-- min-width: 0：flex 子项默认 min-width:auto，引用预览条里的
                      长文本（nowrap）会把它撑到超宽，把取消按钮顶出屏幕。 -->
-                <div style="display: flex; align-items: center; gap: 15px; width: 100%; min-width: 0;">
+                <div id="chat-input-row" style="display: flex; align-items: center; gap: 15px; width: 100%; min-width: 0;">
                     <img src="https://bbs-static.miyoushe.com/static/2026/04/15/be327f1009d12f3c869bad5b2123f639_5263501617436038412.jpg?x-oss-process=image/resize,s_150/quality,q_80/auto-orient,0/interlace,1/format,jpg" alt="我的头像" class="avatar" style="width: 35px; height: 35px;" id="input-avatar" role="button" tabindex="0" aria-label="更换我的头像">
                     
                     <div class="input-stack">
@@ -377,6 +421,45 @@
         </main>
     </div>
 
+    <!-- 与角色聊天并列的工作区；不复用角色输入框、消息 DOM 或提示词组装钩子。 -->
+    <template id="free-chat-template">
+    <section id="free-chat" aria-label="自由对话" hidden>
+        <header class="fc-top">
+            <h1><i class="ri-chat-1-line" aria-hidden="true"></i> 自由对话</h1>
+            <div class="fc-tools">
+                <select id="fc-history" aria-label="对话历史"><option value="">对话历史</option></select>
+                <button type="button" id="fc-new"><i class="ri-add-line" aria-hidden="true"></i> 新对话</button>
+                <button type="button" id="fc-settings" aria-label="系统设置" title="系统设置"><i class="ri-settings-4-line" aria-hidden="true"></i></button>
+            </div>
+        </header>
+        <main class="fc-main">
+            <div id="fc-log" role="log" aria-label="当前对话" aria-live="polite" hidden></div>
+            <div class="fc-compose">
+                <div id="fc-welcome">
+                    <i class="ri-chat-smile-2-line" aria-hidden="true"></i>
+                    <h2>今天想聊点什么？</h2>
+                    <p>直接提问，或告诉 AI 你希望它扮演谁。</p>
+                </div>
+                <form id="fc-form">
+                    <textarea id="fc-input" rows="2" aria-label="输入消息" placeholder="输入消息…" enterkeyhint="send"></textarea>
+                    <div class="fc-actions">
+                        <button id="fc-persona" type="button"><i class="ri-quill-pen-line" aria-hidden="true"></i> <span id="fc-prompt-label">对话设定</span></button>
+                        <button id="fc-delete" type="button" aria-label="删除本次对话" title="删除本次对话" hidden><i class="ri-delete-bin-line" aria-hidden="true"></i></button>
+                        <button id="fc-send" class="fc-primary" type="submit" disabled><i class="ri-arrow-up-line" aria-hidden="true"></i> 发送</button>
+                        <button id="fc-stop" class="fc-primary" type="button" hidden><i class="ri-stop-fill" aria-hidden="true"></i> 停止</button>
+                    </div>
+                </form>
+                <div class="fc-feedback">
+                    <span id="fc-status" role="status"></span>
+                    <button id="fc-retry" type="button" hidden>重新请求</button>
+                    <button id="fc-config" type="button" hidden>打开 AI 配置</button>
+                </div>
+                <p id="fc-storage-warning" role="alert" hidden>本机存储不可用或已满，更改可能无法保存。请先复制要保留的内容。</p>
+            </div>
+        </main>
+    </section>
+    </template>
+
     <!-- 联系人管理菜单 -->
     <div class="friend-context-menu" id="friend-context-menu">
         <div class="friend-menu-item" id="menu-toggle-pin">
@@ -413,11 +496,11 @@
     </div>
 
     <!-- 分组选择模态框 -->
-    <div class="modal-overlay" id="friend-group-modal">
+    <div class="modal-overlay" id="friend-group-modal" role="dialog" aria-modal="true" aria-labelledby="friend-group-modal-title" data-focus-dialog="#close-friend-group-modal">
         <div class="modal-content" style="width: 350px;">
             <div class="modal-header">
                 <h2 id="friend-group-modal-title">选择分组</h2>
-                <button class="close-modal" id="close-friend-group-modal"><i class="ri-close-line"></i></button>
+                <button type="button" class="close-modal" aria-label="关闭" id="close-friend-group-modal"><i class="ri-close-line"></i></button>
             </div>
             <div class="modal-body" id="friend-group-modal-body">
                 <div class="friend-group-list">
@@ -435,11 +518,11 @@
          原先用的是浏览器原生 prompt（连问两次：先输操作编号再输名字），
          样式不可控、手机上几乎无法操作，现改为独立的站内界面：
          列表里每个分组带「重命名 / 删除」按钮，底部一个「+ 新建分组」。 -->
-    <div class="modal-overlay" id="group-manager-modal">
+    <div class="modal-overlay" id="group-manager-modal" role="dialog" aria-modal="true" aria-labelledby="group-manager-heading" data-focus-dialog="#close-group-manager-modal">
         <div class="modal-content" style="width: 420px;">
             <div class="modal-header">
-                <h2><i class="ri-folder-settings-line"></i> 分组管理</h2>
-                <button class="close-modal" id="close-group-manager-modal"><i class="ri-close-line"></i></button>
+                <h2 id="group-manager-heading"><i class="ri-folder-settings-line"></i> 分组管理</h2>
+                <button type="button" class="close-modal" aria-label="关闭" id="close-group-manager-modal"><i class="ri-close-line"></i></button>
             </div>
             <div class="modal-body">
                 <div class="gm-hint">删除分组后，组内角色会自动移动到「默认」分组；「默认」分组不可删除、不可重命名。</div>
@@ -456,11 +539,11 @@
 
 
 
-    <div class="modal-overlay" id="shortcut-help-modal">
+    <div class="modal-overlay" id="shortcut-help-modal" role="dialog" aria-modal="true" aria-labelledby="shortcut-help-heading" data-focus-dialog="#close-shortcut-help-btn">
         <div class="modal-content" style="width: 420px;">
             <div class="modal-header">
-                <h2><i class="ri-keyboard-line"></i> 快捷键帮助</h2>
-                <button class="close-modal" id="close-shortcut-help-btn"><i class="ri-close-line"></i></button>
+                <h2 id="shortcut-help-heading"><i class="ri-keyboard-line"></i> 快捷键帮助</h2>
+                <button type="button" class="close-modal" aria-label="关闭" id="close-shortcut-help-btn"><i class="ri-close-line"></i></button>
             </div>
             <div class="modal-body">
                 <ul class="shortcut-list" id="shortcut-help-list">
@@ -476,18 +559,18 @@
     </div>
 
     <!-- AI 设置弹窗 -->
-    <div class="modal-overlay" id="ai-settings-modal">
+    <div class="modal-overlay" id="ai-settings-modal" role="dialog" aria-modal="true" aria-labelledby="ai-settings-heading" data-focus-dialog="#close-settings-btn" data-focus-return="#open-settings-btn">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>系统设置</h2>
+                <h2 id="ai-settings-heading">系统设置</h2>
                 <div class="settings-search-wrap">
                     <i class="ri-search-line"></i>
                     <input type="search" id="settings-search" placeholder="搜索设置项..." aria-label="搜索设置项">
                 </div>
-                <button class="close-modal" id="close-settings-btn"><i class="ri-close-line"></i></button>
+                <button type="button" class="close-modal" aria-label="关闭" id="close-settings-btn"><i class="ri-close-line"></i></button>
             </div>
             <div class="modal-body">
-                <div class="settings-tabs">
+                <div class="settings-tabs" role="tablist" aria-label="设置分类">
                     <button class="tab-button active" data-tab="api">AI 配置</button>
                     <button class="tab-button" data-tab="appearance">界面外观</button>
                     <button class="tab-button" data-tab="chat">聊天设置</button>
@@ -597,6 +680,50 @@
                             <b>DeepSeek 的联网搜索不是请求头</b>：一是在 Chat Completions 里声明服务端工具 <code>deepseek_web_search</code>（V4.1-Flash 等模型支持，服务端自己搜），二是独立接口 <code>POST /v1/tools/search</code> / <code>/v1/tools/fetch</code>（Bearer 鉴权，按成功请求计费）。如果某个中转把搜索做成请求头开关，才填在这里。
                         </p>
                     </div>
+                    <!-- 客户端标识（UA / 会话 ID）：只认 Codex / DSH / ZCode 这类客户端的站点，
+                         靠一组「特征头」混过去；真实 User-Agent 浏览器改不了，下面写清了原因。 -->
+                    <div class="form-group">
+                        <label for="api-ua-profile">客户端标识（UA）<span style="font-weight:400;color:#888;">（可选）</span></label>
+                        <p style="font-size:0.78em;color:#888;margin:4px 0 8px;line-height:1.75;">
+                            有的站点只对「自家 CLI / Agent」放行，有的只是想让上游账单里的客户端名干净一点。选一个预设会自动填好 UA 串与配套特征头，也可以自己改。<b>对所有站点与后台小任务一起生效。</b>
+                        </p>
+                        <p style="font-size:0.78em;color:#c9a45c;margin:0 0 8px;line-height:1.75;background:rgba(230,199,138,.06);border-left:2px solid #6b5a2e;padding:6px 8px;border-radius:0 6px 6px 0;">
+                            <b>真正的 <code>User-Agent</code> 改不了。</b>Fetch 规范把它列为脚本禁止修改的请求头，浏览器会直接丢掉（服务端收到的仍是 Chrome 自己的 UA）。
+                            这里发出去的是 <code>X-User-Agent</code> 加上 <code>originator</code> / <code>version</code> / <code>session_id</code> 这类附加头：
+                            只校验这些头的站点能过；硬校验真实 UA 的站点，只能配合本地反代，或者干脆用桌面客户端。
+                        </p>
+                        <select id="api-ua-profile">
+                            <option value="none">不伪装（浏览器默认）</option>
+                            <option value="codex">Codex CLI</option>
+                            <option value="codex-desktop">Codex 桌面端</option>
+                            <option value="claude-code">Claude Code</option>
+                            <option value="gemini-cli">Gemini CLI</option>
+                            <option value="zcode">ZCode（智谱 / Z.ai）</option>
+                            <option value="cursor">Cursor</option>
+                            <option value="dsh">DeepSeek Harness（dsh）</option>
+                            <option value="custom">自定义（只发 X-User-Agent）</option>
+                        </select>
+                        <input type="text" id="api-ua-value" maxlength="220" spellcheck="false" placeholder="codex_cli_rs/0.118.0 (Mac OS 26.3.1; arm64) iTerm.app/3.6.9" style="margin-top:8px;">
+                        <p style="font-size:0.74em;color:#7f8492;margin:4px 0 0;line-height:1.6;">
+                            预设串来自各客户端真实抓包 / 源码，版本号可能已过时，按需改。Gemini CLI 的 UA 里可以用 <code>{{model}}</code> 占位，发送时会替换成当前模型名。
+                        </p>
+                        <label for="api-session-id-enabled" style="display:flex;align-items:flex-start;gap:8px;margin-top:10px;font-size:0.85em;color:#c9ccd6;line-height:1.6;cursor:pointer;">
+                            <input type="checkbox" id="api-session-id-enabled" style="width:auto;height:auto;margin-top:3px;flex:none;">
+                            <span>附带会话 ID：<code>session_id</code> 头（Codex 类预设会同时带 <code>conversation_id</code>）</span>
+                        </label>
+                        <div id="api-session-id-row" style="display:none;gap:8px;margin-top:8px;align-items:center;flex-wrap:wrap;">
+                            <select id="api-session-id-mode" style="width:150px;flex:0 0 150px;">
+                                <option value="fixed">固定一个</option>
+                                <option value="request">每次随机</option>
+                            </select>
+                            <input type="text" id="api-session-id-value" spellcheck="false" placeholder="留空会自动生成" style="flex:1 1 180px;width:auto;min-width:0;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.85em;">
+                            <button class="btn btn-outline btn-sm" type="button" id="api-session-id-regen" title="换一个新的会话 ID" style="flex:0 0 auto;white-space:nowrap;">重新生成</button>
+                        </div>
+                        <p style="font-size:0.74em;color:#7f8492;margin:6px 0 0;line-height:1.7;">
+                            这些头会额外触发一次 CORS 预检。如果某个站点开了之后反而连不上，说明它的跨域白名单不认这些字段——切回「不伪装」即可。
+                            上面的「自定义请求头」优先级更高，写同名头会覆盖这里的值。
+                        </p>
+                    </div>
                     <div class="form-group ep-block" style="border-top: 1px dashed #444; padding-top: 15px;">
                         <label>站点列表与请求顺序</label>
                         <p style="font-size: 0.8em; color: #888; margin-bottom: 8px;">
@@ -605,6 +732,9 @@
                         <div id="endpoint-list" class="ep-list"></div>
                         <p id="endpoint-list-empty" class="ep-hint" hidden>还没有站点配置，点上方「新建站点」添加一个。</p>
                     </div>
+                    <!-- 这一格只留给「获取模型 / 选模型」这类就地反馈。
+                         「测试连接」的结果改到弹窗底部按钮上方（#test-connection-result），
+                         免得用户点了底部按钮还要往回滚一屏才看到结果。 -->
                     <div id="test-result" class="test-result"></div>
                     <div class="form-group" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
                         <h3 style="margin-bottom: 12px; color: #e6c78a;"><i class="ri-sliders-line"></i> 生成参数</h3>
@@ -624,8 +754,10 @@
                                     <option value="low">低 low</option>
                                     <option value="medium">中 medium</option>
                                     <option value="high">高 high</option>
+                                    <option value="xhigh">更高 xhigh</option>
+                                    <option value="max">最高 max</option>
                                 </select>
-                                <p id="api-reasoning-hint" style="font-size: 0.72em; color: #7a7f8c; margin: 6px 0 0;">不认这个参数的接口会忽略它；报错就换回「不设置」。选了具体强度后，下面会出现思考预算。</p>
+                                <p id="api-reasoning-hint" style="font-size: 0.72em; color: #7a7f8c; margin: 6px 0 0;">更高 xhigh / 最高 max 只有较新的模型认（如 GPT-5.1-Codex-Max、GPT-5.6）；旧型号报错时会自动去掉强度重试一次。选了具体强度后，下面会出现思考预算。</p>
                             </div>
                             <div>
                                 <label for="api-top-p">核采样 topP</label>
@@ -660,7 +792,7 @@
                         </div>
                         <div id="api-reasoning-budget-wrap" style="margin-top: 10px;" hidden>
                             <label for="api-reasoning-budget">思考预算 tokens（可选）</label>
-                            <p style="font-size: 0.75em; color: #888; margin: 3px 0;">留空就按强度自动折算：极低 1k / 低 2k / 中 8k / 高 24k。这个数字只有 Claude（<code>thinking.budget_tokens</code>）和 Gemini（<code>thinkingConfig.thinkingBudget</code>）用得上；OpenAI 系只认上面的强度名。填了但模型不支持，接口可能会报错，那时留空即可。</p>
+                            <p style="font-size: 0.75em; color: #888; margin: 3px 0;">留空就按强度自动折算：极低 1k / 低 2k / 中 8k / 高 24k / 更高 28k / 最高 32k。这个数字只有 Claude（<code>thinking.budget_tokens</code>）和 Gemini（<code>thinkingConfig.thinkingBudget</code>）用得上；OpenAI 系只认上面的强度名。填了但模型不支持，接口可能会报错，那时留空即可。</p>
                             <input type="number" id="api-reasoning-budget" placeholder="留空按强度自动" min="0" max="64000" step="512">
                             <p style="font-size: 0.72em; color: #7a7f8c; margin: 6px 0 0;">Claude 开思考时会自动把 temperature 让回 1，并按「预算 + 1024」抬够 max_tokens；勾了「跳过思考，直接回答」时，以这里的设置为准。</p>
                         </div>
@@ -889,6 +1021,10 @@
                     <div class="form-group" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
                         <h3 style="margin-bottom: 8px; color: #e6c78a;"><i class="ri-database-2-line"></i> 缓存优化</h3>
                         <div id="cache-opt-host"></div>
+                        <h4 style="margin: 18px 0 8px; color: #e6c78a;"><i class="ri-pulse-line"></i> 缓存命中率</h4>
+                        <div id="cache-stats-box">
+                            <p class="co-hint">正在加载缓存统计…若长时间停在这句，说明「缓存优化」模块没有加载：请到「设置 → 导入导出 → 加载 JS 文件设置」确认「缓存优化」已勾选，再到「设置 → 更多 → 刷新网站」用第 3 档绕过缓存刷新一次。</p>
+                        </div>
                     </div>
                 </div>
 
@@ -946,7 +1082,7 @@
                          各主题的皮分别由 sr-theme.css / zzz-theme.css / ds-theme.css 提供。 -->
                     <div class="form-group" id="theme-picker-box" style="margin-bottom: 15px;">
                         <label>界面主题</label>
-                        <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">点一下就换，主站和论坛同步生效。星铁、绝区零、DeepSeek 三套是整站换肤（版式、气泡、按钮一起变，DeepSeek 有浅色/深色两版）。最后一张「自定义」可以手搓专属配色与聊天背景：点卡片直接使用，点右上角小笔进入主题工坊。</p>
+                        <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">点一下就换，主站和论坛同步生效。星铁、绝区零、鸣潮、DeepSeek是整站换肤（版式、气泡、按钮一起变，DeepSeek 有浅色/深色两版）。最后一张「自定义」可以手搓专属配色与聊天背景：点卡片直接使用，点右上角小笔进入主题工坊。</p>
                         <div class="theme-cards" role="radiogroup" aria-label="界面主题">
                             <button type="button" class="theme-card" data-theme="dark" role="radio" aria-checked="false">
                                 <span class="theme-swatch" style="--sw1:#1a1c23;--sw2:#e6c78a"></span>
@@ -968,6 +1104,10 @@
                                 <span class="theme-swatch" style="--sw1:#0e0e10;--sw2:#aed437"></span>
                                 <b>绝区零</b><small>绳网·深色</small>
                             </button>
+                            <button type="button" class="theme-card" data-theme="wuwa" role="radio" aria-checked="false">
+                                <span class="theme-swatch" style="--sw1:#393c4b;--sw2:#eddaa1"></span>
+                                <b>鸣潮</b><small>飞讯终端</small>
+                            </button>
                             <button type="button" class="theme-card" data-theme="ds" role="radio" aria-checked="false">
                                 <span class="theme-swatch" style="--sw1:#ffffff;--sw2:#3964fe"></span>
                                 <b>DeepSeek</b><small>白底·蓝按钮</small>
@@ -983,16 +1123,39 @@
                             </button>
                         </div>
                     </div>
-                    <div class="form-group" style="margin-bottom: 15px;">
-                        <h3 style="margin: 0 0 8px; color: #e6c78a;"><i class="ri-pulse-line"></i> 缓存命中率</h3>
-                        <div id="cache-stats-box">
-                            <p class="co-hint">正在加载缓存统计…若长时间停在这句，说明「缓存优化」模块没有加载：请到「设置 → 导入导出 → 加载 JS 文件设置」确认「缓存优化」已勾选，再到「设置 → 更多 → 刷新网站」用第 3 档绕过缓存刷新一次。</p>
-                        </div>
-                    </div>
                     <div class="form-group">
                         <label for="accent-color-picker">自定义主题色</label>
                         <p style="font-size: 0.8em; color: #888; margin-bottom: 8px;">用于侧边栏高亮、发送按钮、消息气泡等强调色。</p>
                         <input type="color" id="accent-color-picker" value="#e6c78a" style="width: 100%; height: 42px; padding: 4px; background: #2a2a2a; border: 1px solid #444; border-radius: 6px;">
+                    </div>
+
+                    <!-- 选中文本配色：各主题自带一套 ::selection（星铁金、绝区零荧光绿），
+                         这里让用户自己覆写。不启用时完全跟随主题，改完即时生效并存在本机。 -->
+                    <div class="form-group sel-style-box" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
+                        <label><i class="ri-mark-pen-line"></i> 选中文本配色</label>
+                        <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">
+                            鼠标拖选文字时的高亮底色与文字颜色。默认跟随当前主题（星铁是金色、绝区零是荧光绿、DeepSeek 是蓝色），
+                            想固定成自己的配色就打开下面的开关。
+                        </p>
+                        <div class="sel-row">
+                            <label class="sel-color-item" for="selection-bg-picker">
+                                <span>高亮底色</span>
+                                <input type="color" id="selection-bg-picker" value="#e6c78a">
+                            </label>
+                            <label class="sel-color-item" for="selection-text-picker">
+                                <span>文字颜色</span>
+                                <input type="color" id="selection-text-picker" value="#1a1c23">
+                            </label>
+                        </div>
+                        <label class="sel-switch">
+                            <input type="checkbox" id="selection-custom-enabled">
+                            <span>启用自定义选中配色</span>
+                        </label>
+                        <div class="sel-preview" id="selection-preview">用鼠标拖选这句话，看现在的选中效果 · <em>Selection preview</em></div>
+                        <div class="sel-actions">
+                            <button type="button" class="btn btn-outline btn-sm" id="selection-reset-btn"><i class="ri-restart-line"></i> 恢复跟随主题</button>
+                            <span class="sel-status" id="selection-status">当前：跟随主题</span>
+                        </div>
                     </div>
 
                     <div class="form-group" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
@@ -1127,7 +1290,7 @@
                     <div class="form-group motion-mode-settings" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
                         <label>动效模式</label>
                         <p style="font-size: 0.85em; color: #888; margin-bottom: 10px;">
-                            兼容模式不只是关动画：磨砂模糊、常驻合成层、大面积阴影、固定背景与 JS 平滑滚动也会一起停掉 —— 低端机真正掉帧的往往就是这些静止开销。？？？模式会换成更高级的弹性动效：弹窗从被点的那个按钮里顺滑展开，关闭时再缩回同一个按钮；标签页弹性滑动、聊天界面错落入场、新消息按方向滑入。全部是「播一次就停」的动效，静止时不占用 GPU，因此不会像旧版那样把页面拖卡。
+                            兼容模式关闭动画、磨砂与平滑滚动，适合低功耗设备。开启？？？模式后，切换角色、展开设置、打开弹窗和收到消息时都有动效；保存设置后，论坛的导航、帖子与私信也会使用相同等级。系统开启「减少动态效果」时会减少动画。
                         </p>
                         <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; margin-bottom: 10px;">
                             <input type="checkbox" id="enable-compatibility-mode" style="width: 18px; height: 18px;">
@@ -1607,26 +1770,26 @@
                             </p>
 
                             <div class="set-fold-section">
-                                <div class="set-fold-section-head"><i class="ri-magic-line"></i> 聊天增强（酒馆同款）</div>
+                                <div class="set-fold-section-head"><i class="ri-magic-line"></i> 聊天行为</div>
                                 <div id="feature-flag-list" style="display: grid; gap: 12px;">
                             <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;">
                                 <input type="checkbox" data-feature-flag="swipeVariants" checked style="width:17px;height:17px;margin-top:2px;accent-color:#e6c78a;flex:0 0 auto;">
                                 <span style="line-height:1.6;min-width:0;">
-                                    <b style="color:#dcdce0;font-weight:600;">消息滑动（多版本回复）</b><br>
+                                    <b style="color:#dcdce0;font-weight:600;">重新回答时保留旧回复</b><br>
                                     <small style="color:#8c8c94;">「重新回答」生成新版本而不是覆盖旧的，气泡下方用 ‹ 2/3 › 左右切。关掉后回到原来的覆盖行为。</small>
                                 </span>
                             </label>
                             <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;">
                                 <input type="checkbox" data-feature-flag="ctxTokenBar" checked style="width:17px;height:17px;margin-top:2px;accent-color:#e6c78a;flex:0 0 auto;">
                                 <span style="line-height:1.6;min-width:0;">
-                                    <b style="color:#dcdce0;font-weight:600;">上下文 Token 预估条</b><br>
-                                    <small style="color:#8c8c94;">输入框上方那行「上下文 ≈ N tokens」，以及配套的「冻结管理」。关掉后不再显示（冻结名单仍保留）。</small>
+                                    <b style="color:#dcdce0;font-weight:600;">显示预计发送给 AI 的文本量（Token）</b><br>
+                                    <small style="color:#8c8c94;">在输入框上方查看估算值。点「冻结管理」可选择哪些消息不发给 AI；关闭只隐藏这行，已排除的消息仍不会发送。</small>
                                 </span>
                             </label>
                             <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;">
                                 <input type="checkbox" data-feature-flag="altGreetings" checked style="width:17px;height:17px;margin-top:2px;accent-color:#e6c78a;flex:0 0 auto;">
                                 <span style="line-height:1.6;min-width:0;">
-                                    <b style="color:#dcdce0;font-weight:600;">多开场白随机</b><br>
+                                    <b style="color:#dcdce0;font-weight:600;">新对话随机选开场白</b><br>
                                     <small style="color:#8c8c94;">新对话从「主开场白 + 角色卡里的备用开场白」里随机抽一条，并给「换个开场白」按钮。关掉后只用主开场白。</small>
                                 </span>
                             </label>
@@ -1640,14 +1803,14 @@
                             <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;">
                                 <input type="checkbox" data-feature-flag="chatVars" checked style="width:17px;height:17px;margin-top:2px;accent-color:#e6c78a;flex:0 0 auto;">
                                 <span style="line-height:1.6;min-width:0;">
-                                    <b style="color:#dcdce0;font-weight:600;">变量与状态栏</b><br>
+                                    <b style="color:#dcdce0;font-weight:600;">在聊天中使用变量并显示状态栏</b><br>
                                     <small style="color:#8c8c94;">聊天区顶部的状态栏、{{getvar}} 等宏、AI 回复里的变量指令。关掉后宏不再展开、指令当普通文字显示、状态栏隐藏。想连脚本都不下载，去「加载 JS 文件设置」关掉「变量与状态栏」。</small>
                                 </span>
                             </label>
                             <label style="display:flex;gap:10px;align-items:flex-start;cursor:pointer;">
                                 <input type="checkbox" data-feature-flag="groupAuto" checked style="width:17px;height:17px;margin-top:2px;accent-color:#e6c78a;flex:0 0 auto;">
                                 <span style="line-height:1.6;min-width:0;">
-                                    <b style="color:#dcdce0;font-weight:600;">群聊自动模式（总开关）</b><br>
+                                    <b style="color:#dcdce0;font-weight:600;">允许各群使用自动模式</b><br>
                                     <small style="color:#8c8c94;">关掉后所有群聊立即回到「按活跃度随机挑人」，各群自己的「自动模式」勾选仍保留。</small>
                                 </span>
                             </label>
@@ -1772,11 +1935,9 @@
                             <span style="font-size: 0.7em; color: #f0b27a; border: 1px solid #f0b27a; border-radius: 999px; padding: 1px 8px;">实验性</span>
                         </label>
                         <p style="font-size: 0.85em; color: #aaa; margin-top: 6px; line-height: 1.6;">
-                            开启后，主对话<b style="color:#e6c78a;">只发最近几轮</b>给模型。更早的记录不上桌，但模型知道自己手上少了什么 ——
-                            当它觉得需要（你说「上次」「之前提过」）时，会自己调用检索工具去本机记录里取那几段回来。<br>
-                            <span style="color:#f0b27a;">代价：</span>要多一次请求判断「要不要查」，回复会慢一点点；
-                            模型不老实、或者中转站不支持工具调用时会自动退回普通模式（只是白等一小会儿）。<br>
-                            <span style="color:#8fd694;">好处：</span>长对话的 token 花费大幅下降，而且不会因为上下文太长被模型「忘掉中间」。
+                            开启后，主对话先发最近几轮和旧记录的日期索引。需要回忆旧细节时，模型可以按关键词查找。<br>
+                            展开聊天输入框上方的「取餐记录」，能看到发了哪些近期消息、搜了什么、哪些片段送回了模型。<br>
+                            查找可能增加请求；接口不支持工具调用时，自动按普通历史上下文回复。
                         </p>
 
                         <div id="chat-buffet-options" style="margin-top: 12px; padding: 10px; background: rgba(255,255,255,0.03); border: 1px dashed #555; border-radius: 8px; display: none; flex-direction: column; gap: 8px;">
@@ -1790,9 +1951,8 @@
                             </div>
                             <p style="font-size:0.78em; color:#999; line-height:1.6; margin:0;">
                                 <i class="ri-information-line"></i>
-                                检索只在<b>本机</b>进行，只查当前角色名下的对话（模型可以显式要求翻其他角色）；
-                                被「冻结」的消息不会出现在检索结果里。工具调用走的是标准 function calling，
-                                OpenAI / Claude / Gemini 三种协议都支持。
+                                只在本机检索当前角色名下的对话，跳过冻结和已随本轮发送的消息；只有命中的文本片段会补发给模型。
+                                取餐记录只在当前页面保留，刷新后清空，不写入聊天存档。
                             </p>
                         </div>
                     </div>
@@ -2234,14 +2394,14 @@
                         </div>
                         
                         <!-- 记忆档案区域 -->
-                        <div class="form-group" style="margin-top: 25px; border-top: 1px solid #444; padding-top: 20px;">
-                            <h3 style="margin-bottom: 15px; color: #e6c78a;"><i class="ri-file-list-line"></i> 记忆档案</h3>
-                            <p style="font-size: 0.85em; color: #aaa; margin-bottom: 15px;">
+                        <div class="form-group" style="margin-top: 25px; border-top: 1px solid var(--border-color); padding-top: 20px;">
+                            <h3 style="margin-bottom: 15px; color: var(--accent-gold);"><i class="ri-file-list-line"></i> 记忆档案</h3>
+                            <p style="font-size: 0.85em; color: var(--text-secondary); margin-bottom: 15px;">
                                 查看和管理 AI 在对话中记住的关于你的事情。你可以编辑或删除这些记忆。
                             </p>
                             
                             <div class="memory-archive-actions" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-                                <input type="search" id="memory-filter-input" placeholder="按标签/内容筛选记忆" style="flex:1; min-width:180px;">
+                                <input type="search" id="memory-filter-input" aria-label="按标签或内容筛选记忆" placeholder="按标签/内容筛选记忆" style="flex:1; min-width:180px;">
                                 <select id="memory-time-filter" style="max-width:160px;"><option value="all">全部时间</option><option value="7d">最近 7 天</option><option value="30d">最近 30 天</option><option value="permanent">永久记忆</option></select>
                                 <button class="btn btn-outline btn-sm memory-archive-action" id="add-memory-btn"><i class="ri-add-line"></i> 手动添加</button>
                                 <button class="btn btn-outline btn-sm memory-archive-action" id="merge-memory-btn"><i class="ri-git-merge-line"></i> 融合相似</button>
@@ -2251,7 +2411,7 @@
                             </div>
                             <div id="memory-profile-list" style="display: flex; flex-direction: column; gap: 10px; max-height: 400px; overflow-y: auto;">
                                 <!-- 动态生成记忆列表 -->
-                                <p style="color: #888; font-style: italic; text-align: center; padding: 20px;">暂无记忆档案</p>
+                                <p style="color: var(--text-secondary); font-style: italic; text-align: center; padding: 20px;">暂无记忆档案</p>
                             </div>
                         </div>
                 </div>
@@ -2311,8 +2471,29 @@
                 </div>
                 <!-- 实验室 Tab -->
                 <div id="tab-laboratory" class="tab-content">
+                    <div class="lab-directory" id="lab-directory" hidden>
+                        <div id="lab-browse">
+                            <div class="lab-directory-head">
+                                <h3><i class="ri-flask-line" aria-hidden="true"></i> 实验室功能目录</h3>
+                                <span id="lab-count" role="status" aria-live="polite" aria-atomic="true"></span>
+                            </div>
+                            <div class="lab-search-box">
+                                <i class="ri-search-line" aria-hidden="true"></i>
+                                <input type="search" id="lab-search" autocomplete="off" placeholder="搜索所有分组，例如：下棋、开屏、生图" aria-label="搜索实验室功能" aria-controls="lab-entries">
+                            </div>
+                            <div id="lab-entries"></div>
+                            <div class="lab-empty" id="lab-empty" hidden>
+                                <strong>没有找到匹配的实验室功能</strong>
+                                <p>试试更短的词。部分功能需要先在「导入导出 → 加载 JS 文件设置」中启用并刷新。</p>
+                                <button type="button" id="lab-reset" class="btn btn-outline btn-sm">清空搜索</button>
+                            </div>
+                        </div>
+                        <div class="lab-detail-nav" id="lab-detail-nav" hidden>
+                            <button type="button" id="lab-back"><i class="ri-arrow-left-line" aria-hidden="true"></i> 返回功能目录</button>
+                            <span id="lab-detail-group"></span>
+                        </div>
+                    </div>
                     <div class="form-group laboratory-panel">
-                        <h3><i class="ri-flask-line"></i> 实验室</h3>
                         <label class="laboratory-switch" data-requires-module="laboratory-3d.js">
                             <input type="checkbox" id="enable-3d-lab">
                             <span><strong>3D？！</strong><small>在聊天界面显示可拖拽的 GLB 角色模型；AI 思考和回复时会尝试播放模型内置动作。</small></span>
@@ -2533,8 +2714,9 @@
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
                                 <button class="btn btn-primary" type="button" id="open-icefire-btn"><i class="ri-fire-line"></i> 进入森林</button>
                                 <button class="btn btn-outline" type="button" id="open-icefire-workshop-btn"><i class="ri-brush-line"></i> 创意工坊</button>
+                                <a class="btn btn-outline" href="icefire-market.html" id="open-icefire-market-btn"><i class="ri-store-2-line"></i> 关卡市场</a>
                             </div>
-                            <p class="laboratory-hint">本功能体积较大，<b>默认不加载</b>：请到「设置 → 导入导出 → 加载 JS 文件设置」里勾选「森林冰火人」并刷新后，这个按钮才会生效。共三关，难度递进；宝石是加分项，不拿也能通关。想自己做关卡，再勾选「冰火人工坊」（同样默认不加载）：做好的关会出现在游戏的选关条里，也能导出成 JS 发给朋友。</p>
+                            <p class="laboratory-hint">本功能体积较大，<b>默认不加载</b>：请到「设置 → 导入导出 → 加载 JS 文件设置」里勾选「森林冰火人」并刷新后，这个按钮才会生效。共三关，难度递进；宝石是加分项，不拿也能通关。想自己做关卡，再勾选「冰火人工坊」（同样默认不加载）：做好的关会出现在游戏的选关条里，也能导出成 JS 发给朋友。不想自己做就去<b>关卡市场</b>逛现成的，点一下直接导进工坊，回这里就能玩。</p>
                         </div>
                     </div>
 
@@ -2619,7 +2801,7 @@
                             <span><strong>AI 直播间</strong><small>开一场本地模拟的直播：你或某个 AI 角色当主播，AI 观众发弹幕、送礼物、上麦连麦。画面、弹幕、礼物全部在本机浏览器内完成，没有推流服务器。</small></span>
                         </label>
                         <div class="laboratory-options">
-                            <p class="laboratory-hint">开播方式：前置 / 后置摄像头、屏幕共享、虚拟画面（无摄像头也能播），或者直接让 AI 角色开播。弹幕与礼物反应由每个 AI 按自己的性格生成；退出直播间后 AI 行为立即停止，不会在后台空转。</p>
+                            <p class="laboratory-hint">可以用摄像头、虚拟画面或 AI 角色开播。屏幕共享需要浏览器支持；大多数手机浏览器不能共享屏幕，可改用电脑。</p>
                             <div style="display:flex; gap:10px; flex-wrap:wrap;">
                                 <button class="btn btn-primary" type="button" id="open-live-room-btn"><i class="ri-live-line"></i> 进入 AI 直播间</button>
                             </div>
@@ -2642,11 +2824,19 @@
                     </div>
                 </div>
 
-                <!-- 更多：文档、作者主页与问题反馈 -->
+                <!-- 更多：独立工具、文档、作者主页与问题反馈 -->
                 <div id="tab-more" class="tab-content">
                     <div class="form-group">
                         <h3 style="margin-bottom: 8px; color: #e6c78a;"><i class="ri-more-line"></i> 更多</h3>
-                        <p style="font-size: 0.85em; color: #aaa; margin-bottom: 14px;">文档、作者主页和问题反馈都放在这里。</p>
+                        <p style="font-size: 0.85em; color: #aaa; margin-bottom: 14px;">独立工具、文档、作者主页和问题反馈都放在这里。</p>
+                        <fieldset id="chat-mode-picker" aria-describedby="chat-mode-help">
+                            <legend>聊天模式</legend>
+                            <div class="fc-mode-options">
+                                <label><input type="radio" id="chat-mode-role" name="mysw-chat-mode" value="role" checked><span><strong>1 · 角色聊天</strong><small>从联系人开始单聊或群聊，沿用角色卡和原有设定。</small></span></label>
+                                <label><input type="radio" id="chat-mode-free" name="mysw-chat-mode" value="free"><span><strong>2 · 自由对话</strong><small>发送第一条消息才创建对话。默认没有角色提示词。</small></span></label>
+                            </div>
+                            <p id="chat-mode-help">立即生效，关闭设置即可聊天。两种模式的记录分开保存。</p>
+                        </fieldset>
                         <div class="form-group" id="more-language" style="border-bottom: 1px dashed #444; padding-bottom: 15px; margin-bottom: 15px;">
                             <h4><i class="ri-translate-2"></i> 界面语言 · Language</h4>
                             <p style="font-size: 0.85em; color: #aaa; margin-bottom: 10px;">选择网站界面语言。角色卡的人设提示词保持中文原文;选 English 后打开角色卡,可用你自己配置的 API 翻译成英文,中英文并存显示。</p>
@@ -2680,19 +2870,39 @@
                             </button>
                         </div>
                         <div class="more-links">
+                            <a class="more-link" id="codelab-open" href="code/">
+                                <i class="ri-code-s-slash-line"></i>
+                                <span><strong>Code 工作台</strong><small>用 AI 编辑项目文件、实时预览和导出代码</small></span>
+                                <em>打开</em>
+                            </a>
+                            <a class="more-link" id="codelab-projects" href="code/?projects=1">
+                                <i class="ri-folders-line"></i>
+                                <span><strong>管理 Code 项目</strong><small>在工作台中切换普通项目和用户代码空间</small></span>
+                                <em>打开</em>
+                            </a>
                             <a class="more-link" href="official-site/index.html" target="_blank" rel="noopener">
                                 <i class="ri-global-line"></i>
                                 <span><strong>官方网站</strong><small>功能一览、预置角色、界面预览与社区入口，可以直接发给朋友看</small></span>
                                 <em>打开</em>
                             </a>
+                            <a class="more-link" href="image-studio.html" target="_blank" rel="noopener">
+                                <i class="ri-image-add-line" aria-hidden="true"></i>
+                                <span><strong>AI 生图</strong><small>连接自己的生图服务，用文字描述生成图片</small></span>
+                                <em>去生图</em>
+                            </a>
                             <a class="more-link" href="production/index.html" target="_blank" rel="noopener">
-                                <i class="ri-id-card-line"></i>
-                                <span><strong>角色卡工坊</strong><small>告诉 AI「这是哪部作品的谁」，或填一份 OC 设定，就能写出人设与一屏开场白；可保存到本站、导出 JSON，或带去 WorkBuddy 继续改</small></span>
+                                <i class="ri-profile-line" aria-hidden="true"></i>
+                                <span><strong>角色卡工坊</strong><small>告诉 AI「这是哪部作品的谁」，或填一份 OC 设定，就能写出人设与一屏开场白；可保存到本站、导出 JSON，或导出通用 Agent 任务单继续改</small></span>
                                 <em>去做卡</em>
                             </a>
                             <a class="more-link" href="plugin-marketplace.html" target="_blank" rel="noopener">
-                                <i class="ri-puzzle-line"></i>
+                                <i class="ri-store-2-line" aria-hidden="true"></i>
                                 <span><strong>插件市场</strong><small>主站开着时点「一键导入」即可直接装进本站，也可下载 .js 手动导入</small></span>
+                                <em>打开</em>
+                            </a>
+                            <a class="more-link" href="author.html" target="_blank" rel="noopener noreferrer">
+                                <i class="ri-user-line" aria-hidden="true"></i>
+                                <span><strong>作者个人网站</strong><small>月蛊菌的作品与联络方式</small></span>
                                 <em>打开</em>
                             </a>
                             <a class="more-link" href="legal.html" target="_blank" rel="noopener">
@@ -2827,7 +3037,8 @@
                         </div>
 
                         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px;">
-                            <label class="btn btn-outline" for="plugin-import-input" style="cursor:pointer;"><i class="ri-upload-2-line"></i> 导入插件（JS / ZIP）</label>
+                            <button type="button" class="btn btn-outline" onclick="document.getElementById('plugin-import-input').click()"><i class="ri-upload-2-line" aria-hidden="true"></i> 导入插件（JS / ZIP）</button>
+                            <a class="btn btn-outline" href="plugin-marketplace.html" target="_blank" rel="noopener">浏览插件市场（新标签页）</a>
                             <input type="file" id="plugin-import-input" accept=".js,.zip,text/javascript,application/zip" hidden>
                         </div>
 
@@ -2880,11 +3091,14 @@
                     </div>
                 </div>
             <div class="modal-footer" style="flex-wrap: wrap; gap: 15px;">
+                <!-- 「测试连接」的结果直接贴在按钮正上方：footer 是固定的，滚到哪都看得见。
+                     取空时 :empty 隐藏，不占位置。 -->
+                <div id="test-connection-result" class="test-result test-result-inline" role="status" aria-live="polite"></div>
                 <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                     <button class="btn btn-secondary" id="reset-settings-btn"><i class="ri-refresh-line"></i> 恢复默认</button>
                 </div>
                 <div style="display: flex; gap: 10px; margin-left: auto;">
-                    <button class="btn btn-test" id="test-connection-btn" style="display: none;"><i class="ri-flashlight-line"></i> 测试连接</button>
+                    <button class="btn btn-test" id="test-connection-btn" type="button"><i class="ri-flashlight-line"></i> 测试连接</button>
                     <button class="btn btn-primary" id="save-settings-btn"><i class="ri-check-line"></i> 保存设置</button>
                 </div>
             </div>
@@ -2892,11 +3106,11 @@
     </div>
 
     <!-- 添加好友弹窗 -->
-    <div class="modal-overlay add-friend-modal" id="add-friend-modal">
+    <div class="modal-overlay add-friend-modal" id="add-friend-modal" role="dialog" aria-modal="true" aria-labelledby="add-friend-heading" data-focus-dialog="#close-add-friend-btn">
         <div class="modal-content">
             <div class="modal-header">
-                <h2>添加好友</h2>
-                <button class="close-modal" id="close-add-friend-btn"><i class="ri-close-line"></i></button>
+                <h2 id="add-friend-heading">添加好友</h2>
+                <button type="button" class="close-modal" aria-label="关闭" id="close-add-friend-btn"><i class="ri-close-line"></i></button>
             </div>
             <div class="modal-body">
                 <p style="margin-bottom: 15px; color: #aaa;">选择要添加的角色：</p>
@@ -2990,11 +3204,11 @@
     </div>
 
     <!-- 创建/编辑角色弹窗 -->
-    <div class="modal-overlay character-edit-modal" id="character-edit-modal">
+    <div class="modal-overlay character-edit-modal" id="character-edit-modal" role="dialog" aria-modal="true" aria-labelledby="character-edit-modal-title" data-focus-dialog="#close-character-edit-btn">
         <div class="modal-content character-edit-content">
             <div class="modal-header">
                 <h2 id="character-edit-modal-title">创建新角色</h2>
-                <button class="close-modal" id="close-character-edit-btn"><i class="ri-close-line"></i></button>
+                <button type="button" class="close-modal" aria-label="关闭" id="close-character-edit-btn"><i class="ri-close-line"></i></button>
             </div>
             <div class="modal-body">
                 <input type="hidden" id="edit-character-id-modal">
@@ -3049,11 +3263,11 @@
     </div>
 
     <!-- 知识库文档预览 / 编辑弹窗 -->
-    <div class="modal-overlay kb-doc-modal" id="kb-doc-modal">
+    <div class="modal-overlay kb-doc-modal" id="kb-doc-modal" role="dialog" aria-modal="true" aria-labelledby="kb-doc-title" data-focus-dialog="#kb-doc-close">
         <div class="modal-content" style="max-width: 900px; display: flex; flex-direction: column; max-height: 88vh;">
             <div class="modal-header">
                 <h2 id="kb-doc-title"><i class="ri-file-text-line"></i> 预览与编辑文档</h2>
-                <button class="close-modal" id="kb-doc-close"><i class="ri-close-line"></i></button>
+                <button type="button" class="close-modal" aria-label="关闭" id="kb-doc-close"><i class="ri-close-line"></i></button>
             </div>
             <div class="modal-body" style="display: flex; flex-direction: column; gap: 10px;">
                 <div id="kb-doc-meta" class="kb-doc-meta"></div>
@@ -3079,11 +3293,11 @@
     </div>
 
     <!-- 声明弹窗 -->
-    <div class="modal-overlay" id="disclaimer-modal">
+    <div class="modal-overlay" id="disclaimer-modal" role="dialog" aria-modal="true" aria-labelledby="disclaimer-heading" data-focus-dialog="#close-disclaimer-btn">
         <div class="modal-content" style="max-width: 700px;">
             <div class="modal-header">
-                <h2>版权与非官方声明</h2>
-                <button class="close-modal" id="close-disclaimer-btn"><i class="ri-close-line"></i></button>
+                <h2 id="disclaimer-heading">版权与非官方声明</h2>
+                <button type="button" class="close-modal" aria-label="关闭" id="close-disclaimer-btn"><i class="ri-close-line"></i></button>
             </div>
             <div class="modal-body" style="line-height: 1.8; color: #ccc;">
                 <h3 style="color: #e6c78a; margin-bottom: 15px;">1. 非官方声明</h3>
@@ -3118,7 +3332,7 @@
     </div>
 
     <!-- 群聊 AI 请求失败后的继续确认弹窗（不使用原生 confirm） -->
-    <div class="modal-overlay group-error-continue-modal" id="group-error-continue-modal" role="dialog" aria-modal="true" aria-labelledby="group-error-continue-title">
+    <div class="modal-overlay group-error-continue-modal" id="group-error-continue-modal" data-focus-dialog="#group-error-stop-btn" role="dialog" aria-modal="true" aria-labelledby="group-error-continue-title">
         <div class="modal-content">
             <div class="modal-header">
                 <h2 id="group-error-continue-title"><i class="ri-error-warning-line"></i> AI 请求失败</h2>
@@ -3136,11 +3350,11 @@
     </div>
 
     <!-- 确认弹窗 (用于角色选择等) -->
-    <div class="modal-overlay" id="confirm-modal">
+    <div class="modal-overlay" id="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" data-focus-dialog="#confirm-cancel-btn">
         <div class="modal-content" style="max-width: 500px;">
             <div class="modal-header">
                 <h2 id="confirm-title">确认</h2>
-                <button class="close-modal" onclick="document.getElementById('confirm-modal').classList.remove('show')"><i class="ri-close-line"></i></button>
+                <button type="button" class="close-modal" aria-label="关闭" onclick="document.getElementById('confirm-cancel-btn').click()"><i class="ri-close-line"></i></button>
             </div>
             <div class="modal-body" id="confirm-message">
                 <!-- 动态内容将在这里显示 -->
@@ -3174,15 +3388,147 @@
          必须排在 mysw-core.js 之前——表情面板初始化时就要读到 window.__MY_SW_STICKER_PACKS -->
     <script src="sticker-builtin.js"></script>
     <script src="api-protocol.js"></script>
+    <script src="cache-policy.js"></script>
     <!-- 按需取餐（Beta）：纯逻辑模块，只被 mysw-core.js 调用；加载失败时主程序照常跑 -->
     <script src="chat-buffet.js"></script>
+    <script src="image-preview.js"></script>
+    <script src="dialog-focus.js"></script>
+    <script src="modal-resize.js"></script>
+    <script>
+    // 实验室目录只索引面板，不搬动、复制或点击任何业务控件。未初始化时仍显示原面板。
+    (() => {
+        const tab = document.getElementById('tab-laboratory');
+        const byId = id => document.getElementById(id);
+        const directory = byId('lab-directory'), entries = byId('lab-entries'), search = byId('lab-search');
+        if (!tab || !directory) return;
+        // 用稳定控件 ID 认面板，而不是标题、DOM 顺序或可选脚本的加载顺序。
+        // 每项：定位 ID、图标、目录摘要（中 / 英）、常用搜法。
+        const groups = [
+            ['角色互动', 'Character interaction', [
+                ['enable-affinity', 'heart-3', '相处档位与角色进度', 'Relationship levels and progress', '亲密度 感情 affection affinity'],
+                ['vl-call-panel', 'phone', '与角色语音或视频聊天', 'Voice and video calls', '打电话 通话 摄像头 live2d'],
+                ['enable-3d-lab', 'box-3', '在聊天中展示 GLB 角色模型', 'GLB character models in chat', '3d模型 3d角色 建模'],
+                ['open-live-room-btn', 'live', '模拟开播、弹幕与连麦', 'Simulated streams and live chat', '直播间 主播 livestream']
+            ]],
+            ['游戏娱乐', 'Games', [
+                ['open-gomoku-btn', 'grid', '五子棋与围棋', 'Gomoku and Go', '下棋 棋盘 对弈 board games weiqi'],
+                ['open-icefire-btn', 'fire', '双人闯关与关卡工坊', 'Co-op puzzles and level workshop', '冰火人 火娃 水娃 fireboy watergirl'],
+                ['open-undercover-btn', 'user-search', '描述词语，投票找卧底', 'Describe clues and vote out the spy', '桌游 谁是卧底 undercover'],
+                ['open-werewolf-btn', 'moon-clear', '身份推理与阵营对抗', 'Hidden roles and deduction', '桌游 狼人杀 werewolf']
+            ]],
+            ['创作与学习', 'Creation & learning', [
+                ['ppt-lab-panel', 'slideshow-2', '用 AI 生成整套幻灯片并导出 PPTX', 'AI deck builder with PPTX export', 'ppt 幻灯片 演示文稿 课件 slides presentation'],
+                ['comfy-server-url', 'image-add', '用 ComfyUI 工作流生成图片', 'Generate images with ComfyUI', '生图 画图 绘画 workflow'],
+                ['lt-call-panel', 'graduation-cap', '拍题讲解与错题本', 'Photo tutoring and mistake book', '做题 辅导老师 作业 tutor']
+            ]],
+            ['编程工具', 'Coding tools', [
+                ['code-mode-panel', 'code-s-slash', '聊天里的编码偏好', 'Coding preferences for chat', '编程 写代码 code'],
+                ['codelab-panel', 'terminal-box', '工作台工具调用与默认参数', 'Workbench tools and defaults', '编程 写代码 workbench vibe coding'],
+                ['mysw-us-panel', 'folders', '管理空间副本与 API 限速', 'Manage spaces and API limits', '代码空间 项目副本 user space']
+            ]],
+            ['界面与模拟', 'Appearance & simulation', [
+                ['boot-splash-enabled', 'loader-4', '自定义开屏图片或视频', 'Custom startup image or video', '启动页 加载页 启动画面 splash screen'],
+                ['enable-ad-lab', 'advertisement', '模拟开屏、弹窗等广告', 'Simulate splash ads and pop-ups', '摇一摇 广告模拟 banner ads']
+            ]]
+        ];
+        const lang = (zh, en) => window.SiteI18n?.getLang() === 'en' ? en : zh;
+        const norm = text => text.normalize('NFKC').trim().toLowerCase();
+        const node = (tag, cls, text) => {
+            const el = document.createElement(tag);
+            if (cls) el.className = cls;
+            if (text) el.textContent = text;
+            return el;
+        };
+        let rows = [], current = null;
+        function filter() {
+            const words = norm(search.value).split(/\s+/).filter(Boolean);
+            let count = 0;
+            for (const row of rows) {
+                row.button.hidden = !words.every(w => row.words.includes(w));
+                if (!row.button.hidden) count++;
+            }
+            for (const group of entries.children) group.hidden = !group.querySelector('button:not([hidden])');
+            byId('lab-count').textContent = lang(`${count} 项功能`, `${count} ${count === 1 ? 'feature' : 'features'}`);
+            byId('lab-empty').hidden = count !== 0;
+        }
+        function show(row) {
+            const previous = current;
+            previous?.panel.classList.remove('lab-current');
+            current = row;
+            byId('lab-browse').hidden = !!row;
+            byId('lab-detail-nav').hidden = !row;
+            if (row) {
+                row.panel.classList.add('lab-current');
+                byId('lab-detail-group').textContent = row.group;
+                byId('lab-back').focus();
+            } else {
+                (rows.find(r => r.panel === previous?.panel)?.button || search).focus();
+            }
+        }
+        function rebuild() {
+            const focused = rows.find(r => r.button === document.activeElement)?.panel;
+            const remaining = new Set(tab.querySelectorAll(':scope > .laboratory-panel'));
+            const content = document.createDocumentFragment();
+            rows = [];
+            function addGroup(zh, en, items) {
+                const group = lang(zh, en), block = node('div', 'lab-category'), grid = node('div', 'lab-grid');
+                block.append(node('h4', '', group), grid);
+                for (const [panel, icon, hintZh, hintEn, aliases] of items) {
+                    if (!remaining.delete(panel)) continue;
+                    const title = (panel.querySelector(':scope > .laboratory-switch strong, :scope > h3, :scope > h4')?.textContent || '').trim() || lang('扩展功能', 'Extension');
+                    const button = node('button', 'lab-entry'), copy = node('span', 'lab-entry-copy');
+                    const glyph = node('i', `ri-${icon}-line lab-entry-icon`);
+                    glyph.setAttribute('aria-hidden', 'true');
+                    button.type = 'button';
+                    copy.append(node('strong', '', title), node('small', '', lang(hintZh, hintEn)));
+                    button.append(glyph, copy);
+                    grid.append(button);
+                    // 只检索界面文字，不读取输入值（例如 API Key 或用户草稿）。
+                    const labels = [...panel.querySelectorAll(':scope > .laboratory-switch small, label[for], button.btn, a.btn')].map(el => el.textContent.trim());
+                    const row = { panel, button, group, words: norm([zh, en, title, hintZh, hintEn, aliases, ...labels].join(' ')) };
+                    button.addEventListener('click', () => show(row));
+                    rows.push(row);
+                }
+                if (grid.childElementCount) content.append(block);
+            }
+            for (const [zh, en, members] of groups) {
+                addGroup(zh, en, members.map(([id, ...info]) => [byId(id)?.closest('.laboratory-panel'), ...info]));
+            }
+            addGroup('其他扩展', 'Other extensions', [...remaining].map(p => [p, 'flask', '查看功能', 'View feature', '']));
+            entries.replaceChildren(content);
+            filter();
+            if (current) {
+                current = rows.find(r => r.panel === current.panel) || null;
+                byId('lab-browse').hidden = !!current;
+                byId('lab-detail-nav').hidden = !current;
+                byId('lab-detail-group').textContent = current?.group || '';
+            }
+            if (focused) rows.find(r => r.panel === focused)?.button.focus({ preventScroll: true });
+        }
+        rebuild();
+        directory.hidden = false;
+        tab.classList.add('lab-index-ready');
+        search.addEventListener('input', filter);
+        byId('lab-reset').addEventListener('click', () => { search.value = ''; filter(); search.focus(); });
+        byId('lab-back').addEventListener('click', () => show(null));
+        window.addEventListener('sitelangchange', rebuild);
+        // 可选模块可能在首次打开设置后才挂载；只观察面板增删，不观察表单编辑。
+        new MutationObserver(rebuild).observe(tab, { childList: true });
+    })();
+    </script>
+    <!-- 客户端标识预设表：主站与 /code、/production、gal、论坛共用同一份，
+         必须在 mysw-core.js 之前加载（mysw-core 直接引用 window.AIIdentity.PROFILES）。 -->
+    <script src="ai-identity.js"></script>
     <script src="mysw-core.js"></script>
+    <!-- 独立的自由对话工作区，复用主站 API 请求参数，不接入角色提示词组装流程。 -->
+    <script src="free-chat.js"></script>
     <!-- AI 属性调节器（设置 → AI 配置）：把「智商 165」这类数值翻译成提示词里的文字。
          与 brand-customize.js 一样不做成可关的 optional —— 关掉只会在设置里留一个死面板。 -->
     <script src="ai-attributes.js"></script>
     <!-- 站点标识定制（设置 → 界面外观）：体积极小、不依赖其它模块，
          不做成可关的 optional —— 关掉只会留下一个点不动的面板。 -->
     <script src="brand-customize.js"></script>
+    <script src="space-store.js"></script>
     <!-- 可关闭的功能脚本已合并为 mysw-extensions.js（script-loader 任一成员
          启用即注入一次）；三个 defaultOff 大体积脚本仍独立按需下载。 -->
     <script>
@@ -3192,9 +3538,6 @@
         if (window.ScriptLoader && typeof ScriptLoader.loadOptional === 'function') {
             ScriptLoader.loadOptional([
                 'mysw-extensions.js',
-                // 用户代码空间的工作台版(v2)：与 user-space.js 配套，可单独关闭；
-                // 关闭后空间页会自动回退经典版，不会白屏。
-                'user-space-workbench.js',
                 // 实验室 · Code 工作台：把工作台那套「真正读写文件」的编码 Agent 搬进主站，
                 // 支持并行只读工具、批量改文件、整批撤销与实时预览；独立文件，关掉不影响聊天。
                 'code-lab.js',
@@ -3205,6 +3548,8 @@
                 'forest-icefire.js',
                 'icefire-workshop.js',
                 'learn-tutor.js',
+                // PPT 工坊：自包含，浏览器里生成大纲、编排页面并打包真正的 .pptx
+                'ppt-lab.js',
                 // 广告跳跳乐：自包含，关掉就真的不下载
                 'ad-lab.js',
                 // 谁是卧底：独立小游戏，同样自包含
@@ -3218,10 +3563,6 @@
         el.src = 'mysw-extensions.js';
         el.async = false;
         document.body.appendChild(el);
-        var el2 = document.createElement('script');
-        el2.src = 'user-space-workbench.js';
-        el2.async = false;
-        document.body.appendChild(el2);
         var el3 = document.createElement('script');
         el3.src = 'chat-vars.js';
         el3.async = false;
@@ -3306,21 +3647,15 @@
 
         let observer = null;
         const removeAd = (node) => {
-            if (node.nodeType === Node.ELEMENT_NODE &&
-                (node.innerText || node.textContent).includes('由 SPS 免费托管')) {
-                node.remove();
+            // 只认托管横幅自身的可见文字。不能检查 body 的 textContent：
+            // 输入框为空或页面不可见时，它会读到本脚本里的匹配词，把整个 body 删掉。
+            if (node.nodeType !== Node.ELEMENT_NODE) return false;
+            const candidates = node.matches('div') ? [node, ...node.querySelectorAll('div')] : node.querySelectorAll('div');
+            for (const el of candidates) {
+                if (el.closest('#app-container, #free-chat, .modal-overlay') || el.querySelector('div, script, form')) continue;
+                if (!(el.innerText || '').includes('由 SPS 免费托管')) continue;
+                el.remove();
                 return true;
-            }
-            if (node.querySelectorAll) {
-                const ads = node.querySelectorAll('div');
-                let removed = false;
-                for (let ad of ads) {
-                    if ((ad.innerText || ad.textContent).includes('由 SPS 免费托管')) {
-                        ad.remove();
-                        removed = true;
-                    }
-                }
-                return removed;
             }
             return false;
         };

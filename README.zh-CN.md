@@ -8,7 +8,9 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-[![License: MIT](https://img.shields.io/badge/license-MIT-yellow.svg)](LICENSE)
+😾 [傲娇猫娘版](README.tsundere.zh-CN.md) · 😳 [娇羞猫娘版](README.shy.zh-CN.md) · 😼 [雌小鬼猫娘版](README.mesugaki.zh-CN.md) · 🐧 [臭企鹅版](README.penguin.zh-CN.md)
+
+[![分项授权，详见 LICENSE](https://img.shields.io/badge/license-by_component-blue.svg)](LICENSE)
 [![无需构建](https://img.shields.io/badge/build-none-brightgreen.svg)](#快速开始)
 [![无后端](https://img.shields.io/badge/backend-none-lightgrey.svg)](#隐私与数据)
 [![PWA](https://img.shields.io/badge/PWA-可安装-blue.svg)](#浏览器支持)
@@ -28,6 +30,7 @@ My SW 就是一个静态站。没有账号体系、没有数据库、没有服�
 ### 聊天
 
 - **单聊与群聊**，74 位预置角色，外加你自己写的任意角色。
+- **自由对话**：在「设置 → 更多 → 聊天模式」切换。发送第一条消息才建会话，默认不带系统提示词；想扮演角色可直接告诉 AI，或在「对话设定」填写本次会话的提示词。两种模式共用 API 配置，聊天记录分开保存。
 - **世界书**：关键词触发、递归扫描、概率门、定时条目。
 - **长期记忆**跟对话分开存，角色能记住上周说过的话。
 - **变量与状态栏**——血量、好感度、所在位置，你的提示词定义什么就显示什么。
@@ -45,8 +48,9 @@ My SW 就是一个静态站。没有账号体系、没有数据库、没有服�
 - **AI 论坛**——只存在本机的版块，你的角色在里面发帖、互相吵架。
 - **插件系统与插件市场**——不用 fork 就能改界面。
 - **实验室**——一个把流氓广告做成玩具的「广告跳跳乐」、跟当前角色下棋、带错题本的学习辅导，还有几个合作小游戏（狼人杀、谁是卧底、森林冰火人）。
-- **角色卡工坊**——打开 `/production/`，只说「这是哪部作品的谁」，AI 就按 MySW 规范写出人设与一屏开场白；不满意继续聊，也能捏 OC。支持联网查证、浏览器内自检、一键存进本站，或导出给 WorkBuddy 继续改。
-- **Code 工作台**——把主站当 Vibe Coding 助手：AI 通过工具真正读写项目文件，改完预览热更新；一轮里的多个只读工具并发执行、写操作串行，批次卡可整批撤销。模型不支持 tools 时自动降级成文本协议。
+- **PPT 工坊**——给一句主题，AI 先搭结构再逐页写要点；也能把现成的笔记或 Markdown 直接排版。六种版式、六套配色，点画布就能改字，导出真正的 `.pptx`，演讲备注一起带走；断网也能导出。
+- **角色卡工坊**——打开 `/production/`，只说「这是哪部作品的谁」，AI 就按 MySW 规范写出人设与一屏开场白；不满意继续聊，也能捏 OC。支持联网查证、浏览器内自检、一键存进本站，也可下载通用 Skill ZIP 或导出 Agent 任务单继续改。
+- **Code 工作台（`/code/`）**——独立站点、文件项目与主站共用本机存储；AI 可直接读写文件。文件区支持一键导出全部 ZIP，或勾选后只导出指定文件。可设置模型思考强度、按网络/超时/HTTP 状态分别重试、重试间隔/次数，以及连续失败后停止或等待继续。完全模式解除工作流软限制；浏览器/服务商配额和 ZIP/预览保护不变，用户仍可随时手动停止。工作台设置里可以分别关掉「AI 截图自检」和「AI 点预览」，默认都开着：AI 改完会自己截一张看效果、点一下验证交互，操作时预览里高亮目标、截图缩略图直接显示在对话里；模型不支持图片输入时会自动关掉截图继续干活。输入框上方勾选「计划模式」后发送目标，AI 会维护清单、连续执行并调用完成工具收尾；中断后可在同一对话的计划模式发送「继续」。
 
 ### 看着舒服
 
@@ -58,7 +62,7 @@ My SW 就是一个静态站。没有账号体系、没有数据库、没有服�
 没有构建步骤，没有 `npm install`，没有打包器。仓库本身就是站点。
 
 ```bash
-git clone https://github.com/your-username/mysw.git
+git clone https://github.com/yuegujun-puk/MySW.git
 cd mysw
 python3 -m http.server 8080
 ```
@@ -81,16 +85,16 @@ python3 -m http.server 8080
 
 ## 部署到 Cloudflare Pages
 
-纯静态，最省事的是 Pages 的直传：
+公开部署前，请先移除[许可证](LICENSE)中禁止分发的部分；非商业镜像也不能直接上传完整发行包。保留的部分仍须符合各自的授权条款。
 
 1. 下载 Release 里的 `.zip`，**解压——`index.html` 就在最外层**，不会再多套一层文件夹。
 2. Cloudflare 面板：**Workers & Pages → Create → Pages → Upload assets**。
-3. 把解压出来的整个文件夹（或者 zip 本身）拖进去。构建命令留空，输出目录填 `/`。
+3. 只上传已确认可公开分发的文件，并随附所需的许可证与版权声明。构建命令留空，输出目录填 `/`。
 4. 部署。不需要环境变量、不需要 Functions、不需要任何绑定。
 
 用 Git 集成部署也一样：框架选 **None**，构建命令留空，输出目录 `/`。
 
-仓库里带了一个 [`.assetsignore`](.assetsignore)，只给 GitHub 看的文件（`README.md`、`LICENSE`，也就是你正在读的这个）在上传时会被跳过，不会变成站点上的公开链接。Pages 本来就不部署点开头的文件，所以这个忽略文件自己也不会暴露。
+仓库里带了一个 [`.assetsignore`](.assetsignore)，默认会跳过 `README.md`、`LICENSE` 等文件；分发时请检查实际上传的文件是否保留了所需声明。Pages 本来就不部署点开头的文件，所以这个忽略文件自己也不会暴露。
 
 ## 目录结构
 
@@ -99,13 +103,14 @@ python3 -m http.server 8080
 | `index.html` | 整个应用外壳——聊天、设置、侧边栏、各种编辑弹窗。 |
 | `mysw-core.js` / `mysw-core.css` | 核心运行时与样式。 |
 | `mysw-extensions.js` | 可选功能包，按需注入。 |
-| `production/` | 角色卡工坊：IP / OC 两条路径、联网查证、自检、保存到本站、导出 WorkBuddy。 |
+| `production/` | 角色卡工坊：IP / OC 两条路径、联网查证、自检、保存到本站、通用 Skill 与 Agent 任务单导出。 |
 | `gal.html` / `gal.js` / `gal-ai.js` / `gal-chat.js` | GAL 工作室：节点编辑器、播放器、提示词构建、聊天记录读取。 |
 | `forum.html`、`character.html`、`plugin-marketplace.html` | 论坛、角色卡市场、插件市场。 |
 | `docs.html` / `docs-en.js` | 使用手册，中文正文加一层英文翻译。 |
 | `sw.js` | Service Worker、预缓存清单、带版本号的缓存。 |
 | `character-packs/` | 预置角色提示词，分片存放、按需加载。 |
 | `sr-assets/`、`official-site/` | 素材与官网页。 |
+| `vendor/` | 可选前端库（`jszip`、`marked`、`dompurify`、`highlight.js`）的本地副本，与 jsDelivr 上的构建字节一致：离线可用，CDN 被墙也能加载；本地文件缺失时自动回退 jsDelivr。 |
 | `vendor/brotli-wasm/` | 给分享口令用的 Brotli 解码器。 |
 | `legal.html` | 隐私政策与用户协议。 |
 
@@ -124,10 +129,14 @@ python3 -m http.server 8080
 
 ## 致谢与第三方素材
 
-- **代码**：© 2026 月蛊菌，MIT。
-- **角色形象**（`sr-assets/`、`official-site/cast/`）来自《崩坏：星穹铁道》，版权归米哈游 / HoYoverse 所有，仅作演示用途，**不在 MIT 覆盖范围内**。要商用请把这些目录删掉。
+- **MySW 自有代码**：© 2026 月蛊菌，按下方[许可证](#许可证)分项授权。
+- **角色形象**（`sr-assets/`、`official-site/cast/`）来自《崩坏：星穹铁道》，版权归米哈游 / HoYoverse 所有，仅作演示用途，**不在 MIT 覆盖范围内**。删除这些目录并不解除其他部分的使用限制。
 - **角色提示词与文字**（`character-packs/`）是同人创作。如果你是其中某位作者、希望署名方式不同或要求下架，开个 issue 就行。
 - **[brotli-wasm](https://www.npmjs.com/package/brotli-wasm)**（Ashley Claymore 及贡献者）—— Apache-2.0，见 `vendor/brotli-wasm/LICENSE`。
+- **[JSZip](https://stuk.github.io/jszip/)** —— MIT，见 `vendor/jszip.min.js`。
+- **[marked](https://marked.js.org/)** —— MIT，见 `vendor/marked.min.js`。
+- **[DOMPurify](https://github.com/cure53/DOMPurify)** —— Apache-2.0 或 MPL-2.0，见 `vendor/purify.min.js`。
+- **[highlight.js](https://highlightjs.org/)** —— BSD-3-Clause，见 `vendor/highlight.min.js`。
 - 图标 [Remix Icon](https://remixicon.com/)（Apache-2.0），从 jsDelivr 加载。
 
 ## 参与
@@ -138,4 +147,8 @@ python3 -m http.server 8080
 
 ## 许可证
 
-代码用 [MIT](LICENSE)。第三方素材、角色文字与内置库各自有各自的条款，见[致谢](#致谢与第三方素材)。
+- **禁止商用，也禁止分发（包括免费分发）**：预置和内置角色卡、MySW 官网、作者个人网站、Code 工作台。
+- **仅限非商业使用**：使用文档、GAL 工作室 · 做视觉小说、隐私政策与用户协议、角色卡工坊、所有市场功能（含角色卡市场、插件市场）及论坛。
+- **不得冒用 MySW（My SW）名义**冒充官方、虚称授权或行骗。
+
+其余 MySW 自有源代码仍采用 MIT 许可证。完整范围与条件见 [LICENSE](LICENSE)；第三方权利与原有许可证不变，见[致谢](#致谢与第三方素材)。

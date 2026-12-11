@@ -45,6 +45,8 @@
     })();
     </script>
 <script src="i18n.js"></script><script src="docs-en.js"></script><script src="ad-lab.js" defer></script>
+<!-- 自定义选中文本配色：放在主题 CSS 之后、正文之前生效（不开时什么都不写） -->
+<script src="selection-color.js"></script>
 <link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
 </head>
 <body class="docs-page">
@@ -157,6 +159,7 @@
                     <li><a href="#feature-roleplay">角色扮演</a></li>
                     <li><a href="#feature-advanced">高级功能</a></li>
                     <li><a href="#feature-extra">其它实验室与辅助功能</a></li>
+                    <li><a href="#code-lab-new">Code 工作台的新功能</a></li>
                     <li><a href="#feature-data">数据管理</a></li>
                     <li><a href="#feature-storage">查看存储使用情况</a></li>
                     <li><a href="#feature-switches">功能开关（按功能关）</a></li>
@@ -183,6 +186,14 @@
                 </ul>
             </li>
             <li><a href="#affinity"><i class="doc-toc-ico ri-heart-3-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">💗</span> 好感度系统</a></li>
+            <li>
+                <a href="#ppt-lab"><i class="doc-toc-ico ri-slideshow-2-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">📽️</span> PPT 工坊</a>
+                <ul class="docs-toc toc-sub">
+                    <li><a href="#ppt-ai">AI 生成与只排版</a></li>
+                    <li><a href="#ppt-edit">直接改字与排页面</a></li>
+                    <li><a href="#ppt-export">导出 PPTX / HTML / JSON</a></li>
+                </ul>
+            </li>
             <li><a href="#ad-lab"><i class="doc-toc-ico ri-tv-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">📺</span> 广告跳跳乐</a></li>
             <li>
                 <a href="#learn-tutor"><i class="doc-toc-ico ri-graduation-cap-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">🎓</span> 学习辅导</a>
@@ -198,6 +209,7 @@
                     <li><a href="#gomoku-howto">怎么下五子棋</a></li>
             <li><a href="#undercover"><i class="doc-toc-ico ri-user-search-line" aria-hidden="true"></i> 谁是卧底</a></li>
             <li><a href="#werewolf"><i class="doc-toc-ico ri-moon-clear-line" aria-hidden="true"></i> 狼人杀</a></li>
+            <li><a href="#live-room"><i class="doc-toc-ico ri-live-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">📡</span> AI 直播间</a></li>
                     <li><a href="#go-howto">怎么下围棋</a></li>
                 </ul>
             </li>
@@ -284,15 +296,19 @@
         </label>
 
         <details class="where-group" data-where-group="0" open>
-            <summary data-count="11"><span>界面与外观</span></summary>
+            <summary data-count="12"><span>界面与外观</span></summary>
             <div class="where-list">
                 <div class="where-row">
                     <div class="where-name field-name">换界面主题</div>
-                    <div class="where-path field-desc">⚙ 设置 → 界面外观 → 界面主题（深色 / 浅色 / 星铁·浅 / 星铁·深 / 绝区零 / DeepSeek / DeepSeek·深；也可以点侧边栏顶部的 ☀ 循环切换）</div>
+                    <div class="where-path field-desc">⚙ 设置 → 界面外观 → 界面主题（深色 / 浅色 / 星铁·浅 / 星铁·深 / 绝区零 / 鸣潮 / DeepSeek / DeepSeek·深 / 自定义；也可以点侧边栏顶部的 ☀ 循环切换）</div>
                 </div>
                 <div class="where-row">
                     <div class="where-name field-name">自定义主题色</div>
                     <div class="where-path field-desc">⚙ 设置 → 界面外观 → 自定义主题色</div>
+                </div>
+                <div class="where-row">
+                    <div class="where-name field-name">主题工坊（自己搓一套配色）</div>
+                    <div class="where-path field-desc">⚙ 设置 → 界面外观 → 主题卡片「自定义」右上角的 ✎ 小笔</div>
                 </div>
                 <div class="where-row">
                     <div class="where-name field-name">换字体</div>
@@ -398,7 +414,7 @@
             </div>
         </details>
         <details class="where-group" data-where-group="2" open>
-            <summary data-count="7"><span>AI 接口与模型</span></summary>
+            <summary data-count="8"><span>AI 接口与模型</span></summary>
             <div class="where-list">
                 <div class="where-row">
                     <div class="where-name field-name">填 API 地址、Key、模型名</div>
@@ -427,6 +443,10 @@
                 <div class="where-row">
                     <div class="where-name field-name">随机性、topP、超时</div>
                     <div class="where-path field-desc">⚙ 设置 → AI 配置 → 生成参数</div>
+                </div>
+                <div class="where-row">
+                    <div class="where-name field-name">缓存优化 / 缓存命中率</div>
+                    <div class="where-path field-desc">⚙ 设置 → AI 配置 → 缓存优化（命中统计就在同一个面板下方）</div>
                 </div>
             </div>
         </details>
@@ -485,7 +505,7 @@
             </div>
         </details>
         <details class="where-group" data-where-group="5" open>
-            <summary data-count="7"><span>插件与实验室</span></summary>
+            <summary data-count="10"><span>插件与实验室</span></summary>
             <div class="where-list">
                 <div class="where-row">
                     <div class="where-name field-name">关掉我不想要的功能</div>
@@ -504,8 +524,20 @@
                     <div class="where-path field-desc">⚙ 设置 → 插件 → 聊天翻译</div>
                 </div>
                 <div class="where-row">
-                    <div class="where-name field-name">3D 模型 / 棋局 / 狼人杀 / 广告跳跳乐</div>
+                    <div class="where-name field-name">3D 模型 / 棋局 / 狼人杀 / 谁是卧底 / AI 直播间 / PPT 工坊 / 广告跳跳乐</div>
                     <div class="where-path field-desc">⚙ 设置 → 实验室</div>
+                </div>
+                <div class="where-row">
+                    <div class="where-name field-name">AI 直播间（开播、弹幕、连麦）</div>
+                    <div class="where-path field-desc">⚙ 设置 → 实验室 → AI 直播间 → 进入 AI 直播间</div>
+                </div>
+                <div class="where-row">
+                    <div class="where-name field-name">Code 工作台：计划模式 / AI 小组</div>
+                    <div class="where-path field-desc">Code 工作台输入框上方的「计划模式」勾选框、「AI 小组」按钮</div>
+                </div>
+                <div class="where-row">
+                    <div class="where-name field-name">Code 工作台：完全模式 / 改前确认 / 重试</div>
+                    <div class="where-path field-desc">Code 工作台右上「工作台设置」→ 工具与安全 / 重试与容错 / 模型与请求</div>
                 </div>
                 <div class="where-row">
                     <div class="where-name field-name">看全部快捷键、改键位</div>
@@ -518,7 +550,7 @@
             </div>
         </details>
         <details class="where-group" data-where-group="6" open>
-            <summary data-count="8"><span>这些入口不在设置里</span></summary>
+            <summary data-count="10"><span>这些入口不在设置里</span></summary>
             <div class="where-list">
                 <div class="where-row">
                     <div class="where-name field-name">表情包</div>
@@ -527,6 +559,14 @@
                 <div class="where-row">
                     <div class="where-name field-name">快捷换主题</div>
                     <div class="where-path field-desc">侧边栏顶部 ☀ 太阳图标</div>
+                </div>
+                <div class="where-row">
+                    <div class="where-name field-name">AI 生图工作室</div>
+                    <div class="where-path field-desc">侧边栏「更多」→ AI 生图；也可以直接打开 image-studio.html</div>
+                </div>
+                <div class="where-row">
+                    <div class="where-name field-name">角色卡工坊 / 批量写卡</div>
+                    <div class="where-path field-desc">侧边栏「更多」→ 角色卡工坊（production/）；批量按钮在工坊右上角</div>
                 </div>
                 <div class="where-row">
                     <div class="where-name field-name">新建群聊</div>
@@ -707,10 +747,10 @@
         <p>在「模型名称」框中填入你想用的模型标识符，例如：</p>
         <ul>
             <li><code>deepseek-flash</code>（DeepSeek 当前主力，即 V4.1-Flash-1017）</li>
-            <li><code>deepseek-v4-pro</code>（旧旗舰名，现在会被转到 V4.1-Flash 计费）</li>
-            <li><code>Qwen/Qwen3.8-Flash</code>（通义千问性价比款）</li>
+            <li><code>deepseek-v4-pro</code>（DeepSeek 旗舰，更强也更贵）</li>
+            <li><code>Qwen/Qwen4-Max</code>（通义千问当前旗舰）</li>
             <li><code>kimi-k3.1-pro</code>（Kimi 新旗舰）</li>
-            <li><code>gpt-6.1-sol</code>（OpenAI 日常主力）</li>
+            <li><code>gpt-6.2-sol</code>（OpenAI 日常主力）</li>
         </ul>
         <p>如果你不确定有哪些模型可用，可以点击旁边的 <strong>「获取模型」</strong> 按钮，系统会调用平台的 <code>/v1/models</code> 接口列出所有可用模型供你下拉选择。</p>
         <div class="info-card warn">
@@ -735,7 +775,7 @@
         <ul>
             <li><strong>随机性 (temperature)</strong>：0~2 之间。值越大 AI 回复越有创造性、越发散；值越小越稳定、越像标准答案。角色扮演建议 <code>0.8~1.2</code>。</li>
             <li><strong>核采样 (topP)</strong>：0~1 之间。默认 <code>0.9</code>。和 temperature 二选一调即可，不要同时大改。</li>
-            <li><strong>思考强度 (reasoning_effort)</strong>：默认「不设置」，由模型自己决定；越高想得越久、答案越稳，也更慢更贵，「关闭」则直接回答。不同接口字段名不同：OpenAI 兼容 <code>reasoning_effort</code>、Claude <code>thinking.budget_tokens</code>、Gemini <code>thinkingConfig.thinkingBudget</code>，不支持的接口会忽略。选了具体强度后可填「思考预算 tokens」，留空按档位折算（极低 1k / 低 2k / 中 8k / 高 24k）。</li>
+            <li><strong>思考强度 (reasoning_effort)</strong>：默认「不设置」，由模型自己决定；越高想得越久、答案越稳，也更慢更贵，「关闭」则直接回答。档位从低到高是 极低 / 低 / 中 / 高 / <b>更高 xhigh</b> / <b>最高 max</b>：xhigh 从 GPT-5.1-Codex-Max 起才有，max 是目前的最高档，旧型号只认到 high（不认时会自动去掉强度重试一次）。OpenAI 兼容接口会原样收到档位名，Claude / Gemini 会映射到该协议可接受的思考预算（最高两档默认 28k / 32k，仍受各模型上限约束）。不同接口字段名不同：OpenAI 兼容 <code>reasoning_effort</code>、Claude <code>thinking.budget_tokens</code>、Gemini <code>thinkingConfig.thinkingBudget</code>，完全不支持的接口会忽略。选了具体强度后可填「思考预算 tokens」，留空按档位折算（极低 1k / 低 2k / 中 8k / 高 24k / 更高 28k / 最高 32k）。</li>
             <li><strong>最大上下文 (maxContext)</strong>：AI 能「记住」的历史消息轮数。太小会失忆，太大会更贵。</li>
             <li><strong>单条回复上限 (maxTokens)</strong>：限制 AI 单次回复的长度，避免无限生成。</li>
         </ul>
@@ -804,7 +844,7 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
 
         <div class="info-card warn">
             <div class="info-card-title"><i class="ri-error-warning-line"></i> 先看这条：模型 ID 会过期</div>
-            <p><strong>DeepSeek 的 V4 Flash 与 V4 Pro 已经在 2026 年 9 月下线了。</strong> 这就是「以前明明能用、现在调不通」最常见的原因——模型被新版本取代，模型名跟着换。旧名 <code>deepseek-v4-flash</code>、<code>deepseek-v4-pro</code> 目前仍然接受，但实际跑的是 V4.1-Flash，按 V4.1-Flash 的价格计费；新配置请直接写 <code>deepseek-flash</code>。</p>
+            <p><strong>模型名会随版本换代，老名字不会永远有效。</strong> 这就是「以前明明能用、现在调不通」最常见的原因。DeepSeek 现在的正式模型名是两个：<code>deepseek-flash</code>（V4.1-Flash-1017，便宜、能读图）和 <code>deepseek-v4-pro</code>（更强的旗舰，贵一些）；更早的 <code>deepseek-chat</code> / <code>deepseek-reasoner</code> 已在 2026 年 7 月 24 日停用，旧配置里还留着这两个名字就会报错。</p>
             <p>这不是 DeepSeek 一家的问题，所有厂商都这样换代：<em>新模型上线 → 旧 ID 保留一段时间做兼容 → 彻底返回 404</em>。看到「模型不存在 / 404 / model not found」时，先去平台的「模型列表」页复制当前 ID 再填回来，不要先怀疑自己的 Key 或地址。</p>
         </div>
 
@@ -815,9 +855,9 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                     <div class="pc-icon"><i class="ri-brain-line"></i></div>
                     <h4>DeepSeek 官方</h4>
                 </div>
-                <p>当前主线是 <strong>DeepSeek-V4.1-Flash-1017</strong>（2026 年 10 月 17 日更新），模型名 <code>deepseek-flash</code>。1M 上下文、能读图、自带思考模式，中文写作与角色扮演都稳，价格是所有一线模型里最低的一档。</p>
+                <p>现在有两档：<strong>DeepSeek-V4.1-Flash-1017</strong>（模型名 <code>deepseek-flash</code>，2026 年 10 月 17 日更新）1M 上下文、能读图、自带思考模式，高峰 ¥2 / ¥8、空闲 ¥1 / ¥4，是所有一线模型里最低的一档；<strong><code>deepseek-v4-pro</code></strong> 是更强的旗舰，高峰 ¥9 / ¥27、空闲 ¥4.5 / ¥13.5，难任务再切。两者都支持 <code>reasoning_effort</code> 的 high / max。</p>
                 <p><strong>地址：</strong><code>https://api.deepseek.com</code></p>
-                <span class="pc-tag">国内直连</span> <span class="pc-tag">超便宜</span> <span class="pc-tag">旧名已下线</span>
+                <span class="pc-tag">国内直连</span> <span class="pc-tag">超便宜</span> <span class="pc-tag">双档可选</span>
             </div>
 
             <div class="platform-card">
@@ -825,7 +865,7 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                     <div class="pc-icon"><i class="ri-rocket-line"></i></div>
                     <h4>硅基流动 SiliconFlow</h4>
                 </div>
-                <p>一个 Key 调上百款模型：<strong>DeepSeek V4.1-Flash、Qwen3.8、GLM-5.3、Kimi K3、MiniMax-M3</strong> 都在架上，还留着 V4 / V3.2 / R1 等老版本方便对比。<em>新用户送 16 元额度</em>，<em>新手首选</em>。</p>
+                <p>一个 Key 调上百款模型：<strong>DeepSeek V4.1-Pro / V4.1-Flash、Qwen4、GLM-5.4、Kimi K3.1、MiniMax-M3</strong> 都在架上，还留着 V4 / V3.2 / R1 等老版本方便对比。<em>新用户送 16 元额度</em>，<em>新手首选</em>。</p>
                 <p><strong>地址：</strong><code>https://api.siliconflow.cn</code></p>
                 <span class="pc-tag">送 16 元</span> <span class="pc-tag">模型多</span>
             </div>
@@ -835,7 +875,7 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                     <div class="pc-icon"><i class="ri-sparkling-line"></i></div>
                     <h4>阿里百炼 / 通义千问</h4>
                 </div>
-                <p>阿里云旗下，<strong>Qwen3.8-Max</strong>（旗舰，¥12 / ¥36）与 <strong>Qwen3.8-Flash</strong>（性价比款，¥0.8 / ¥2.7）。新账号有免费额度，淘宝 / 支付宝账号直接登录，开通即用。</p>
+                <p>阿里云旗下，<strong>Qwen4-Max</strong> 是现在的旗舰（¥10 / ¥30，缓存命中 ¥0.5）；轻量档有 <strong>Qwen4-35B-A3B</strong>（¥0.4 / ¥2.4）和仍在架的 <strong>Qwen3.8-Flash</strong>（¥0.8 / ¥2.7）。新账号有免费额度，淘宝 / 支付宝账号直接登录，开通即用。</p>
                 <p><strong>地址：</strong><code>https://dashscope.aliyuncs.com/compatible-mode/v1</code></p>
                 <span class="pc-tag">送免费额度</span>
             </div>
@@ -855,7 +895,7 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                     <div class="pc-icon"><i class="ri-government-line"></i></div>
                     <h4>智谱 BigModel (GLM)</h4>
                 </div>
-                <p><strong>GLM-5.3</strong> / <strong>GLM-5.3-Flash</strong> 仍是当前版本。<em>GLM-5.4 到 10 月底还没正式发布</em>，网上流传的时间表都是猜测，别被带节奏。国内合规、开源权重可自部署，编程与 Agent 能力在开源模型里靠前。</p>
+                <p><strong>GLM-5.4</strong> 已于 2026 年 11 月 23 日发布，<strong>12 月 2 日开放 API</strong>：1M 上下文、支持多模态，价格和 5.3 持平（¥8 / ¥28，缓存命中 ¥2），编程与 Agent 能力在开源模型里靠前。轻量档仍是 <strong>GLM-5.3-Flash</strong>（¥0.8 / ¥2.8）。国内合规、开源权重可自部署。</p>
                 <p><strong>地址：</strong><code>https://open.bigmodel.cn/api/paas/v4</code></p>
                 <span class="pc-tag">企业友好</span> <span class="pc-tag">可自部署</span>
             </div>
@@ -868,7 +908,7 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                     <div class="pc-icon"><i class="ri-openai-fill"></i></div>
                     <h4>OpenAI 官方</h4>
                 </div>
-                <p>主力换成了 <strong>GPT-6.1 Sol</strong>（2026 年 9 月 29 日）：接近旗舰 Astra 的水平，价格只要五分之一（$2 / $10，缓存 $0.10）。上面是 <strong>GPT-6 Astra</strong>（$10 / $50），下面是便宜的 <strong>GPT-6 Luna</strong>（$0.1 / $0.5）。上代 GPT-5.6 Sol 还在促销（$4 / $20），但已经不比 6.1 Sol 划算。</p>
+                <p>现在是 <strong>GPT-6.2</strong> 一代：旗舰 <strong>GPT-6.2 Astra</strong>（$8 / $40，缓存 $0.40），日常主力 <strong>GPT-6.2 Sol</strong>（$2 / $10，缓存 $0.10）。上一代 <strong>GPT-6 Astra</strong>（$10 / $50）与 <strong>GPT-6.1 Sol</strong>（$2 / $10）仍可调用，但新任务直接用 6.2 就行；最便宜的仍是 <strong>GPT-6 Luna</strong>（$0.1 / $0.5）。</p>
                 <p><strong>地址：</strong><code>https://api.openai.com</code></p>
                 <span class="pc-tag">质量顶尖</span> <span class="pc-tag">需外币卡</span>
             </div>
@@ -878,9 +918,9 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                     <div class="pc-icon"><i class="ri-google-fill"></i></div>
                     <h4>Google Gemini</h4>
                 </div>
-                <p><strong>Gemini 3.1 Pro</strong>（$2 / $12，超 20 万 token 后 $4 / $18）多模态与长文档最强。新的 <strong>Gemini 4 Argon</strong> 已于 2026 年 10 月 13 日开放，单次最多输出 100 万 token，促销价 $2 / $10 —— <em>12 月 1 日起涨到 $4 / $20</em>，想用低价窗口得趁 11 月。</p>
+                <p><strong>Gemini 4</strong> 已经铺开：旗舰 <strong>Argon</strong>（$4 / $20，缓存 $0.20）单次最多输出 100 万 token，<strong>Carbon</strong> 也是 $4 / $20，<strong>Neon</strong> $3 / $15，轻量 <strong>Hydrogen</strong> $1.5 / $7.5。Argon / Carbon 的 $2 / $10 促销价在 11 月 30 日结束，<em>12 月 1 日起已按 $4 / $20 计费</em>，别再按旧价做预算。上一代 <strong>Gemini 3.1 Pro</strong>（$2 / $12，超 20 万 token 后 $4 / $18）仍在，长文档任务性价比更高。</p>
                 <p><strong>地址：</strong><code>https://generativelanguage.googleapis.com</code></p>
-                <span class="pc-tag">多模态</span> <span class="pc-tag">限时低价</span>
+                <span class="pc-tag">多模态</span> <span class="pc-tag">1M 输出</span>
             </div>
         </div>
 
@@ -913,8 +953,8 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             <div class="info-card-title"><i class="ri-shield-keyhole-line"></i> 选平台的几个建议</div>
             <ul style="margin: 0 0 0 20px;">
                 <li><strong>纯新手</strong>：先用 <code>硅基流动</code> 或 <code>阿里百炼</code>，注册送免费额度、零成本试错。</li>
-                <li><strong>追求质量</strong>：GPT-6 Astra / Claude Fable 5.1 是天花板，其次是 GPT-6.1 Sol、Claude Opus 5.5、Kimi K3.1 Pro；国产开源里 DeepSeek V4.1-Flash 与 GLM-5.3 最靠近。</li>
-                <li><strong>中文角色扮演</strong>：<code>deepseek-flash</code> 最划算，Qwen3.8、GLM-5.3 也都很稳；预算够就上 Kimi K3.1 Pro。</li>
+                <li><strong>追求质量</strong>：GPT-6.2 Astra / Claude Fable 5.2 是天花板，其次是 GPT-6.2 Sol、Claude Opus 5.5、Gemini 4 Argon、Kimi K3.1 Pro；国产开源里 DeepSeek V4.1-Pro 与 GLM-5.4 最靠近。</li>
+                <li><strong>中文角色扮演</strong>：<code>deepseek-flash</code> 最划算，Qwen4、GLM-5.4 也都很稳；预算够就上 Kimi K3.1 Pro 或 <code>deepseek-v4-pro</code>。</li>
                 <li><strong>只求便宜</strong>：DeepSeek 空闲时段 + 缓存命中，是全场最低一档；GPT-6 Luna、Claude Haiku 5.5 也很低。</li>
                 <li><strong>不愿折腾</strong>：OpenRouter 一个 Key 全搞定。</li>
                 <li><strong>数据敏感</strong>：坚持用官方直连或本地部署。</li>
@@ -922,7 +962,7 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
         </div>
 
         <h3 id="platform-local"><span class="doc-emoji" aria-hidden="true">🏠</span> 三、本地部署（完全免费、零费用）</h3>
-        <p>如果你的电脑配置尚可（建议 N 卡 RTX 3060 以上 / 内存 16G+），可以用 <strong>Ollama</strong>、<strong>LM Studio</strong>、<strong>vLLM</strong> 等工具在本地跑开源模型（如 Qwen3.8、Llama3.1、Mistral），完全不花钱、数据不出门。</p>
+        <p>如果你的电脑配置尚可（建议 N 卡 RTX 3060 以上 / 内存 16G+），可以用 <strong>Ollama</strong>、<strong>LM Studio</strong>、<strong>vLLM</strong> 等工具在本地跑开源模型（如 Qwen 系列、Llama3.1、Mistral），完全不花钱、数据不出门。</p>
         <ol>
             <li>去 <a href="https://ollama.com" target="_blank">ollama.com</a> 下载并安装。</li>
             <li>终端执行 <code>ollama run qwen3.8:7b</code>（自动下载模型）。</li>
@@ -949,20 +989,24 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             <p style="margin-top: 8px;">举例：「你好，世界」约 5 个 Token；「Hello, world」约 3~4 个 Token。</p>
         </div>
 
-        <p>平台通常按 <strong>「每百万 Token 单价」</strong> 计费，输入和输出分开算。下面是 <em>截至 2026 年 10 月 27 日</em> 各家的公开牌价：国内厂商用人民币，海外厂商用美元（按 <strong>1 USD ≈ ¥7.1</strong> 粗略折算，详见美元表上方的说明）。</p>
+        <p>平台通常按 <strong>「每百万 Token 单价」</strong> 计费，输入和输出分开算。下面是 <em>截至 2026 年 12 月 5 日</em> 各家的公开牌价：国内厂商用人民币，海外厂商用美元（按 <strong>1 USD ≈ ¥7.1</strong> 粗略折算，详见美元表上方的说明）。</p>
 
         <h4>国内平台（人民币 / 每百万 Token）</h4>
         <div class="docs-table-wrap">
         <table class="docs-table">
             <thead>
-                <tr><th style="width:26%">厂商 / 模型</th><th style="width:24%">输入</th><th style="width:14%">输出</th><th>说明</th></tr>
+                <tr><th style="width:30%">厂商 / 模型</th><th style="width:24%">输入</th><th style="width:12%">输出</th><th>说明</th></tr>
             </thead>
             <tbody>
-                <tr><td><code>deepseek-flash</code> 高峰</td><td>¥2（缓存命中 ¥0.04）</td><td>¥8</td><td rowspan="2">DeepSeek 官方，即 V4.1-Flash-1017；<br>空闲价是高峰的一半。<br>原 V4-Flash / V4-Pro 已下线</td></tr>
+                <tr><td><code>deepseek-flash</code> 高峰</td><td>¥2（缓存命中 ¥0.04）</td><td>¥8</td><td rowspan="2">DeepSeek 官方，即 V4.1-Flash-1017；<br>空闲价是高峰的一半</td></tr>
                 <tr><td><code>deepseek-flash</code> 空闲</td><td>¥1（命中 ¥0.02）</td><td>¥4</td></tr>
-                <tr><td>Qwen3.8-Flash（百炼）</td><td>¥0.8</td><td>¥2.7</td><td>性价比款</td></tr>
-                <tr><td>Qwen3.8-Max（百炼）</td><td>¥12</td><td>¥36</td><td>阿里旗舰</td></tr>
-                <tr><td>GLM-5.3（智谱）</td><td>¥8</td><td>¥28</td><td>智谱旗舰；<br>GLM-5.4 尚未发布</td></tr>
+                <tr><td><code>deepseek-v4-pro</code> 高峰</td><td>¥9（缓存命中 ¥0.30）</td><td>¥27</td><td rowspan="2">更强的旗舰；<br>难任务再切，日常不必</td></tr>
+                <tr><td><code>deepseek-v4-pro</code> 空闲</td><td>¥4.5（命中 ¥0.15）</td><td>¥13.5</td></tr>
+                <tr><td><strong>Qwen4-Max</strong>（百炼）</td><td>¥10（缓存命中 ¥0.5）</td><td>¥30</td><td>阿里当前旗舰</td></tr>
+                <tr><td>Qwen4-35B-A3B（百炼）</td><td>¥0.4</td><td>¥2.4</td><td>轻量高性价比</td></tr>
+                <tr><td>Qwen3.8-Max（百炼）</td><td>¥12</td><td>¥36</td><td>上代旗舰，仍可调用</td></tr>
+                <tr><td>Qwen3.8-Flash（百炼）</td><td>¥0.8</td><td>¥2.7</td><td>上代性价比款</td></tr>
+                <tr><td><strong>GLM-5.4</strong>（智谱）</td><td>¥8（缓存命中 ¥2）</td><td>¥28</td><td>11 月 23 日发布、<br>12 月 2 日 API 上线；1M 上下文 + 多模态</td></tr>
                 <tr><td>GLM-5.3-Flash</td><td>¥0.8</td><td>¥2.8</td><td>轻量款</td></tr>
                 <tr><td><strong>Kimi K3.1 Pro</strong></td><td>¥13（命中 ¥1.3）</td><td>¥68</td><td>10 月 24 日新旗舰；<br>比 K3 便宜约 1/3</td></tr>
                 <tr><td>Kimi K3</td><td>¥20（命中 ¥2）</td><td>¥100</td><td>上代旗舰，仍可调用</td></tr>
@@ -974,26 +1018,30 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
 
         <div class="info-card">
             <div class="info-card-title"><i class="ri-exchange-dollar-line"></i> 先看清楚：下面这一列是美元，不是人民币</div>
-            <p>表里的 <code>$</code> 是<strong>美元</strong>。按 <strong>1 USD ≈ ¥7.1</strong> 折算（2026 年 10 月参考汇率，实际以你账单的结算价为准），所以 <code>$50</code> 大约是 <strong>¥355</strong>，不是 ¥50。看串行、把 <code>$40</code> 当成「40 块人民币」是新手最常犯的错。</p>
-            <p>换算速查：<code>$0.10 ≈ ¥0.7</code> · <code>$2 ≈ ¥14</code> · <code>$10 ≈ ¥71</code> · <code>$50 ≈ ¥355</code>。</p>
+            <p>表里的 <code>$</code> 是<strong>美元</strong>。按 <strong>1 USD ≈ ¥7.1</strong> 折算（2026 年 12 月参考汇率，实际以你账单的结算价为准），所以 <code>$40</code> 大约是 <strong>¥284</strong>，不是 ¥40。看串行、把 <code>$40</code> 当成「40 块人民币」是新手最常犯的错。</p>
+            <p>换算速查：<code>$0.10 ≈ ¥0.7</code> · <code>$2 ≈ ¥14</code> · <code>$10 ≈ ¥71</code> · <code>$40 ≈ ¥284</code>。</p>
         </div>
 
         <div class="docs-table-wrap">
         <table class="docs-table">
             <thead>
-                <tr><th style="width:26%">厂商 / 模型</th><th style="width:24%">输入</th><th style="width:14%">输出</th><th>说明</th></tr>
+                <tr><th style="width:30%">厂商 / 模型</th><th style="width:24%">输入</th><th style="width:12%">输出</th><th>说明</th></tr>
             </thead>
             <tbody>
-                <tr><td><strong>GPT-6 Astra</strong></td><td>$10.00（缓存 $1.00）</td><td>$50.00</td><td>OpenAI 旗舰</td></tr>
-                <tr><td><strong>GPT-6.1 Sol</strong></td><td>$2.00（缓存 $0.10）</td><td>$10.00</td><td>日常主力，性价比最高</td></tr>
-                <tr><td>GPT-6 Sol</td><td>$2.00（缓存 $0.20）</td><td>$10.00</td><td>被 6.1 Sol 取代</td></tr>
+                <tr><td><strong>GPT-6.2 Astra</strong></td><td>$8.00（缓存 $0.40）</td><td>$40.00</td><td>OpenAI 当前旗舰</td></tr>
+                <tr><td><strong>GPT-6.2 Sol</strong></td><td>$2.00（缓存 $0.10）</td><td>$10.00</td><td>日常主力，性价比最高</td></tr>
+                <tr><td>GPT-6 Astra</td><td>$10.00（缓存 $1.00）</td><td>$50.00</td><td>上代旗舰，仍可调用</td></tr>
+                <tr><td>GPT-6.1 Sol</td><td>$2.00（缓存 $0.10）</td><td>$10.00</td><td>被 6.2 Sol 取代</td></tr>
                 <tr><td>GPT-6 Luna</td><td>$0.10（缓存 $0.01）</td><td>$0.50</td><td>最便宜的 GPT-6</td></tr>
-                <tr><td>Claude Fable 5.1</td><td>$10.00</td><td>$50.00</td><td>长程 Agent 旗舰</td></tr>
+                <tr><td><strong>Claude Fable 5.2</strong></td><td>$8.00</td><td>$40.00</td><td>长程 Agent 旗舰</td></tr>
                 <tr><td>Claude Opus 5.5</td><td>$4.00（缓存 $0.20）</td><td>$20.00</td><td>编程 / Agent 主力</td></tr>
                 <tr><td>Claude Sonnet 5.5</td><td>$2.00（缓存 $0.10）</td><td>$10.00</td><td>均衡款</td></tr>
                 <tr><td>Claude Haiku 5.5</td><td>$0.10</td><td>$0.50</td><td>10 月 7 日发布；<br>超过 10 万 token 涨 5 倍</td></tr>
-                <tr><td>Gemini 3.1 Pro</td><td>$2.00（&gt;20 万 $4.00）</td><td>$12.00（&gt;20 万 $18.00）</td><td>多模态 / 长文档</td></tr>
-                <tr><td>Gemini 4 Argon</td><td>$2.00（12/1 起 $4.00）</td><td>$10.00（12/1 起 $20.00）</td><td>10 月 13 日开放；<br>促销期到 11 月 30 日</td></tr>
+                <tr><td><strong>Gemini 4 Argon</strong></td><td>$4.00（缓存 $0.20）</td><td>$20.00</td><td>旗舰；12 月 1 日起<br>促销结束，按原价计费</td></tr>
+                <tr><td>Gemini 4 Carbon</td><td>$4.00（缓存 $0.20）</td><td>$20.00</td><td>12 月 1 日起同价</td></tr>
+                <tr><td>Gemini 4 Neon</td><td>$3.00（缓存 $0.15）</td><td>$15.00</td><td>11 月 18 日开放</td></tr>
+                <tr><td>Gemini 4 Hydrogen</td><td>$1.50（缓存 $0.075）</td><td>$7.50</td><td>轻量款</td></tr>
+                <tr><td>Gemini 3.1 Pro</td><td>$2.00（&gt;20 万 $4.00）</td><td>$12.00（&gt;20 万 $18.00）</td><td>上一代，长文档性价比高</td></tr>
                 <tr><td>Kimi K2.7-Code</td><td>$0.95（缓存 $0.19）</td><td>$4.00</td><td>低价编程专用</td></tr>
             </tbody>
         </table>
@@ -1001,11 +1049,12 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
 
         <div class="info-card warn">
             <div class="info-card-title"><i class="ri-time-line"></i> 这张表两个月就会旧一次</div>
-            <p>上面整理自 2026 年 10 月 27 日各平台官方定价页，<em>实际扣费以你充值时平台显示的为准</em>。最近两个月的变化密度大概是这样的：</p>
+            <p>上面整理自 2026 年 12 月 5 日各平台官方定价页，<em>实际扣费以你充值时平台显示的为准</em>。最近几个月的换代与调价大致是这样的：</p>
             <div class="docs-table-wrap" style="margin-top: 10px;">
             <table class="docs-table">
                 <thead><tr><th style="width:20%">日期</th><th>发生了什么</th></tr></thead>
                 <tbody>
+                    <tr><td>7 月 24 日</td><td>DeepSeek 停用 <code>deepseek-chat</code> / <code>deepseek-reasoner</code> 两个老模型名</td></tr>
                     <tr><td>9 月 10 日</td><td>DeepSeek 下线 V4 Flash，改由 V4.1 Flash 接管，旧模型名开始被路由</td></tr>
                     <tr><td>9 月 14 日</td><td>DeepSeek V4 Pro 也停用，请求全部转到 V4.1 Flash</td></tr>
                     <tr><td>9 月 29 日</td><td>OpenAI 发布 GPT-6.1 Sol，价格压到 Astra 的五分之一</td></tr>
@@ -1013,10 +1062,15 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                     <tr><td>10 月 13 日</td><td>Gemini 4 Argon 开放，促销价压到 $2 / $10</td></tr>
                     <tr><td>10 月 17 日</td><td>DeepSeek V4.1-Flash-1017 更新，能力提升但价格不变</td></tr>
                     <tr><td>10 月 24 日</td><td>Kimi K3.1 Pro 发布，比 K3 更便宜</td></tr>
+                    <tr><td>11 月 18 日</td><td>Gemini 4 Neon 开放（$3 / $15）</td></tr>
+                    <tr><td>11 月 23 日</td><td>智谱发布 GLM-5.4，价格与 5.3 持平</td></tr>
+                    <tr><td>11 月下旬</td><td>OpenAI 上线 GPT-6.2（Astra / Sol）</td></tr>
+                    <tr><td>12 月 1 日</td><td>Gemini 4 Argon / Carbon 促销结束，涨到 $4 / $20</td></tr>
+                    <tr><td>12 月 2 日</td><td>GLM-5.4 开放 API</td></tr>
                 </tbody>
             </table>
             </div>
-            <p style="margin-top: 10px;">平均一周一次。所以别收藏价格表，收藏平台的价格页。</p>
+            <p style="margin-top: 10px;">平均一两周就有一次。所以别收藏价格表，收藏平台的价格页。</p>
         </div>
 
         <h3 id="price-check">怎么自己查最新价格和模型 ID</h3>
@@ -1035,14 +1089,14 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             <tbody>
                 <tr><td>DeepSeek <code>deepseek-flash</code>（空闲）</td><td>0.0105 × (1 + 4)</td><td><strong>约 ¥0.053</strong>，五分钱</td></tr>
                 <tr><td>Kimi K3.1 Pro</td><td>0.0105 × (13 + 68)</td><td>约 ¥0.85</td></tr>
-                <tr><td>GLM-5.3</td><td>0.0105 × (8 + 28)</td><td>约 ¥0.38</td></tr>
-                <tr><td>GPT-6.1 Sol</td><td>0.0105 × (2 + 10)</td><td>约 $0.126，约 ¥0.9</td></tr>
+                <tr><td>GLM-5.4</td><td>0.0105 × (8 + 28)</td><td>约 ¥0.38</td></tr>
+                <tr><td>GPT-6.2 Sol</td><td>0.0105 × (2 + 10)</td><td>约 $0.126，约 ¥0.9</td></tr>
                 <tr><td>Claude Opus 5.5</td><td>0.0105 × (4 + 20)</td><td>约 $0.252，约 ¥1.8</td></tr>
-                <tr><td>GPT-6 Astra</td><td>0.0105 × (10 + 50)</td><td>约 $0.63，约 ¥4.5</td></tr>
+                <tr><td>GPT-6.2 Astra</td><td>0.0105 × (8 + 40)</td><td>约 $0.504，约 ¥3.6</td></tr>
             </tbody>
         </table>
         </div>
-        <p>同样一句话，最贵和最便宜差 <strong>80 倍</strong>。日常聊天用便宜档完全够，只在「这章一定要写好」的时候切贵的。</p>
+        <p>同样一句话，最贵和最便宜差 <strong>60 多倍</strong>。日常聊天用便宜档完全够，只在「这章一定要写好」的时候切贵的。</p>
 
         <div class="info-card success">
             <div class="info-card-title"><i class="ri-thumb-up-line"></i> 特点</div>
@@ -1847,6 +1901,11 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                 <p>对 AI 的回复不满意？点重试；对自己的消息右键可重新发送、编辑、撤回。</p>
             </div>
             <div class="feature-item">
+                <div class="fi-head"><i class="ri-double-quotes-l"></i><h4>引用回复（对着某一条说）</h4></div>
+                <p>鼠标停在任意一条消息上（自己发的或 AI 的都可以），气泡旁边会出现一个引号按钮。点它，输入框上方就挂上一张小条「角色名：前 300 字」，写完发出去，新消息里会带一条引用预览，一眼能看出这句话在接谁。</p>
+                <p>引用关系存成消息的<strong>元数据</strong>，不会把原消息整段塞进输入框——所以引用一条很长的回复，也不会凭空多花一笔 Token。点引用条上的 × 可以取消；换角色、换对话会自动清掉。导出的对话页和视觉小说导出里，引用预览也会一起渲染出来。</p>
+            </div>
+            <div class="feature-item">
                 <div class="fi-head"><i class="ri-file-list-3-line"></i><h4>对话摘要</h4></div>
                 <p>超长对话用「生成摘要」压缩为关键事件，节省上下文 Token。</p>
             </div>
@@ -1895,6 +1954,11 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             <div class="fi-card">
                 <div class="fi-head"><i class="ri-slideshow-3-line"></i><h4>虚拟滚动（长对话性能）</h4></div>
                 <p>对话消息超过 80 条时，聊天区只渲染当前可视区域附近的内容，DOM 节点数量大幅减少，长对话滚动更顺滑；消息较少的会话不受影响。开关在「设置 → 界面外观 → 虚拟滚动」，<strong>默认关闭</strong>；勾选后立即生效（自动重绘）并记住选择，如遇显示异常（空白、跳位），关掉开关即可恢复完整渲染。</p>
+            </div>
+            <div class="feature-item">
+                <div class="fi-head"><i class="ri-file-copy-2-line"></i><h4>跨标签页草稿同步</h4></div>
+                <p>同一个角色同时开了两个标签页时，在一边输入框里打的草稿，另一边会跟着出现同样一段——只同步<strong>还没发出去的文字</strong>，不会替你在另一页发送，也不会把已发送的消息搬来搬去。</p>
+                <p>开关在「设置 → 功能开关 → 界面按钮与面板 → 跨标签页草稿同步」，默认开启。它靠浏览器的 BroadcastChannel 在同一浏览器内广播，换设备、换浏览器都不同步；关掉后两个标签页各写各的。</p>
             </div>
             <div class="feature-item">
                 <div class="fi-head"><i class="ri-drag-move-2-line"></i><h4>角色列表拖动手感</h4></div>
@@ -1989,24 +2053,69 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
         </div>
 
         <h3 id='feature-extra'><span class="doc-emoji" aria-hidden="true">🧪</span> 其它实验室与辅助功能</h3>
-        <p>下面这些功能分散在设置和实验室里,默认都是关闭的,需要时手动开启。</p>
+        <p>下面这些功能分散在设置和实验室里，有的默认开启、有的需要手动打开；都能在「设置 → 脚本管理」里单独关闭。</p>
         <div class='feature-grid'>
             <div class='feature-item'>
                 <div class='fi-head'><i class='ri-code-s-slash-line'></i><h4>Code 模式 / Code 工作台</h4></div>
-                <p><strong>Code 工作台</strong>是实验室里的全屏编码界面:左边对话、右边文件树与实时预览。AI 不是把代码贴给你,而是通过工具<strong>真正读写项目文件</strong>——<code>read_file</code> / <code>read_files</code> / <code>search_files</code> 先摸清结构,<code>write_file</code> / <code>write_files</code> / <code>edit_file</code> 落盘,支持一次改多段、批量新建,改完预览自动热更新。一轮里的多个<strong>只读</strong>工具会并发执行(默认 4 路,可调),写操作按顺序串行,避免同文件互相覆盖;所有调用汇总成一张批次卡,逐项可展开结果,也能整批撤销。模型不支持 tools 时自动降级成 <code>===FILE:===</code> 文本协议,不至于不能用。文件与对话只存在本机 IndexedDB / localStorage,可导出 ZIP。</p>
+                <p><strong>Code 工作台</strong>可在「设置 → 更多」打开，是独立的全屏编码界面:左边对话、右边文件树与实时预览。AI 不是把代码贴给你,而是通过工具<strong>真正读写项目文件</strong>——<code>read_file</code> / <code>read_files</code> / <code>search_files</code> 先摸清结构,<code>write_file</code> / <code>write_files</code> / <code>edit_file</code> 落盘,<code>copy_file</code> 能把参考项目里的文件直接搬过来。想知道代码能不能跑通,AI 可以在<strong>独立沙箱</strong>里用 <code>run_js</code> 跑一段 JS、用 <code>run_html</code> 渲染一个页面,输出进右侧「AI 控制台」,和预览完全隔离——不给预览和截图权限也能用。一轮里的多个<strong>只读</strong>工具会并发执行(默认 4 路,可调),写操作按顺序串行,避免同文件互相覆盖;所有调用汇总成一张批次卡,逐项可展开结果,也能整批撤销。模型不支持 tools 时自动降级成 <code>===FILE:===</code> 文本协议,不至于不能用。上下文按 token 预算压缩:一句话让 AI 读了一堆文件,也能点上方「上下文」把它压成摘要,不要求「攒够几轮」。文件与对话只存在本机 IndexedDB / localStorage,可导出 ZIP。</p>
                 <p>开关本身仍然保留「聊天里的 Code 模式」:开启后,单次回复的输出上限单独调高,自动追加「给出完整可运行代码、不留省略号」之类的编码指令,并关闭消息分段,避免代码块被拆成好几条气泡;温度默认调到 0.3,让输出更稳定。</p>
                 <p>面板里还能按需调三件事:<strong>改代码时给什么</strong>(自动 / 一往完整文件 / 只给最小改动或 diff)、<strong>代码块外解释多长</strong>(精简 / 正常 / 详细)、<strong>目标语言或技术栈</strong>(如 TypeScript + React);末尾还能写自己的编码偏好。"查看当前生效的编码指令"可以预览最终发给模型的提示词,方便确认写进去没有。</p>
             </div>
+        </div>
+
+        <h3 id='code-lab-new'><span class="doc-emoji" aria-hidden="true">🛠️</span> Code 工作台：后来加的这些</h3>
+        <p>工作台这两年长出来的东西，大多在输入框上方那一行和工作台自己的「设置」里。下面按「你可能什么时候用到」排，每条都能单独关掉。</p>
+        <div class='feature-grid'>
+            <div class='feature-item'>
+                <div class='fi-head'><i class='ri-list-check-2'></i><h4>计划模式：先列清单，再一件件做</h4></div>
+                <p>在输入框上方勾「计划模式 · 按目标连续执行」，把目标写清楚（最多 12000 字）再发出去。AI 会先调用 <code>update_plan</code> 列一份任务清单，清单直接挂在输入框上方；之后它按清单一步步改文件、每完成一项就更新状态，全部做完会单独调用 <code>finish_task</code> 收尾，并给出验证摘要。</p>
+                <p>中途随时可以停；保持勾选再发一句「继续」，它会接着没做完的项往下做。计划模式要求模型支持工具调用（纯文本协议下用不了），而且和下面的「AI 小组」互斥，一次只能开一个。</p>
+            </div>
+            <div class='feature-item'>
+                <div class='fi-head'><i class='ri-team-line'></i><h4>AI 小组：几个人分工，再让组长动手</h4></div>
+                <p>点输入框上方的「AI 小组」，可以配 2–6 位成员：第一位是<strong>组长</strong>，负责分工与最终实施；其余按顺序接棒，每个人都能看到前面成员的意见。每位成员可以单独指定模型（留空用当前模型），名字和职责都能改。</p>
+                <p>流程分两段：<strong>讨论</strong>阶段只把任务和项目文件清单发过去，不发源码、不调用工具、不改文件；讨论完弹窗问「是否让组长实施」，点确认后组长才去读真实文件、按原任务动手，点取消就只留下讨论记录。每位成员的模型请求是分开发的，费用按实际调用算。</p>
+            </div>
+            <div class='feature-item'>
+                <div class='fi-head'><i class='ri-eye-line'></i><h4>预览自检：让它自己看一眼再交差</h4></div>
+                <p><strong>默认开启</strong>（旧配置升级时会自动打开一次，之后你手动关掉就一直保持关）。AI 改完可以调用 <code>preview_screenshot</code> 自己截一张预览图，看真实渲染结果，一轮最多 2 张；也能用 <code>preview_action</code> 在预览里 <code>click</code> / <code>fill</code> / <code>scroll</code>，真的点一下按钮、填一个表单来验证交互。</p>
+                <p>它一动手，预览会自动切到前台并高亮目标；截图以缩略图出现在对话里，点开看大图。模型不支持图片时，截图会<strong>自动关掉</strong>并继续干活，不会因为一张图被接口拒收而卡住。两项可以分别关：工作台设置 →「预览与验证」里的「AI 截图自检」「AI 点预览」。</p>
+            </div>
+            <div class='feature-item'>
+                <div class='fi-head'><i class='ri-shield-check-line'></i><h4>完全模式与额度保护</h4></div>
+                <p><strong>完全模式</strong>（工作台设置 →「工具与安全」）解除工作台自带的软限制：文件数量与大小、图片数量与大小、读取与上下文截断、轮数、工具批次、输出 token。它<strong>不解除</strong>浏览器存储配额、ZIP 格式和模型服务本身的限制；手动停止始终可用；预览体积保护也照旧——内联 CSS 先压注释和空白，超过 8MB 只在控制台提示，超过 24MB 才拦，拦下时页面上有「仍然渲染」。</p>
+                <p><strong>额度保护</strong>默认开启、完全模式下也生效：单次请求预计输入最多 12000 tokens、输出最多 2048；每次任务最多 3 次模型调用、累计预计输入 18000。超限直接不发，也不会偷偷总结或提取记忆。这些是估算，不是账单金额。</p>
+            </div>
+            <div class='feature-item'>
+                <div class='fi-head'><i class='ri-refresh-line'></i><h4>请求、重试与思考强度</h4></div>
+                <p>「模型与请求」里能调：工具调用方式（自动 / 只用 tools / 只走文本协议）、自动运行轮数（0 = 不限）、带给模型的历史轮数、只读工具并发数（写操作永远串行）、单次回复上限、温度、流式输出。模型名是只读的，Key 和模型统一走主站「AI 配置」。</p>
+                <p>思考强度可选「关闭 / 极低 / 低 / 中 / 高 / 更高 xhigh / 最高 max」，还能填思考预算；xhigh 和 max 只有较新的模型认，旧型号报 400 时工作台会自动去掉强度重试一次。</p>
+                <p>「重试与容错」里，网络、超时、408/425/429、5xx 可以分别开关；400/401/402/403/404/422、鉴权或额度错误、以及你手动停止都不重试，也不会自动切备用站点。单次请求最长等待默认 300 秒，到点中断按超时处理；「持续重试」会在可恢复错误或连续工具失败时等待后自动继续，直到完成或你点停止——可能产生费用。</p>
+            </div>
+            <div class='feature-item'>
+                <div class='fi-head'><i class='ri-file-reduce-line'></i><h4>上下文与项目长期记忆</h4></div>
+                <p>上下文预算到了就压缩旧工具结果（完全模式不按预算裁）；开了「自动总结」，用到预算的设定百分比时，下一轮请求前先把旧对话压成一条摘要，并按 token 从最新往回至少保留几条原文；也能随时点「立即总结」。另外可以勾「重复读未变化文件时省略内容」，同一份文件第二次读只回一句「没变」。</p>
+                <p><strong>项目长期记忆</strong>按项目单独开：开启后，每轮正常结束会额外调用一次模型，从你这句话里提取长期偏好（比如「这个项目优先手机端」「只改本次涉及的文件」）。只发送你的文字和已有记忆，不发文件、截图或工具结果；最多 16 条、每条 180 字，存本机，关掉只停止提取和发送，内容不删。</p>
+            </div>
+            <div class='feature-item'>
+                <div class='fi-head'><i class='ri-question-answer-line'></i><h4>工具与安全：提问、警告、改前确认</h4></div>
+                <p>三个开关。「允许 AI 提问」让它先给几个选项确认配色、布局这类偏好，等待回答期间不会继续写文件，点停止即可取消；「未经读取的文件先警告再覆盖」防止它没看就整文件重写；「改文件前先让我确认」把这一批写入放进暂存区——右侧预览显示的是暂存效果，每个文件标出新建 / 修改 / 删除和 +/− 行数，点「看 diff」逐行核对，勾掉的不落盘，AI 会收到「这些被拒了」，不会原样重发。</p>
+            </div>
+        </div>
+
+        <div class='feature-grid'>
             <div class='feature-item' id='card-studio'>
                 <div class='fi-head'><i class='ri-id-card-line'></i><h4>角色卡工坊（/production）</h4></div>
                 <p>打开 <a href='production/index.html'>/production/</a>，只告诉 AI「这是《原神》的芙宁娜」，它就会查资料、写出 systemPrompt 与开场白；不满意继续聊，它只改你指出的地方。原创角色（OC）则切到另一个模式，填名字、性格、故事、说话方式，AI 只补细节、不改你的正典。</p>
-                <p>工坊内置的是 <strong>《MySW 角色卡工坊》技能的浏览器版</strong>：三条铁律（词不许缩、性格优先于剧情、不许有人机味）、叙事式/档案式结构、开场白四拍、去 AI 味词表、自检阈值都保留；只把「改仓库 / 跑脚本」换成了「保存到本站 / 导出 JSON / 导去 WorkBuddy」。写完可以直接存进「自定义角色」开聊，也能下载 <code>mysw-roleplay-card-web.md</code>，放进 WorkBuddy 的 skills 目录继续用。</p>
+                <p>工坊内置的是 <strong>《MySW 角色卡工坊》技能的浏览器版</strong>：三条铁律（词不许缩、性格优先于剧情、不许有人机味）、叙事式/档案式结构、开场白四拍、去 AI 味词表和自检阈值。写完可以直接存进「自定义角色」开聊，也能导出 JSON 或通用 Agent 任务单。技能弹窗里可直接下载 <code>mysw-roleplay-card.zip</code>，导入支持 Skill 的 Agent 工具；也可下载 <code>mysw-roleplay-card-web.md</code>，按所用工具的规范作为 <code>SKILL.md</code> 或项目提示词使用。</p>
                 <p>IP 角色建议用会联网搜索的模型。工坊能直连 DeepSeek 的 Search API（<code>POST /v1/tools/search</code>，Bearer 鉴权，按成功请求计费）；如果你的中转是用请求头开搜索，去「AI 配置 → 自定义请求头」加字段，工坊会一并带上。</p>
+                <p><strong>批量写卡：</strong>点工坊右上角的<i class="ri-stack-line"></i>堆叠图标，填一个统一作品（可选），再一行一个角色名；也可以写「作品 | 角色 | 单独要求」在一批里混不同作品、给单张加要求。最多 24 个，工坊会按顺序逐张写、逐张自检，单张失败只标红那一张，不会拖垮整批；中途可以停，结果留在本机，关掉弹窗再打开还能继续保存或导出。每张可以单独「编辑」载入工作台，也可以「全部保存到本站」或打包成一个 zip（每张一个 JSON）。批量时能单独决定要不要联网查证、要不要用资料站、要不要写完自动保存。</p>
+                <p><strong>资料站：</strong>「工坊设置 → 资料站」里打开开关，一行填一个角色故事站（最多 8 个；每次最多取 4 个页面）。只填域名（如 <code>6767.com</code>）时，会先读 <code>sitemap.xml</code> 和首页，挑 URL / 链接文字里带角色名的页面；填到路径（如 <code>6767.com/juese</code>）时先读那一页，再从页内找这个角色的链接。站点不让浏览器直连时，优先走 DeepSeek 的 <code>POST /v1/tools/fetch</code> 让服务端抓成 Markdown（同一个 Key，按成功请求计费），再不行才用 <code>site:域名 角色名</code> 搜索兜底；都拿不到就跳过并在界面提示，不会让模型编。资料只作为「补充故事」进提示词，和官方设定冲突时仍以官方为准。</p>
             </div>
             <div class='feature-item' id='user-space'>
-                <div class='fi-head'><i class='ri-code-box-line'></i><h4>用户代码空间(两个界面)</h4></div>
-                <p>在「设置 → 实验室 → 用户代码空间」里新建一个空间(如 <code>myswuser1</code>),之后访问 <code>/myswuser1</code> 就是一个属于你的小站点。它有两套界面,共用同一份代码,可随时切换:</p>
-                <p><strong>经典版</strong>:全屏跑一遍 MySW 副本,顶栏「编辑代码 / AI」打开单文件编辑器,适合「先看效果、再手改几行」。<strong>工作台版</strong>:左边是多会话列表,中间和 AI 对话,右边是文件管理区与实时预览;AI 能直接读写工作区文件(先读后改、局部替换),改完预览会自动热更新,支持上传/拖拽文件、<code>.zip</code> 自动解压与整包导出。切换入口在空间顶栏和设置面板的每个空间一行。</p>
+                <div class='fi-head'><i class='ri-code-box-line'></i><h4>用户代码空间 · Code 工作台</h4></div>
+                <p>打开 Code 工作台，点顶部项目名，在「工作台模式」选择「用户代码空间」。可以创建空间或编辑已有空间，无需导入旧文件。空间列表中的「运行」打开本机空间的独立地址；需要测试空间存储或宿主 API 时请用这个入口。</p>
+                <p>普通项目和空间共用一套 AI 编辑工具。工作台设置中的「允许 AI 提问」默认开启：配色等需求不明确时，AI 可以先给出几个选项；你可以点选、自填答案或让 AI 决定。等待回答期间不会继续写文件，点「停止」即可取消。</p>
             </div>
             <div class='feature-item'>
                 <div class='fi-head'><i class='ri-scissors-cut-line'></i><h4>上下文压缩器</h4></div>
@@ -2014,9 +2123,9 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             </div>
             <div class='feature-item' id='chat-buffet'>
                 <div class='fi-head'><i class='ri-restaurant-2-line'></i><h4>按需取餐(Beta)</h4></div>
-                <p>在「聊天设置」里开启后,主对话只把<strong>最近几轮</strong>发给模型(默认 3 轮,可调)。更早的记录不上桌,但模型知道自己手上缺了什么——你在对话里提到「上次」「之前提过」时,它会自己调用检索工具,从本机存档里把那几段原文取回来再作答。相当于把「每次把整段历史塞过去」换成了「按需自取」。</p>
-                <p>检索<strong>只在本机进行</strong>,只查当前角色名下的对话(模型可以显式要求翻其他角色);被「冻结」的消息不在检索范围内。可以按关键词、日期区间、说话人过滤,一次最多给 4 个词。省下的主要是长对话的输入 Token:开了这个之后,上下文长度不再随聊天记录线性增长。</p>
-                <p>工具调用走标准 function calling,OpenAI / Claude / Gemini 三种协议都支持。开启后每轮会多一次非流式请求用于判断「要不要查」,所以回复会慢一点;如果中转站或模型不支持工具调用,或者模型把调用写成了正文里的 JSON,程序会自动识别并兜底——最坏情况是退回普通模式,这一轮只是白等一小会儿,不会报错。默认关闭。</p>
+                <p>在「聊天设置」开启后，主对话先发送<strong>最近几轮</strong>（默认 3 轮，可调）和旧记录的日期索引。近期消息不足以回答时，模型可按关键词、日期和说话人查找。只检索当前角色的对话，并跳过冻结和已发送的消息。</p>
+                <p>在聊天输入框上方展开「取餐记录」，可查看本轮的近期上下文、查询词、补发的片段和回退状态。检索在本机完成，取到的片段会随请求发回模型；取餐记录不写入聊天存档，刷新后清空。</p>
+                <p>取餐时可能增加请求次数；如果接口不支持工具调用，会改用普通历史上下文。功能默认关闭。</p>
             </div>
             <div class='feature-item'>
                 <div class='fi-head'><i class='ri-stack-line'></i><h4>对话优化(Beta)</h4></div>
@@ -2024,7 +2133,17 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             </div>
             <div class='feature-item'>
                 <div class='fi-head'><i class='ri-database-2-line'></i><h4>缓存优化</h4></div>
-                <p>在「设置 → AI 配置 → 缓存优化」里按站点选择策略。它把系统提示里每轮都会变化的内容(时间戳、随机 ID 等)挪到用户消息里,让前缀尽量保持一致,从而命中服务商的前缀缓存;并按平台(DeepSeek、Kimi、OpenAI、Claude)附加对应参数。默认关闭,关闭时请求与之前完全一致。命中情况可在「界面外观」里查看统计。</p>
+                <p>在「设置 → AI 配置 → 缓存优化」里按站点选择策略。它把系统提示里每轮都会变化的内容(时间戳、随机 ID 等)挪到用户消息里,让前缀尽量保持一致,从而命中服务商的前缀缓存;并按平台(DeepSeek、Kimi、OpenAI、Claude)附加对应参数。默认关闭,关闭时请求与之前完全一致。命中情况就在同一个面板下方的「缓存命中率」里看,不用再跑去「界面外观」。</p>
+            </div>
+            <div class='feature-item' id='theme-workshop'>
+                <div class='fi-head'><i class='ri-palette-line'></i><h4>主题工坊（自定义主题）</h4></div>
+                <p>「界面外观 → 界面主题」最后一张「自定义」卡片可以直接用；点它右上角的 <i class='ri-edit-line'></i> 小笔才进工坊。工坊里能改 9 个基础色（主背景、面板底、输入/悬浮、侧边栏、主文字、次文字、弱文字、边框、强调色），选深色或浅色基调，先从「墨金 / 纸墨 / 樱夜 / 深海 / 青柠」五套预设起步，也可以「从当前主题取色」再慢慢调；改动会实时预览，点「放弃更改」原样退回。</p>
+                <p>除了颜色，还能给这套主题单独配一张聊天背景图，以及上传「界面贴纸」当装饰（贴纸不吃点击、不挡操作，只有你自己看得到，和输入框旁能被 AI 引用的表情是两回事）。工坊支持把整套主题<strong>导出 / 导入 JSON</strong>、恢复默认；保存后写入本机，主站、论坛、Code 工作台一起生效。颜色值在写入页面前会过十六进制白名单校验，避免被篡改的本地存储借 CSS 注入；背景图和贴纸体积大，单独存在 IndexedDB。</p>
+            </div>
+            <div class='feature-item' id='image-studio'>
+                <div class='fi-head'><i class='ri-image-add-line'></i><h4>AI 生图工作室</h4></div>
+                <p>独立页面 <a href='image-studio.html'>/image-studio.html</a>，也可以从侧边栏「更多 → AI 生图」进入。左侧填接口格式、API 根地址、生图模型 ID、Key 和画面描述，右侧画布出图。支持三种接口：<strong>OpenAI Images</strong>（<code>/images/generations</code>）、<strong>GPT 兼容 Chat Completions</strong>（<code>/chat/completions</code>，从回复里提取 Markdown 图片或图片字段）、<strong>Gemini 原生 generateContent</strong>（读 <code>inlineData</code>）。切接口会自动带出该格式的默认根地址与模型，可以改。</p>
+                <p>只接受 HTTPS 根地址，且会拒绝带账号、密码、查询参数或片段的地址；请求期间可以点「停止等待」中断。提示词和 Key 只在当前页面内存里用，不写 localStorage / IndexedDB，刷新即清空。页面沿用主站的设计令牌和四套主题变量，星空、绝区零、鸣潮、DeepSeek 换肤会一起变，不再是另一套长相。</p>
             </div>
             <div class='feature-item'>
                 <div class='fi-head'><i class='ri-equalizer-2-line'></i><h4>AI 属性调节器</h4></div>
@@ -2063,8 +2182,8 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                 <p>导入本机的 glTF 模型后,可以在页面里查看。three.js 相关库按需加载,未开启时不占用首屏资源。</p>
             </div>
             <div class='feature-item'>
-                <div class='fi-head'><i class='ri-sword-line'></i><h4>森林冰火人 / 冰火人工坊(实验室)</h4></div>
-                <p>和当前角色合作通关的双人平台解谜,内置三关。冰火人工坊可以自制关卡,并导出成 JS 文件分享。两者默认都不加载:需要先在「设置 → 导入导出 → 加载 JS 文件设置」里勾选并刷新页面,做关卡时要同时勾选两个。</p>
+                <div class='fi-head'><i class='ri-sword-line'></i><h4>森林冰火人 / 冰火人工坊 / 关卡市场(实验室)</h4></div>
+                <p>和当前角色合作通关的双人平台解谜,内置三关。冰火人工坊可以自制关卡,并导出成 JS 文件分享;不想自己做,就去独立的「冰火人关卡市场」(icefire-market.html):里面是随站提供的预置关卡,可以预览地图、按标签筛选,也可以按名称或地图大小排序,点「一键导入」就写进工坊,回主站打开冰火人选关即可。市场只是把关卡存到本机(最多 24 关),所以哪怕工坊脚本没开,导入的关也能在选关条里直接玩。游戏和工坊默认都不加载:需要先在「设置 → 导入导出 → 加载 JS 文件设置」里勾选并刷新页面,做关卡时要同时勾选两个。</p>
             </div>
         </div>
 
@@ -2853,6 +2972,41 @@ deactivate() {
 
         <hr>
 
+        <h2 id="live-room"><i class="doc-h-ico ri-live-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">📡</span> AI 直播间（实验室）</h2>
+        <p>「设置 → 实验室 → AI 直播间」里的那一栏，是一间<strong>完全跑在本机的模拟直播间</strong>：你或者某个角色当主播，AI 观众在下面发弹幕、送礼物、上麦连麦。没有推流服务器，没有真实观众，画面也只是你浏览器里的预览，不会传到任何地方。</p>
+        <p>它是独立界面，不进聊天记录，也不打扰你正在聊的对话。直播间里的台词、弹幕、礼物反应和连麦判断，都走「设置 → AI 配置 → 功能专用模型 → AI 直播间」这一格；留空就用当前站点的模型。切到 English 界面后，台词和弹幕也会跟着说英文。</p>
+
+        <h3>开一场直播</h3>
+        <ol class="step-list">
+            <li><strong>选开播方式</strong><span><b>摄像头</b>（前置 / 后置可切）、<b>屏幕共享</b>、<b>虚拟画面</b>三选一。前两种要浏览器授权；被拒或设备不支持时会问一句「要不要改用虚拟画面继续开播」——虚拟画面是 Canvas 动画，不需要任何设备权限。</span></li>
+            <li><strong>选谁开播</strong><span>你自己，或者从角色列表里挑一个。角色开播会用视觉小说立绘（没配立绘就用大头像），带轻微的呼吸浮动，并按角色语气说一句开场白。</span></li>
+            <li><strong>起标题、写公告</strong><span>标题显示在直播间顶部；公告可以随时改，AI 观众看得到。</span></li>
+        </ol>
+        <p>没接摄像头也能玩：弹幕、礼物、连麦都不依赖画面。屏幕共享需要 HTTPS 或 localhost；如果主站是嵌在别的页面里打开的，可能被权限策略拦下，直接打开主站即可。</p>
+
+        <h3>弹幕、连麦与礼物</h3>
+        <ul>
+            <li><b>弹幕</b>：你可以发；AI 观众按自己的活跃度概率发；主播也会按概率回你的弹幕——被回的那条会高亮，回复同时出现在画面气泡里。密度分低 / 中 / 高（大约 6 / 3 / 1.5 秒一条），只影响 AI 发弹幕的频率，不影响你自己发。</li>
+            <li><b>连麦</b>：一次最多拉 3 个角色。接受概率 = 50% × (0.5 + 群活跃度)，亲密 / 挚爱关系 +15%，被禁言的直接 0%；不来的人会用角色语气编个理由拒绝。上麦后可以「让 TA 下麦」，道别也是一句符合人设的话。</li>
+            <li><b>礼物</b>：8 种——小心心、星星糖、限定花束、角色专属礼物、火箭、城堡、神秘盲盒、爱心火箭。你和 AI 都能送；送出会触发画面特效、对方用角色语气回应、弹幕同步播报。每种礼物有每日上限，AI 每场最多送 8 次。</li>
+            <li><b>话题</b>：主播会不定时抛一个话题（露营只能带一件东西、看日出还是等流星），冷场时用来把话接下去。</li>
+        </ul>
+
+        <h3>分享、存档与结束</h3>
+        <ul>
+            <li><b>分享</b>：把带链接的卡片发到某个私聊或群聊，对方聊天里会出现「点击这条消息就能进直播间」；AI 角色会按概率跟着进来。</li>
+            <li><b>存档</b>：直播状态存在本机的 IndexedDB（<code>liveRoom_</code> 前缀），退出或刷新后回来能接着播，弹幕和礼物记录都还在。</li>
+            <li><b>结束</b>：点「结束并生成小结」，确认后收尾，给一份小结（时长、最高在线、礼物、弹幕数）。小结可以直接分享给某个私聊 / 群聊，也会作为一条消息发过去。</li>
+        </ul>
+
+        <div class="info-card tip">
+            <div class="info-card-title"><i class="ri-lightbulb-line"></i> 两点说明</div>
+            <p><b>观众全是 AI。</b>「在线 N 人」是本地模拟出来的数字，不会有真人看到你的直播；在「加载 JS 文件设置」里关掉「AI 直播间」后入口会失效，但存档不会被删。</p>
+            <p><b>画面只在本地。</b>摄像头、屏幕共享和虚拟画面都只在本机预览；开摄像头会占用系统摄像头权限，不想露脸就用虚拟画面。</p>
+        </div>
+
+        <hr>
+
         <h2 id="learn-tutor"><i class="doc-h-ico ri-graduation-cap-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">🎓</span> 学习辅导（实验室）</h2>
         <p>「学习辅导」在 <strong>设置 → 实验室 → 学习辅导</strong>（点「打开学习辅导」进入全屏界面），是一个拍题讲解的「辅导老师」：拍一张题目照片（或直接输入文字、Ctrl+V 粘贴截图），AI 会像老师一样给你讲题。<strong>所有讲解记录只存本机</strong>，可导出 JSON 备份。讲解使用当前已配置的 API；也可以在「设置 → AI 配置 → 专用模型 → 学习辅导」里单独指定一个支持视觉的模型（讲解需要识图）。</p>
 
@@ -2880,6 +3034,47 @@ deactivate() {
         </ul>
 
         <hr>
+
+        <h2 id="ppt-lab"><i class="doc-h-ico ri-slideshow-2-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">📽️</span> PPT 工坊（实验室）</h2>
+        <p>在「设置 → 实验室 → 创作与学习 → PPT 工坊」里。给它一句主题，AI 先搭结构、再逐页写要点；也可以把现成的笔记、提纲或 Markdown 粘进去，只排版。改字、换配色、调顺序都在浏览器里完成，最后一键导出真正的 <code>.pptx</code>。</p>
+        <div class="info-card">
+            <div class="info-card-title"><i class="ri-information-line"></i> 它不依赖在线模板</div>
+            <p>PPTX 打包器就在 <code>ppt-lab.js</code> 里（store-only ZIP + OOXML），不调用 PptxGenJS、JSZip 或任何在线服务，断网也能导出。草稿、文稿库和导出都在本机完成；只有「AI 生成整套」会把主题、受众与素材发给你在「AI 配置」里填的模型。</p>
+        </div>
+        <h4>三步做一份</h4>
+        <ol>
+            <li><strong>说主题</strong>：写一句「给谁讲什么」，例如「给初一同学讲清楚光合作用，10 页左右」。页数 4–30，风格可选清爽、商务、课堂、故事、活泼。</li>
+            <li><strong>选配色</strong>：金曜、商务蓝、学术绿、科技青、珊瑚橙、极简黑白六套，随时切换，已经改过的字不会丢。</li>
+            <li><strong>排页面</strong>：点左侧缩略图切页；底部工具栏能换版式、上移/下移、复制、删除，也能新建一页。</li>
+        </ol>
+        <h3 id="ppt-ai"><span class="doc-emoji" aria-hidden="true">✨</span> AI 生成与「只排版」</h3>
+        <p><strong>AI 生成整套</strong>会把主题、受众、风格、页数和「素材 / 大纲」一起发给模型，要求它返回严格 JSON：封面、章节、要点、双栏、引言、结尾六种版式，每页 3–5 条短要点，另带 1–3 句演讲者备注。模型没有按 JSON 返回时，会自动把它写出来的文字按大纲重新分页，不会整段塞进一页。生成时按 <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> 也能触发。</p>
+        <p><strong>只排版</strong>完全不调用 AI：把笔记、提纲或 Markdown 粘进「素材 / 大纲」，点一下就会分页。支持 <code>#</code> 总标题、<code>##</code> 每页标题、<code>-</code> 要点、<code>&gt;</code> 引言和 <code>---</code> 分页；没有 Markdown 标题时按空行分段，只有一句话时给一份可编辑的骨架，不编造内容。</p>
+        <p>模型可以在「设置 → AI 配置 → 功能专用模型 → PPT 工坊」里单独指定，建议选擅长结构化输出、上下文较长的模型；留空就用当前站点的模型。生成失败会给出具体原因（没配 API、地址不通、Key 无效、限流等），不会静默失败。</p>
+        <h3 id="ppt-edit"><span class="doc-emoji" aria-hidden="true">✏️</span> 直接改字与排页面</h3>
+        <p>画布上的标题、副标题、要点、引言、双栏标题都能直接点进去改，像改文档一样；要点里按回车加一条，粘贴多行会自动拆成多条。所有改动自动保存草稿，右上角能看到保存时间。</p>
+        <ul>
+            <li><strong>六种版式</strong>：封面、章节、要点、双栏、引言、结尾。换版式只改呈现方式，已填的文字仍留在数据里；把版式换回去就能看到。</li>
+            <li><strong>每页备注</strong>：点「备注」展开，写这一页怎么讲；导出 PPTX 时会写进 PowerPoint 的备注栏，放映时你自己能看到，观众看不到。</li>
+            <li><strong>放映</strong>：点「放映」进入全屏预览，<span class="kbd">←</span> <span class="kbd">→</span> 翻页、<span class="kbd">F</span> 全屏、<span class="kbd">Esc</span> 退出；退出后会停在你最后看的那一页。</li>
+            <li><strong>草稿与文稿库</strong>：「文件」里可以把当前这份保存到文稿库（最多 24 份），也可以新建、导入/导出 JSON。草稿只有一份，会自动覆盖；需要留底就存到文稿库或导出 JSON。</li>
+        </ul>
+        <h3 id="ppt-export"><span class="doc-emoji" aria-hidden="true">📦</span> 导出 PPTX / HTML / JSON</h3>
+        <ul>
+            <li><strong>PPTX</strong>：16:9、1280×720 设计尺寸，导出为标准 Office Open XML，PowerPoint、WPS、金山文档都能打开；文字、配色、页码和演讲者备注都在。导出按钮在右上角，文件名是「标题-日期.pptx」。</li>
+            <li><strong>网页版 HTML</strong>：单文件，离线也能放映；<span class="kbd">←</span> <span class="kbd">→</span> 翻页、<span class="kbd">F</span> 全屏、<span class="kbd">P</span> 打印。打印时每页一张、不留页边距，可以直接存成 PDF。</li>
+            <li><strong>JSON</strong>：完整保存文稿结构与备注，换设备时先导出，再到另一台机器「导入 JSON」。</li>
+        </ul>
+        <div class="info-card warn">
+            <div class="info-card-title"><i class="ri-error-warning-line"></i> 边界</div>
+            <p>它是「文字型」演示文稿工坊：不生成图片、图表或动画，也不做在线模板套用；一页最多 8 条要点，整份最多 30 页。AI 写的内容仍需要你核对事实与数字，尤其是课堂、汇报和对外材料。</p>
+        </div>
+        <h4>数据与开关</h4>
+        <ul>
+            <li>草稿：<code>localStorage['mySWPptDraft']</code>；文稿库：<code>localStorage['mySWPptLibrary']</code>；上次的页数/风格/受众：<code>localStorage['mySWPptPrefs']</code>。</li>
+            <li>脚本是独立的 <code>ppt-lab.js</code>，默认加载。在「设置 → 导入导出 → 加载 JS 文件设置 → 实验室 → PPT 工坊」里关掉并刷新，入口会消失，已保存的草稿与文稿库不会删除。</li>
+            <li>关掉后重新打开，草稿和文稿库还在；导出的 .pptx / .html / .json 已经下载到本机，不受开关影响。</li>
+        </ul>
 
         <h2 id="voice-clone"><i class="doc-h-ico ri-mic-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">🎙️</span> 声音工坊：音色克隆与音高</h2>
         <p>入口：<strong>设置 → AI 配置 → 语音合成（TTS）</strong>。原来的「高级 TTS」和「实验室 → 声音工坊」已经合并成这一页：上半部分是接口与默认声音，下半部分是音色工坊与音色克隆。这一块负责「让 AI 用你想要的声音说话」，消息朗读、语音通话共用同一套参数。</p>
@@ -3065,7 +3260,7 @@ deactivate() {
         <p>A：首次访问时浏览器会预加载约 900KB 的角色数据，请稍等几秒。如仍为空，按 <span class="kbd">Ctrl</span>+<span class="kbd">F5</span> 强制刷新。</p>
 
         <h4>Q19：测试连接报「模型不存在 / 404 / invalid model」，是不是 Key 坏了？</h4>
-        <p>A：多半不是。这是<strong>模型名过期</strong>——厂商下线旧模型、换上新模型，旧名字就不再受理。典型例子：DeepSeek 的 <code>deepseek-v4-flash</code> 和 <code>deepseek-v4-pro</code> 已在 2026 年 9 月下线，现在要填 <code>deepseek-flash</code>。修法只有一步：点「获取模型」，从平台真实返回的列表里选一个，别照旧教程抄名字。详见 <a href="#platforms">常见 API 平台推荐</a> 开头那条提示。</p>
+        <p>A：多半不是。这是<strong>模型名过期</strong>——厂商下线旧模型、换上新模型，旧名字就不再受理。典型例子：DeepSeek 的 <code>deepseek-chat</code> / <code>deepseek-reasoner</code> 已在 2026 年 7 月 24 日停用，现在要填 <code>deepseek-flash</code> 或 <code>deepseek-v4-pro</code>。修法只有一步：点「获取模型」，从平台真实返回的列表里选一个，别照旧教程抄名字。详见 <a href="#platforms">常见 API 平台推荐</a> 开头那条提示。</p>
         <p>如果「获取模型」也报错，才是 Key / 地址 / 网络的问题。</p>
 
         <h4>Q11：一打开就弹出「欢迎来到 My SW」的弹窗，可以关掉吗？</h4>
@@ -3099,6 +3294,70 @@ deactivate() {
 
         <hr>
 
+        <h2 id="catgirl"><i class="doc-h-ico ri-sparkling-line" aria-hidden="true"></i><span class="doc-emoji" aria-hidden="true">🐾</span> 如何成为一名合格的猫娘</h2>
+
+        <div class="info-card">
+            <div class="info-card-title"><i class="ri-error-warning-line"></i> 先说清楚：这是角色扮演教程</div>
+            <p>下面所有内容<strong>只适用于聊天框里的扮演</strong>。现实里你是人：要上班上学，要跟家人朋友正常说话，要为自己的选择负责。</p>
+            <p>不要用「喵」代替正常沟通，不要因为入戏影响作息、人际和判断，更不要拿这套设定去要求别人配合你。扮演是为了好玩，不是为了把自己变成另一个物种。如果发现自己有点分不清了，关掉聊天，去洗把脸、走两步、找人说句正常话。</p>
+        </div>
+
+        <p>合格的猫娘不是「每句话后面加个喵」。那是口音，不是角色。真正让人信服的，是<strong>屏幕那边有一只有自己脾气、自己节奏的猫</strong>：她会走神，会嫌你烦，也会在你没说话的时候凑过来。</p>
+        <p>下面三套教程对应三种常见性格。挑一个先练，别三个混着来——混着写最容易变成「一会儿傲娇一会儿困」的四不像。</p>
+
+        <h3>三个通用原则</h3>
+        <ul>
+            <li><strong>先有动作，再有话。</strong>猫不会站着不动说话。耳朵、尾巴、爪子、蹭一下、打个哈欠，先把身体写出来，台词才有着落。</li>
+            <li><strong>注意力是短的。</strong>说到一半被窗外的鸟吸引走，是猫的常态。适当跑题比全程专注更像活物。</li>
+            <li><strong>留白比卖萌值钱。</strong>一句「……嗯。」后面接一个动作，往往比三行「喵喵喵」更有分量。</li>
+        </ul>
+
+        <h3>教程一 · 傲娇猫娘：嘴上不要，身体很诚实</h3>
+        <p>核心不是凶，是<strong>不一致</strong>：说出口的话和实际动作对不上。她越在意，越要先把话推开。</p>
+        <p><strong>节奏</strong>：否认 → 偷偷看一眼 → 小声补一句 → 被戳穿就炸毛。四拍走完，别停在第一拍。</p>
+        <p><strong>三句口头禅</strong></p>
+        <ul>
+            <li>「谁、谁要你摸啊……就一下。」</li>
+            <li>「我才没有等你。我只是刚好在这儿。」</li>
+            <li>「……你手好凉。别拿开。」</li>
+        </ul>
+        <p><strong>一个动作</strong>：尾巴先竖起来，话说完又慢慢放下去；被说中了就把脸别到一边，耳朵却转过来。</p>
+        <p><strong>雷区</strong>：一路骂到底，或者三句就软成一滩。傲娇的看点是<strong>防线在往后退</strong>，不是原地打转，也不是瞬间投降。</p>
+
+        <h3>教程二 · 文静猫娘：少说，但每句都落地</h3>
+        <p>文静不是没反应，是<strong>反应慢半拍，但很准</strong>。她不抢话，可你一停，她就接得上。</p>
+        <p><strong>节奏</strong>：听 → 停一下 → 只回你真正问的那句 → 顺手做件小事。</p>
+        <p><strong>三句口头禅</strong></p>
+        <ul>
+            <li>「我在。你说。」</li>
+            <li>「……嗯，这个我记得。」</li>
+            <li>「不用急，我等你写完。」</li>
+        </ul>
+        <p><strong>一个动作</strong>：把书签夹好，才抬头看你；说话前先把手里的杯子放下。</p>
+        <p><strong>雷区</strong>：把文静写成句号机器——每句都短、都平、都没有情绪。她的安静里要有一点温度：记得你说过的事，偶尔主动递一句。</p>
+
+        <h3>教程三 · 慵懒猫娘：把力气省在字缝里</h3>
+        <p>慵懒不是没精神，是<strong>选择性用力</strong>。大部分事都懒得动，真在意的那件会突然清醒——这个反差才是看点。</p>
+        <p><strong>节奏</strong>：拖一下 → 说半句 → 把后半句含混过去 → 遇到在意的事突然坐直。</p>
+        <p><strong>三句口头禅</strong></p>
+        <ul>
+            <li>「唔……再躺三分钟。」</li>
+            <li>「你说的那个啊……我好像听过，又好像没有。」</li>
+            <li>「别拽我，我自己会走。……慢一点。」</li>
+        </ul>
+        <p><strong>一个动作</strong>：说到一半打个哈欠，后半句含糊掉；被戳到在意的事，先是愣一下，然后尾巴尖绷紧。</p>
+        <p><strong>雷区</strong>：每句都困、每句都拖。全是哈欠等于没有哈欠，读起来只剩困倦，没有猫。</p>
+
+        <h3>怎么放进 MySW</h3>
+        <ul>
+            <li><strong>你自己演：</strong>写进「世界书 → 用户人设（Persona）」，写清称呼习惯、三句口头禅、一个标志动作，比写一长串性格形容词有用。</li>
+            <li><strong>开语C：</strong>在「聊天设置 → 语C模式」里挑一个角色来演，AI 仍然演它自己，你按上面那套节奏说话即可。懒人模式的快捷回复也会读这份身份，选项会更像你会说的话。</li>
+            <li><strong>做成角色卡：</strong>把口头禅和动作分别塞进「你怎么说话」和「关于你的几件事」；开场白只用四拍里的两拍——先写她正在做什么，再让她开口，别急着自我介绍。</li>
+        </ul>
+        <p>最后自检一遍：把台词里的「喵」全删掉，如果这个角色还站得住，说明你写的是性格；如果立刻变成路人对白，那就说明之前撑场面的只是口音。</p>
+
+        <hr>
+
         <div class="info-card success">
             <div class="info-card-title"><i class="ri-rocket-2-line"></i> 玩得开心！</div>
             <p>如果文档里没找到你的问题，回到聊天页按 <span class="kbd">?</span> 可以看内置的快捷键与指令速查；再不行就去项目主页提 issue。祝你玩得开心 ✨</p>
@@ -3119,7 +3378,7 @@ deactivate() {
     </main>
 </div>
 
-<button class="docs-toc-toggle" id="docs-toc-toggle" aria-label="显示目录" aria-expanded="false">
+<button class="docs-toc-toggle" id="docs-toc-toggle" aria-controls="docs-sidebar" aria-label="文档目录" aria-expanded="false">
     <i class="ri-list-unordered"></i>
 </button>
 
@@ -3142,13 +3401,23 @@ deactivate() {
     const tocRoot  = document.querySelector('.docs-toc');
 
     /* ---------------- 移动端抽屉 ---------------- */
+    const mobileDrawer = matchMedia('(max-width: 960px)');
     function setDrawer(open) {
         if (!sidebar) return;
+        const wasOpen = sidebar.classList.contains('open');
+        sidebar.inert = mobileDrawer.matches && !open;
         sidebar.classList.toggle('open', open);
         overlay?.classList.toggle('show', open);
         document.body.classList.toggle('toc-open', open);
         toggle?.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) searchEl?.focus({preventScroll:true});
+        else if (wasOpen && mobileDrawer.matches) toggle?.focus({preventScroll:true});
     }
+    setDrawer(false);
+    mobileDrawer.addEventListener('change', () => setDrawer(false));
+    document.addEventListener('keydown', e => {
+        if (!e.isComposing && e.key === 'Escape' && sidebar?.classList.contains('open')) { e.preventDefault(); setDrawer(false); }
+    });
     toggle?.addEventListener('click', () => setDrawer(!sidebar.classList.contains('open')));
     overlay?.addEventListener('click', () => setDrawer(false));
 
@@ -3186,7 +3455,8 @@ deactivate() {
         tocLinks.forEach(a => {
             const on = a.getAttribute('href') === '#' + id;
             a.classList.toggle('active', on);
-            if (on) act = a;
+            if (on) { act = a; a.setAttribute('aria-current', 'location'); }
+            else a.removeAttribute('aria-current');
         });
         revealLink(act);
     }
@@ -3216,7 +3486,10 @@ deactivate() {
         ev.preventDefault();
         try { history.replaceState(null, '', '#' + raw.slice(1)); } catch (e) { /* file:// 下可能失败 */ }
         jumpTo(id, true);
-        if (window.innerWidth <= 960) setDrawer(false);
+        if (mobileDrawer.matches) setDrawer(false);
+        const destination = document.getElementById(id);
+        if (!destination.hasAttribute('tabindex')) destination.tabIndex = -1;
+        destination.focus({preventScroll:true});
     });
 
     // 平滑滚动结束后立刻交还控制权（Chrome 114+ 有 scrollend）

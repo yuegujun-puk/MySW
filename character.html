@@ -39,8 +39,11 @@
      靠 body.market-page.zzz-theme 生效；未选该主题时本文件完全不起作用。 -->
 <link rel="stylesheet" href="sr-theme.css">
 <link rel="stylesheet" href="zzz-theme.css">
+<link rel="stylesheet" href="wuwa-theme.css">
 <!-- DeepSeek 皮肤（浅色 ds / 深色 ds-dark）：纯 CSS，未选该主题时完全不起作用。 -->
 <link rel="stylesheet" href="ds-theme.css">
+<!-- 自定义选中文本配色：必须在所有主题之后、首屏之前生效（不开时什么都不写） -->
+<script src="selection-color.js"></script>
 <!-- 角色列表要展示几十张 CDN 头像：提前建连/解析域名，能明显减少头像逐个亮起的等待。 -->
 <link rel="preconnect" href="https://bbs-static.miyoushe.com">
 <link rel="dns-prefetch" href="https://bbs-static.miyoushe.com">
@@ -75,6 +78,7 @@
         b.classList.toggle('sr-theme', m === 'sr' || m === 'sr-dark');
         b.classList.toggle('sr-dark-theme', m === 'sr-dark');
         b.classList.toggle('zzz-theme', m === 'zzz');
+        b.classList.toggle('wuwa-theme', m === 'wuwa');
         b.classList.toggle('ds-theme', m === 'ds' || m === 'ds-dark');
         b.classList.toggle('ds-dark-theme', m === 'ds-dark');
         document.documentElement.setAttribute('data-theme-mode', m);
@@ -108,7 +112,7 @@
 
     <a class="market-maker-banner" href="production/index.html">
         <span class="mb-ic"><i class="ri-id-card-line"></i></span>
-        <span class="mb-tx"><b>想做一张自己的卡？</b><small>角色卡工坊：说一句「这是《原神》的芙宁娜」就行，也能捏 OC；写完直接存进本站，或带去 WorkBuddy。</small></span>
+        <span class="mb-tx"><b>想做一张自己的卡？</b><small>角色卡工坊：说一句「这是《原神》的芙宁娜」就行，也能捏 OC；写完直接存进本站，或导出通用 Agent 任务单。</small></span>
         <span class="mb-go">去做卡 <i class="ri-arrow-right-line"></i></span>
     </a>
 
@@ -171,8 +175,8 @@
     </section>
 </main>
 
-<div class="market-modal" id="market-modal" hidden>
-    <div class="market-dialog" role="dialog" aria-modal="true">
+<div class="market-modal" id="market-modal" data-focus-dialog="#market-modal-close" hidden>
+    <div class="market-dialog" role="dialog" aria-modal="true" aria-labelledby="market-modal-title">
         <button class="market-dialog-close" id="market-modal-close" type="button" aria-label="关闭"><i class="ri-close-line"></i></button>
         <h2 id="market-modal-title"></h2>
         <div class="market-dialog-body" id="market-modal-body"></div>
@@ -183,9 +187,10 @@
 
 <!-- 只读依赖：角色索引（内置角色的名字 / 头像）与提示词按需加载器。
      这里刻意不引 script-loader.js —— 那是主站的脚本开关，市场页不需要它。 -->
-<script src="api-protocol.js"></script><script src="mysw-pages.js"></script>
+<script src="api-protocol.js"></script><script src="cache-policy.js"></script><script src="ai-identity.js"></script><script src="mysw-pages.js"></script>
 <script src="app-dialogs.js"></script>
 <script src="modal-resize.js"></script>
+<script src="dialog-focus.js"></script>
 <script src="market.js"></script>
 <script src="ad-lab.js" defer></script>
 </body>

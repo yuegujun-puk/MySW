@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1a1c23">
+<title>AI 生图工作室 · My SW</title>
+<link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css">
+<script>
+/* 主题预置：与主站同一套 themeMode，首屏前挂好 body 类名，避免先闪一下深色。 */
+(function () {
+    function applyTheme() {
+        try {
+            var m = localStorage.getItem('themeMode') || 'dark';
+            var b = document.body;
+            var custom = null;
+            if (m === 'custom') {
+                try { custom = JSON.parse(localStorage.getItem('myCustomTheme') || 'null'); } catch (e) {}
+                b.classList.add('custom-theme');
+                if (custom && custom.base === 'light') b.classList.add('light-theme');
+                var vars = (custom && custom.vars) || {};
+                var safe = function (v) { return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : ''; };
+                var map = ['bgPrimary','bgSecondary','bgTertiary','bgSidebar','textPrimary','textSecondary','textMuted','borderColor','accent'];
+                var names = ['--bg-primary','--bg-secondary','--bg-tertiary','--bg-sidebar','--text-primary','--text-secondary','--text-muted','--border-color','--accent-gold'];
+                map.forEach(function (k, i) { var val = safe(vars[k]); if (val) document.documentElement.style.setProperty(names[i], val); });
+            }
+            b.classList.toggle('light-theme', m === 'light' || m === 'sr' || m === 'ds');
+            b.classList.toggle('sr-theme', m === 'sr' || m === 'sr-dark');
+            b.classList.toggle('sr-dark-theme', m === 'sr-dark');
+            b.classList.toggle('zzz-theme', m === 'zzz');
+            b.classList.toggle('wuwa-theme', m === 'wuwa');
+            b.classList.toggle('ds-theme', m === 'ds' || m === 'ds-dark');
+            b.classList.toggle('ds-dark-theme', m === 'ds-dark');
+            b.classList.toggle('custom-theme', m === 'custom');
+            try {
+                var accent = localStorage.getItem('accentColor') || '';
+                if (/^#[0-9a-f]{6}$/i.test(accent)) document.documentElement.style.setProperty('--accent-gold', accent);
+            } catch (e) {}
+            document.documentElement.setAttribute('data-theme-mode', m);
+        } catch (e) {}
+    }
+    document.addEventListener('DOMContentLoaded', applyTheme, { once: true });
+})();
+</script>
+<link rel="stylesheet" href="mysw-core.css">
+<link rel="stylesheet" href="sr-theme.css">
+<link rel="stylesheet" href="zzz-theme.css">
+<link rel="stylesheet" href="wuwa-theme.css">
+<link rel="stylesheet" href="ds-theme.css">
+<style>
+/* AI 生图工作室：沿用主站的设计令牌与主题类，只补这一页的版式。 */
+body.studio-page {
+    display: block;
+    overflow-x: hidden;
+    overflow-y: auto;
+    align-items: stretch;
+    justify-content: flex-start;
+    padding: 0;
+    background-color: var(--bg-primary);
+    color: var(--text-primary);
+    font-family: var(--font-family);
+}
+.studio-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 10px clamp(14px, 3vw, 30px);
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+    box-shadow: 0 4px 18px rgba(0, 0, 0, .18);
+}
+.studio-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.studio-brand .mark {
+    width: 34px; height: 34px; flex: 0 0 auto;
+    display: grid; place-items: center;
+    border: 1px solid rgba(var(--accent-gold-rgb, 230, 199, 138), .5);
+    border-radius: 10px;
+    color: var(--accent-gold);
+    background: rgba(var(--accent-gold-rgb, 230, 199, 138), .1);
+    font-size: 17px;
+}
+.studio-brand b { font-size: 15px; letter-spacing: .02em; }
+.studio-brand span { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.studio-topbar .btn { flex: 0 0 auto; text-decoration: none; font-size: 13px; }
+.studio-main {
+    width: min(1400px, 100%);
+    margin: 0 auto;
+    padding: clamp(16px, 3vw, 34px);
+}
+.studio-head { margin-bottom: clamp(16px, 2.2vw, 26px); }
+.studio-kicker {
+    font: 700 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+    letter-spacing: .18em;
+    color: var(--accent-gold);
+    text-transform: uppercase;
+}
+.studio-head h1 {
+    margin: 8px 0 8px;
+    font-size: clamp(26px, 3.2vw, 40px);
+    line-height: 1.15;
+    letter-spacing: -.02em;
+}
+.studio-head p { margin: 0; color: var(--text-secondary); font-size: .92em; max-width: 760px; line-height: 1.7; }
+.studio-grid {
+    display: grid;
+    grid-template-columns: minmax(330px, 31%) minmax(0, 1fr);
+    gap: clamp(14px, 2vw, 24px);
+    align-items: start;
+}
+.studio-panel, .studio-stage {
+    min-width: 0;
+    background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+}
+.studio-panel { padding: clamp(16px, 1.8vw, 24px); }
+.studio-panel h2, .studio-stage h2 {
+    margin: 0;
+    font-size: 1.05em;
+    color: var(--accent-gold);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+.studio-panel .studio-kicker { margin-bottom: 6px; }
+.studio-panel .form-group { margin: 16px 0 0; }
+.studio-panel .form-group label { font-size: .86em; color: var(--text-secondary); }
+.studio-panel .form-group small { color: var(--text-muted); font-size: .74em; line-height: 1.6; }
+.studio-panel .form-group input,
+.studio-panel .form-group select,
+.studio-panel .form-group textarea { font-family: inherit; }
+.studio-actions { display: flex; align-items: center; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
+.studio-primary {
+    background: var(--accent-gold);
+    color: #1a1c23;
+    border: 1px solid transparent;
+    font-weight: 700;
+}
+.studio-primary:hover { filter: brightness(1.06); }
+.studio-primary:disabled { opacity: .55; cursor: not-allowed; }
+.studio-panel details {
+    margin-top: 16px;
+    padding: 10px 12px;
+    border: 1px dashed var(--border-color);
+    border-radius: 10px;
+    font-size: .78em;
+    color: var(--text-secondary);
+    line-height: 1.7;
+}
+.studio-panel summary { cursor: pointer; font-weight: 600; color: var(--accent-gold); }
+.studio-panel details p { margin: 8px 0 0; }
+.studio-stage { display: flex; flex-direction: column; min-height: clamp(420px, 68vh, 820px); }
+.studio-stage-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px clamp(14px, 1.8vw, 22px);
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-sidebar);
+}
+.studio-folio { font: 700 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .16em; color: var(--text-muted); }
+.studio-board {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: grid;
+    align-content: center;
+    padding: clamp(16px, 3vw, 40px);
+    background-color: var(--bg-tertiary);
+    background-image: radial-gradient(var(--border-color) 1px, transparent 1px);
+    background-size: 18px 18px;
+}
+#result { width: 100%; }
+#result img {
+    display: block;
+    max-width: 100%;
+    max-height: 70vh;
+    object-fit: contain;
+    margin: 0 auto 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-lg);
+    background: var(--bg-secondary);
+}
+#status:not(:empty) {
+    display: block;
+    max-width: 720px;
+    margin: 0 auto 16px;
+    padding: 10px 14px;
+    border: 1px solid var(--border-color);
+    border-radius: 9px;
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    font-size: .84em;
+    line-height: 1.7;
+    overflow-wrap: anywhere;
+}
+.studio-empty { text-align: center; color: var(--text-muted); }
+.studio-empty svg { display: block; width: min(72%, 360px); margin: 0 auto 18px; filter: drop-shadow(0 12px 18px rgba(0,0,0,.25)); }
+.studio-empty strong { display: block; color: var(--text-primary); margin-bottom: 4px; font-size: 1.02em; }
+.studio-empty p { margin: 0; font-size: .84em; }
+#result:not(:empty) ~ .studio-empty, #status:not(:empty) ~ .studio-empty { display: none; }
+@media (max-width: 860px) {
+    .studio-grid { grid-template-columns: 1fr; }
+    .studio-stage { min-height: 340px; }
+    .studio-topbar .studio-brand span { display: none; }
+}
+</style>
+</head>
+<body class="studio-page">
+<div class="studio-topbar">
+    <div class="studio-brand">
+        <span class="mark"><i class="ri-image-add-line" aria-hidden="true"></i></span>
+        <b>My SW</b><span>AI 生图工作室</span>
+    </div>
+    <a class="btn btn-outline btn-sm" href="index.html"><i class="ri-arrow-left-line" aria-hidden="true"></i> 返回主站</a>
+</div>
+<main class="studio-main">
+    <header class="studio-head">
+        <div class="studio-kicker">MY SW / IMAGE STUDIO</div>
+        <h1>AI 生图工作室</h1>
+        <p>接上你自己的生图服务，用一段画面描述生成图片。提示词与 API Key 只在本页内存里使用，不写入任何存储。</p>
+    </header>
+    <div class="studio-grid">
+        <section class="studio-panel">
+            <div class="studio-kicker">01 / CREATE</div>
+            <h2><i class="ri-sliders-4-line" aria-hidden="true"></i> 创作设置</h2>
+            <details>
+                <summary>连接须知：仅使用可信且支持跨域的服务</summary>
+                <p>提示词和 API Key 会直接发到下方填写的服务地址。请只使用你信任的 HTTPS 站点，不要把密钥交给公共跨域代理。本页不保存密钥。<br>若服务只允许服务器调用，请联系站方开放本站来源的跨域请求；不要关闭浏览器安全设置。</p>
+            </details>
+            <form id="studio">
+                <fieldset id="fields" class="form-group">
+                    <label>接口格式
+                        <select id="format">
+                            <option value="images">标准 OpenAI 图片接口（Images）</option>
+                            <option value="chat">GPT 兼容聊天接口（Chat Completions）</option>
+                            <option value="gemini">Gemini 原生接口（generateContent）</option>
+                        </select>
+                    </label>
+                    <label>API 根地址
+                        <input id="base" type="url" required value="https://api.openai.com/v1" spellcheck="false">
+                        <small id="route"></small>
+                    </label>
+                    <label>生图模型 ID
+                        <input id="model" required value="gpt-image-1" spellcheck="false">
+                        <small>请以服务商提供的模型列表为准，普通聊天模型不一定能返回图片。</small>
+                    </label>
+                    <label>API Key
+                        <input id="key" type="password" autocomplete="off" placeholder="服务无需鉴权时可留空">
+                    </label>
+                    <label>画面描述
+                        <textarea id="prompt" required rows="5" placeholder="例如：雨后书店的橱窗，暖黄色灯光，水彩画风格"></textarea>
+                    </label>
+                </fieldset>
+                <div class="studio-actions">
+                    <button class="btn studio-primary" id="submit" type="submit"><i class="ri-magic-line" aria-hidden="true"></i> 生成图片</button>
+                    <button class="btn btn-outline" id="cancel" type="button" hidden><i class="ri-stop-circle-line" aria-hidden="true"></i> 停止等待</button>
+                </div>
+            </form>
+        </section>
+        <section class="studio-stage">
+            <div class="studio-stage-bar">
+                <h2><i class="ri-gallery-view-2" aria-hidden="true"></i> 生成画布</h2>
+                <span class="studio-folio">02 / CANVAS</span>
+            </div>
+            <div class="studio-board">
+                <p role="status" id="status"></p>
+                <div id="result"></div>
+                <div class="studio-empty">
+                    <svg aria-hidden="true" viewBox="0 0 360 220">
+                        <defs><linearGradient id="sky" x2="1" y2="1"><stop stop-color="#efdccd"/><stop offset="1" stop-color="#d3c7df"/></linearGradient></defs>
+                        <rect x="10" y="7" width="340" height="206" rx="3" fill="#fffdf8"/>
+                        <svg x="20" y="17" width="320" height="176" viewBox="0 0 320 176">
+                            <rect width="320" height="176" fill="url(#sky)"/>
+                            <circle cx="229" cy="55" r="25" fill="#fff3c8"/>
+                            <path d="M0 122Q72 46 145 105T320 80V176H0" fill="#aaa1b6"/>
+                            <path d="M0 148Q60 115 129 131T244 105T320 118V176H0" fill="#776d86"/>
+                            <path d="M0 168Q65 135 150 152T320 137V176H0" fill="#554d63"/>
+                        </svg>
+                    </svg>
+                    <strong>你的作品会出现在这里</strong>
+                    <p>写下画面描述，点击「生成图片」开始创作。</p>
+                </div>
+            </div>
+        </section>
+    </div>
+</main>
+<script>
+(() => {
+ const $ = id => document.getElementById(id);
+ const presets = {images:['https://api.openai.com/v1','gpt-image-1','/images/generations'], chat:['','', '/chat/completions'],gemini:['https://generativelanguage.googleapis.com/v1beta','gemini-2.5-flash-image','/models/{模型 ID}:generateContent']};
+ function hint(){ $('route').textContent='填写含版本的根地址，例如 '+($('format').value==='gemini'?'https://服务域名/v1beta':'https://服务域名/v1')+'。本页会追加 '+presets[$('format').value][2]+'。'; }
+ $('format').onchange=()=>{const [base,model]=presets[$('format').value];$('base').value=base;$('model').value=model;$('key').value='';hint();};hint();
+ let request;
+ $('cancel').onclick=()=>request?.abort();
+ function imageSources(data, format){
+   const out=[];
+   function add(src){if(typeof src==='string' && /^(https:\/\/|data:image\/(?:png|jpe?g|webp|gif);base64,)/i.test(src)) out.push(src);}
+   if(format==='images') for(const item of data.data||[]) add(item.b64_json?'data:image/png;base64,'+item.b64_json:item.url);
+   if(format==='gemini') for(const c of data.candidates||[]) for(const p of c.content?.parts||[]){const im=p.inlineData||p.inline_data;if(im?.data)add('data:'+(im.mimeType||im.mime_type)+';base64,'+im.data);}
+   if(format==='chat') for(const c of data.choices||[]){const msg=c.message||{};
+     const text=t=>{if(typeof t!=='string')return;const links=[...t.matchAll(/!\[[^\]]*\]\(([^\s)]+)\)/g)];if(links.length)links.forEach(m=>add(m[1]));else add(t.trim());};
+     for(const p of [...(msg.images||[]),...(Array.isArray(msg.content)?msg.content:[])]){add(p.image_url?.url||p.image_url||p.url);text(p.text);}
+     text(msg.content);
+   }
+   return [...new Set(out)];
+ }
+ $('studio').onsubmit=async e=>{e.preventDefault();if(request)return;
+   const format=$('format').value, model=$('model').value.trim(), prompt=$('prompt').value.trim(), key=$('key').value.trim();
+   const url=new URL($('base').value);if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash){$('status').textContent='请填写不含账号、密码、查询参数或片段的 HTTPS 根地址。';return;}
+   if(!model||!prompt){$('status').textContent='请填写模型 ID 和画面描述。';return;}
+   const gemini=format==='gemini';url.pathname=url.pathname.replace(/\/+$/,'')+presets[format][2].replace('{模型 ID}',encodeURIComponent(model));
+   const body=gemini?{contents:[{parts:[{text:prompt}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}}:format==='chat'?{model,messages:[{role:'user',content:prompt}],stream:false}:{model,prompt,n:1};
+   const headers={'Content-Type':'application/json'};if(key)headers[gemini?'x-goog-api-key':'Authorization']=gemini?key:'Bearer '+key;
+   request=new AbortController();$('fields').disabled=$('submit').disabled=true;$('cancel').hidden=false;$('status').textContent='正在等待 '+url.host+' 生成图片…';$('result').replaceChildren();
+   try{const res=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:request.signal,credentials:'omit',redirect:'error',cache:'no-store'});
+     if(!res.ok)throw new Error('服务返回 HTTP '+res.status+'。'+({401:'请检查 API Key。',403:'请检查密钥权限或模型访问权限。',404:'请检查根地址、接口格式和模型 ID。',429:'请检查额度或稍后再试。'}[res.status]||'请检查服务状态、模型和接口格式。'));
+     let data;try{data=await res.json();}catch(err){if(err.name==='AbortError')throw err;throw new Error('接口没有返回 JSON，请确认填写的是 API 地址而非网站首页。');}
+     const images=imageSources(data,format);if(!images.length)throw new Error('请求已返回，但没有可显示的图片。请确认模型支持生图，或调整描述后再试。');
+     for(const src of images){const img=new Image();img.alt='AI 生成的图片';img.referrerPolicy='no-referrer';img.onerror=()=>{img.alt='图片加载失败：链接可能已过期或不允许外站访问。';};img.src=src;$('result').appendChild(img);}
+     $('status').textContent='收到 '+images.length+' 张图片。';
+   }catch(err){$('status').textContent=err.name==='AbortError'?'已停止等待。服务端可能仍会完成生成并计费。':err instanceof TypeError?'未能读取服务响应。请检查网络、HTTPS 地址及站方 CORS 配置：需允许本站来源、POST 和鉴权请求头，并响应 OPTIONS 预检。':err.message;}
+   finally{request=null;$('fields').disabled=$('submit').disabled=false;$('cancel').hidden=true;}
+ };
+})();
+</script>
+</body>
+</html>

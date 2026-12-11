@@ -135,18 +135,18 @@
 </footer>
 
 <!-- 通用弹窗 -->
-<div class="gal-modal" id="gal-modal" hidden>
-    <div class="gal-modal-box" role="dialog" aria-modal="true">
+<div class="gal-modal" id="gal-modal" data-focus-dialog="#gal-modal-x" hidden>
+    <div class="gal-modal-box" role="dialog" aria-modal="true" aria-labelledby="gal-modal-title">
         <div class="gal-modal-head">
             <h3 id="gal-modal-title">标题</h3>
-            <button type="button" class="gal-modal-x" id="gal-modal-x"><i class="ri-close-line"></i></button>
+            <button type="button" class="gal-modal-x" id="gal-modal-x" aria-label="关闭"><i class="ri-close-line"></i></button>
         </div>
         <div class="gal-modal-body" id="gal-modal-body"></div>
         <div class="gal-modal-foot" id="gal-modal-foot"></div>
     </div>
 </div>
 
-<div class="gal-toast" id="gal-toast" hidden></div>
+<div class="gal-toast" id="gal-toast" role="status" hidden></div>
 <input type="file" id="gal-file" accept=".json,application/json" hidden>
 
 <!-- ============================================================
@@ -623,7 +623,7 @@
         '  <div class="gv-end" id="gv-end"></div>',
         '  <div class="gv-modal" id="gv-modal"><div class="gv-modal-box">',
         '    <div class="gv-modal-head"><span id="gv-modal-title">标题</span><span class="gv-flex"></span>',
-        '      <button type="button" class="gv-modal-x" data-act="close">✕</button></div>',
+        '      <button type="button" class="gv-modal-x" aria-label="关闭" data-act="close">✕</button></div>',
         '    <div class="gv-modal-body" id="gv-modal-body"></div>',
         '    <div class="gv-modal-foot" id="gv-modal-foot"></div>',
         '  </div></div>',
@@ -1841,9 +1841,12 @@
 </script>
 
 <script src="api-protocol.js"></script>
+<script src="cache-policy.js"></script>
 <script src="gal-library.js"></script>
 <script src="gal-chat.js"></script>
+<script src="ai-identity.js"></script>
 <script src="gal-ai.js"></script>
+<script src="dialog-focus.js"></script>
 <script src="gal.js"></script>
 </body>
 </html>

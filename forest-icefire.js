@@ -1721,6 +1721,32 @@
        registerLevels 把自制关卡追加到内置三关之后，选关条会一起列出；
        refreshLevelRow 在工坊面板改了关卡后即时重绘选关条（游戏开着时）。 */
     const levelProviders = [];
+    /* 关卡市场（icefire-market.html）把关卡直接写进工坊的存储键。
+       工坊脚本没启用时没人注册 provider，这里兜底读一次，保证「市场里导入了却看不到」
+       这种事不会发生；工坊启用时以它的 provider 为准，避免同一关出现两遍。 */
+    const MARKET_STORE_KEY = 'icefireWorkshop';
+    const MARKET_CHARS = /^[#.FfWwGgPQDEOWw!@34hv]$/;
+    function marketStoreLevels() {
+        let store = null;
+        try { store = JSON.parse(localStorage.getItem(MARKET_STORE_KEY) || 'null'); } catch (e) { return []; }
+        if (!store || !Array.isArray(store.levels)) return [];
+        const out = [];
+        for (const lv of store.levels) {
+            if (!lv || !Array.isArray(lv.map) || !lv.map.length) continue;
+            const width = String(lv.map[0]).length;
+            if (width < 4) continue;
+            const rows = lv.map.map(r => String(r));
+            if (rows.some(r => r.length !== width)) continue;
+            out.push({
+                name: String(lv.name || '自制关卡').slice(0, 24),
+                tip: String(lv.tip || '').slice(0, 160),
+                map: rows.map(r => Array.from(r).map(ch => (MARKET_CHARS.test(ch) ? ch : '.')).join('')),
+                props: lv.props && typeof lv.props === 'object' ? lv.props : {},
+                workshop: true
+            });
+        }
+        return out;
+    }
     function allLevels() {
         const extra = [];
         for (const p of levelProviders) {
@@ -1729,6 +1755,7 @@
                 if (Array.isArray(list)) extra.push(...list.filter(lv => lv && Array.isArray(lv.map) && lv.map.length));
             } catch (e) { /* 工坊脚本坏了不影响内置关卡 */ }
         }
+        if (!levelProviders.length) extra.push(...marketStoreLevels());
         return LEVELS.concat(extra);
     }
     function refreshLevelRow() {

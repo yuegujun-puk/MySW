@@ -6,8 +6,13 @@
 // STATIC 与 DYNAMIC 必须**一起**升：只升 STATIC 的话，旧的 dynamic 运行时缓存会被保留，
 // 仍可能返回上一版的页面/接口副本。
 // 逐版本的变更记录不再写进代码（此前堆了 126 条、占了本文件八成篇幅）。
-const STATIC_CACHE = 'mysw-static-v233';
-const DYNAMIC_CACHE = 'mysw-dynamic-v226';
+// Cache Storage 是同源共享的；无法确定归属的旧版无 scope 缓存不自动删除。
+const CACHE_PREFIX = 'mysw:' + encodeURIComponent(new URL('./', self.location.href).pathname) + ':';
+const STATIC_CACHE = CACHE_PREFIX + 'static-v281';
+const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v273';
+async function matchAsset(request) {
+  return await caches.match(request, {cacheName: DYNAMIC_CACHE}) || caches.match(request, {cacheName: STATIC_CACHE});
+}
 
 const STATIC_EXTENSIONS = ['.html', '.js', '.css', '.json', '.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico', '.woff', '.woff2'];
 
@@ -55,6 +60,7 @@ button{background:#667eea;color:#fff;border:none;padding:12px 28px;border-radius
 const STATIC_ASSETS = [
   './',
   './index.html',
+  './author.html',
   './manifest.json',
   // 合并包：12 个必载 JS + 7 个 CSS 并入 mysw-core.*，39 个可选 JS 并入
   // mysw-extensions.js（script-loader 按「任一成员启用」注入），
@@ -63,19 +69,38 @@ const STATIC_ASSETS = [
   // 内置表情包清单（崩铁 480 张，只有 URL+备注）：面板初始化即读，必须预缓存
   './sticker-builtin.js',
   './api-protocol.js',
+  './cache-policy.js',
+  './api-protocol.js?v=5',
   // 按需取餐（Beta）的逻辑模块：core 在每轮回复里都会问「有没有它」，必须预缓存
   './chat-buffet.js',
+  './image-preview.js',
   './mysw-core.js',
   './mysw-core.css',
   // 站点标识定制（设置 → 界面外观）：首屏就要生效，必须预缓存
   './brand-customize.js',
+  // 选中文本配色（设置 → 界面外观）：所有页面首屏都要生效，必须预缓存
+  './selection-color.js',
   // AI 属性调节器（设置 → AI 配置）：要在第一次发消息前就位，必须预缓存
   './ai-attributes.js',
   './mysw-extensions.js',
-  // 用户代码空间·工作台版（可被「加载 JS 文件设置」单独关闭；关闭时空间页自动回退经典版）
-  './user-space-workbench.js',
+  // 空间运行页与 Code 工作台共用同一份本地文件。
+  './space-store.js',
   // 实验室·Code 工作台（可单独关闭）：AI 直接读写项目文件，必须和主站一起离线可用
   './code-lab.js',
+  // 实验室·PPT 工坊（默认开启）：离线也能打开、改字、换配色并导出 PPTX / HTML
+  './ppt-lab.js',
+  './code/index.html',
+  // 客户端标识（UA / 会话 ID）：主站、/code、/production、gal、论坛共用同一份预设表
+  './ai-identity.js',
+  './code/api-bridge.js?v=5',
+  './free-chat.js',
+  './free-chat.css',
+  './code-lab.js?v=9',
+  // Code 工作台的可选依赖（Markdown 渲染 / HTML 清洗 / ZIP 打包）：
+  // 本地 vendor 版本，与主站 CDN 上的文件字节一致（SRI 相同），离线也能导入 ZIP。
+  './vendor/marked.min.js',
+  './vendor/purify.min.js',
+  './vendor/jszip.min.js',
   // 角色卡工坊（独立页面）：离线也能打开；技能浏览器版随页面一起缓存
   './production/index.html',
   './production/style.css',
@@ -185,6 +210,7 @@ const STATIC_ASSETS = [
   './sr-assets/cast/pns_xxi.jpg',
   // 绝区零主题（只有深色版，纯 CSS 无素材）：主站 / 论坛 / 角色市场共用
   './zzz-theme.css',
+  './wuwa-theme.css',
   // DeepSeek 主题（浅色 ds / 深色 ds-dark 两版，纯 CSS 无素材）
   './ds-theme.css',
   // 早期加载的独立脚本
@@ -192,6 +218,7 @@ const STATIC_ASSETS = [
   './docs-en.js',
   './script-loader.js',
   './app-dialogs.js',
+  './dialog-focus.js',
   // boot-splash.js 不预缓存：它可由「加载 JS 文件设置」关闭，预缓存会让
   // 关掉它的用户也被动下载；启用时首访即被运行时缓存（离线可用性不变）。
   // 角色卡市场货架目录（仅 1.7KB，必须预缓存保证货架永远在线）
@@ -208,7 +235,13 @@ const STATIC_ASSETS = [
   './forum.js',
   './character.html',
   './character-market.css',
+  // 冰火人关卡市场（独立站点，风格与角色卡市场同源）
+  './icefire-market.html',
+  './icefire-market.css',
+  './icefire-market.js',
+  './icefire-market-data.js',
   './market.js',
+  './image-studio.html',
   './legal.html',
   './docs.html',
   './docs.css',
@@ -289,7 +322,7 @@ self.addEventListener('activate', (event) => {
       .then((cacheNames) => {
         return Promise.all(
           cacheNames.map((cacheName) => {
-            if (cacheName !== STATIC_CACHE && cacheName !== DYNAMIC_CACHE) {
+            if (cacheName.startsWith(CACHE_PREFIX) && cacheName !== STATIC_CACHE && cacheName !== DYNAMIC_CACHE) {
               log('Deleting old cache:', cacheName);
               return caches.delete(cacheName);
             }
@@ -312,7 +345,8 @@ function isApiRequest(request, url) {
   if (request.method !== 'GET') return true;
   if (url.pathname.includes('/api/') || url.pathname.endsWith('/chat/completions') || url.pathname.endsWith('/embeddings')) return true;
   if (request.headers.has('authorization')) return true;
-  if (request.headers.get('content-type')?.includes('application/json')) return true;
+  const contentType = request.headers.get('content-type') || '';
+  if (contentType.includes('application/json')) return true;
   return false;
 }
 
@@ -383,7 +417,7 @@ self.addEventListener('fetch', (event) => {
          它已经进了 STATIC_ASSETS，SW 换代时整份缓存会重建，不会吃到上一版本的旧文件；
          若改成网络优先，离线时口令压缩就白等了。额外的只有 ensureWasmHeaders：
          离线缓存里的 Content-Type 可能被改写，而 instantiateStreaming 对此很挑。 */
-      const chain = staleWhileRevalidate(request).catch(() => caches.match(request).then(r => r || offlineResponse(request)));
+      const chain = staleWhileRevalidate(request).catch(() => matchAsset(request).then(r => r || offlineResponse(request)));
       event.respondWith(chain.then(res => ensureWasmHeaders(res, url)).catch(() => offlineResponse(request)));
       return;
     }
@@ -403,15 +437,19 @@ async function navigateWithFallback(request) {
     return await fetch(request);
   } catch (error) {
     logWarn('Navigation fetch failed, falling back:', request.url, error);
-    // 离线打开官网链接时不能回退成主站首页（那会让人以为官网变成了聊天界面），
-    // 先按路径找官网页自己的缓存。
-    const isOfficial = /\/official-site(\/|$)/.test(new URL(request.url).pathname);
-    if (isOfficial) {
-      const officialPage = await caches.match(getAssetPath('./official-site/index.html'), { ignoreSearch: true });
-      if (officialPage) return officialPage;
+    const exact = await matchAsset(request);
+    if (exact) return exact;
+    // 只对已知的本地 HTML 入口忽略导航参数，并兼容目录与无扩展名 URL。
+    const url = new URL(request.url);
+    if (url.origin === SW_SCOPE_URL.origin) {
+      const path = url.pathname.replace(/\/$/, '');
+      const page = STATIC_ASSETS.filter(p => p.endsWith('.html')).find(p => {
+        const route = new URL(p, SW_SCOPE_URL).pathname;
+        return route === path || route.slice(0, -5) === path || (route.endsWith('/index.html') && route.slice(0, -11) === path);
+      });
+      if (page) return await matchAsset(getAssetPath(page)) || offlineResponse(request);
     }
-    const fallbackPage = await caches.match(getAssetPath('./index.html'), { ignoreSearch: true });
-    return fallbackPage || offlineResponse(request);
+    return offlineResponse(request);
   }
 }
 
@@ -426,7 +464,7 @@ async function networkFirstWithDynamicFallback(request) {
   try {
     return await fetchAndCacheStatic(request);
   } catch (error) {
-    const cached = await caches.match(request);
+    const cached = await matchAsset(request);
     return cached || offlineResponse(request);
   }
 }
@@ -436,8 +474,7 @@ async function fetchAndCacheStatic(request) {
   const response = await fetch(request);
   const url = new URL(request.url);
   if (response.ok && !isApiRequest(request, url)) {
-    const cache = await caches.open(DYNAMIC_CACHE);
-    try { await cache.put(request, response.clone()); } catch (error) { logWarn('Cache put failed:', request.url, error); }
+    try { const cache = await caches.open(DYNAMIC_CACHE); await cache.put(request, response.clone()); } catch (error) { logWarn('Cache put failed:', request.url, error); }
   }
   return response;
 }
@@ -462,13 +499,13 @@ self.addEventListener('message', (event) => {
     const includeStatic = event.data.includeStatic === true;
     const port = event.ports && event.ports[0];
     const done = (success, message) => {
-      try { port?.postMessage?.({ success, message }); } catch (e) { /* 端口已关 */ }
+      try { if (port && typeof port.postMessage === 'function') port.postMessage({ success, message }); } catch (e) { /* 端口已关 */ }
     };
     event.waitUntil(
       caches.keys()
         .then((cacheNames) => Promise.all(
           cacheNames.map((cacheName) => {
-            if (includeStatic || cacheName !== STATIC_CACHE) {
+            if (cacheName.startsWith(CACHE_PREFIX) && (includeStatic || cacheName !== STATIC_CACHE)) {
               log('Clearing cache:', cacheName);
               return caches.delete(cacheName);
             }
@@ -535,8 +572,10 @@ function mustStayFresh(request) {
 }
 
 async function networkFirstFresh(request) {
-  const cached = await caches.match(request);
+  const cached = await matchAsset(request);
   try {
+    // 首次加载没有可回退副本，慢网也必须等真实响应。
+    if (!cached) return await fetchAndCacheStatic(request);
     const response = await Promise.race([
       fetchAndCacheStatic(request),
       new Promise((_, reject) => setTimeout(() => reject(new Error('fresh-timeout')), 3000))
@@ -547,7 +586,7 @@ async function networkFirstFresh(request) {
   }
   if (cached) return cached;
   if (request.mode === 'navigate') {
-    const fallbackPage = await caches.match(getAssetPath('./index.html'));
+    const fallbackPage = await matchAsset(getAssetPath('./index.html'));
     return fallbackPage || offlineResponse(request);
   }
   return offlineResponse(request);
@@ -556,7 +595,7 @@ async function networkFirstFresh(request) {
 // 静态资源：stale-while-revalidate（先给缓存，后台悄悄刷新）
 async function staleWhileRevalidate(request) {
   if (mustStayFresh(request)) return networkFirstFresh(request);
-  const cached = await caches.match(request);
+  const cached = await matchAsset(request);
   const networkPromise = fetchAndCacheStatic(request).catch((error) => {
     logWarn('Background static refresh failed:', request.url, error);
     return null;
@@ -574,7 +613,7 @@ async function staleWhileRevalidate(request) {
   // 而 respondWith(undefined) 会让请求直接失败并报晦涩错误，
   // 所以这里必须自己兜一层 offlineResponse。
   if (request.mode === 'navigate') {
-    const fallbackPage = await caches.match(getAssetPath('./index.html'));
+    const fallbackPage = await matchAsset(getAssetPath('./index.html'));
     return fallbackPage || offlineResponse(request);
   }
 

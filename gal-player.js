@@ -167,11 +167,11 @@
         '  <div class="gv-end" id="gv-end"></div>',
         '  <div class="gv-modal" id="gv-modal"><div class="gv-modal-box">',
         '    <div class="gv-modal-head"><span id="gv-modal-title">标题</span><span class="gv-flex"></span>',
-        '      <button type="button" class="gv-modal-x" data-act="close">✕</button></div>',
+        '      <button type="button" class="gv-modal-x" data-act="close" aria-label="关闭弹窗">✕</button></div>',
         '    <div class="gv-modal-body" id="gv-modal-body"></div>',
         '    <div class="gv-modal-foot" id="gv-modal-foot"></div>',
         '  </div></div>',
-        '  <div class="gv-toast" id="gv-toast"></div>',
+        '  <div class="gv-toast" id="gv-toast" role="status"></div>',
         '  <div class="gv-loading" id="gv-loading">载入中…</div>',
         '</div>'
     ].join('');

@@ -85,6 +85,24 @@
         ['红包', '礼物', 'custom'], ['春节', '中秋', 'custom'], ['生日', '纪念日', 'custom']
     ];
 
+    // 每个词单独配线索。发言者只读自己那一列；离线开局只抽双方都有线索的词对。
+    var WORD_CLUES = {
+        '铅笔':['写错能擦掉','用久了尖会变圆','笔屑要倒掉','刚削好时线特别细'], '钢笔':['写错了很难擦掉','收起来之前要盖紧','墨水干了得清洗','纸太薄会洇到背面'],
+        '饺子':['边缘要捏紧','过年家里会一起包','有人偏爱蘸醋','煎过的底有点脆'], '馄饨':['我通常连汤一起吃','皮薄到透出里面的颜色','碗里常加紫菜','早上我喜欢点一小碗'],
+        '牛奶':['倒出来很顺滑','早餐会拿它泡麦片','热一下喝也不错','打泡后能倒进咖啡'], '酸奶':['我喜欢冷藏后吃','有时得拿勺子舀','盖子上容易粘一层','口感偏稠带点酸味'],
+        '可乐':['倒进透明杯会偏深色','冰块化了味道会变淡','我见过用它炖鸡翅','摇过开盖会喷'], '雪碧':['倒进透明杯几乎没颜色','气泡里有点柠檬味','冰镇的时候最爽口','从杯壁能看到一串小泡'],
+        '包子':['咬开前不知道里面什么味','顶上常有一圈褶','我会先尝一口馅','出笼时要小心里面的汤'], '馒头':['掰开里面通常一样白','我喜欢夹菜吃','切片煎过的边特别香','刚蒸好一按还能弹回来'],
+        '橡皮':['用完桌上会留碎屑','使劲过头纸会破','越用体积越小','有些做成小动物的样子'], '涂改液':['盖上之前要等它干','用前有时要摇一摇','遮完会留一小块白','干了才能在上面重写'],
+        '雨伞':['收起来最好抖一下水','一只手得一直举着','风大时会被吹翻','挤进门时得先合起来'], '雨衣':['穿上后双手能空出来','骑车时我会选这个','脱下来里面有点闷','帽沿会挡住一点视线'],
+        '键盘':['两只手可以一起操作','缝里容易卡饼干屑','盲用时靠两个小凸点定位','用力重了邻桌都听得见'], '鼠标':['桌面要留一块空地','手腕常常来回挪','我会调它的灵敏度','中间的小轮经常用'],
+        '地铁':['进站得先过闸','没坐稳也不太颠','换线要看站里的颜色','出站口选错要绕一圈'], '公交':['司机前面一般能刷卡','快到站得准备往后门走','有时候堵在半路上','靠窗能一路看街景'],
+        '图书馆':['带回家的通常要还','我进去会压低声音','找东西靠架上的编号','超期会收到提醒'], '书店':['挑好了可以结账带走','有时会摆签售的桌子','门口常陈列新到的','看中一本我会先翻定价'],
+        '薯条':['我常蘸一点番茄酱','放凉就容易软塌','可以一根根拿起来','刚炸出来中间还是软的'], '薯片':['打开袋子先跑出一股气','薄得很容易碎','吃到底会剩一把碎渣','我喜欢挑卷起来的吃'],
+        '拖鞋':['进门一脚就能换上','跑几步容易甩出去','后跟通常不用固定','浴室里得挑防滑底'], '凉鞋':['夏天出门会穿','有的要扣紧带子','脚背容易晒出带子印','脚趾能透气'],
+        '电梯':['进去先按数字','门关之前能等一下人','站着不动也能上楼','有时到门口还得排队'], '楼梯':['上去一趟腿会酸','转角处能歇一口气','赶时间会两级一起迈','扶手就在旁边'],
+        '电影院':['入场前要看座位号','我爱坐在大银幕中间','灯暗了就该收手机','结束后有时还要等彩蛋'], '剧院':['谢幕时大家会鼓掌','台下能听见演员现场的声音','迟到有时要等幕间','同一场演出每次有点不同']
+    };
+
     var SAVE_KEY = 'myswUndercover_v1';
     var MIN_AI = 3;                 // 除你之外至少 3 个 AI（4 人才能玩）
     var MAX_AI = 9;                 // 上限 10 人，再多舞台放不下
@@ -533,7 +551,7 @@
         await warmPacks(picked.map(function (c) { return c.id; }));
         var chars = allCharacters().filter(function (c) { return lobbySel.indexOf(c.id) >= 0; });
 
-        var pair = pick(WORD_PAIRS);
+        var pair = pick(hasApi() ? WORD_PAIRS : WORD_PAIRS.filter(pair => WORD_CLUES[pair[0]] && WORD_CLUES[pair[1]]));
         var civilWord = pair[0];
         var underWord = pair[1];
         if (Math.random() < 0.5) { civilWord = pair[1]; underWord = pair[0]; }
@@ -832,6 +850,8 @@
 
     async function runLoop(token) {
         while (state && state.phase === 'describe') {
+            if (token !== runToken) return;
+            if (state.turn >= state.order.length) { state.phase = 'vote'; break; }
             var pid = state.order[state.turn];
             var p = state.players.find(function (x) { return x.id === pid; });
             if (!p || !p.alive) { state.turn += 1; continue; }
@@ -880,7 +900,7 @@
     function recordSay(p, text, skipped) {
         state.saidThisRound.push({ pid: p.id, name: p.name, text: text, skipped: !!skipped });
         var g = state.log[state.log.length - 1];
-        if (g) g.items.push({ name: p.name, text: text });
+        if (g) g.items.push({ pid: p.id, name: p.name, text: text, skipped: !!skipped });
         saveState();
     }
 
@@ -961,11 +981,12 @@
             '',
             '【这一局的规则】',
             '- 场上 ' + alive.length + ' 人。大多数人拿到的词一样，极少数人拿到的是另一个近义词。',
-            '- 你不知道自己是不是卧底，也不要猜；你只知道自己的词：' + p.word + '。',
+            '- 你只知道自己拿到的词，可以根据大家的描述怀疑自己是少数，但不能直接断定身份。你的词：' + p.word + '。',
             '- 每轮每人说一句话描述自己的词：不能说出词里的任何一个字，不能太直白（等于把词送人），也不能太含糊（会被当成卧底投出去）。',
             '- 20~40 字，口语，一句说完；不要引号、不要解释、不要写「我说完了」。',
             '- 必须是完整的一句话，别用「而」「但」「因为」收尾（那是没说完）。',
-            '- 不要重复前面的人用过的说法；可以接别人的话、可以揶揄、可以反问。',
+            '- 给出一条可以拿来比较的线索：你上一次在哪儿见到它、怎样使用它，或少了它会有什么不同。别只说「很常见」「我也喜欢」。',
+            '- 有人先说时，挑他的一处具体描述，说你的体验哪里相同或不同；别编造别人的发言，也别重复自己上一轮的线索。',
             '',
             past ? '【前几轮】\n' + past : '',
             myNameSafe() ? '坐在你对面一起玩的人叫「' + myNameSafe() + '」，可以直呼其名。' : '',
@@ -1096,6 +1117,14 @@
     }
 
     function fallbackSay(cat, p) {
+        var clues = WORD_CLUES[p.word];
+        if (clues) {
+            // 优先没用过的具体细节，不通过重新随机套口癖来判断重复。
+            var log = (state.log || []).flatMap(g => (g.items || []).concat(g.discuss || []));
+            var penalty = clue => log.reduce((n, it) => n + (String(it.text).includes(clue) ? (it.name === p.name ? 3 : 1) : 0), 0);
+            var fresh = shuffle(clues).sort((a,b) => penalty(a) - penalty(b));
+            return voiceWrap(p, fresh[0]);
+        }
         var pool = (FALLBACK_BY_CAT[cat] || FALLBACK_ANY).slice();
         var used = (state && state.saidThisRound ? state.saidThisRound : []).map(function (s) { return s.text; });
         var free = pool.filter(function (x) {
@@ -1136,7 +1165,7 @@
     function allRoundsBrief() {
         var groups = (state.log || []).filter(function (g) { return g && g.items && g.items.length; });
         return groups.map(function (g) {
-            return '【第 ' + g.round + ' 轮】' + g.items.map(function (it) {
+            return '【第 ' + g.round + ' 轮】' + g.items.concat(g.discuss || []).map(function (it) {
                 return it.name + '：' + it.text;
             }).join('｜');
         }).join('\n') || '（这一轮还没有人说话）';
@@ -1243,16 +1272,20 @@
             input.value = '';
             input.placeholder = '等他们回…';
             var meName = (me ? me.name : '你') + '（你）';
-            pushTalk(me ? me.name : '你', v);
+            var asking = pendingVote;
+            var stillAsking = () => asking && pendingVote === asking && state?.phase === 'vote';
+            pushTalk(me ? me.name : '你', v, me?.id, true);
             var lines = [meName + '：' + v];
             renderTalk(lines);
             await sleep(320);
+            if (!stillAsking()) return;
             var alive = state.players.filter(function (p) { return p.alive && !p.isMe; });
-            var askers = shuffle(alive).slice(0, 2);   // 最多两个人接话，别把节奏拖住
+            var named = alive.filter(p => v.includes(p.name)).sort((a,b) => b.name.length - a.name.length);
+            var askers = named.length ? named.slice(0, 2) : shuffle(alive).slice(0, 2);   // 最多两个人接话，别把节奏拖住
             for (var i = 0; i < askers.length; i++) {
                 var ans = await aiReplyTo(askers[i], v);
-                if (!state || state.phase !== 'vote') return;
-                pushTalk(askers[i].name, ans);
+                if (!stillAsking()) return;
+                pushTalk(askers[i].name, ans, askers[i].id);
                 lines.push(askers[i].name + '：' + ans);
                 renderTalk(lines);
                 await sleep(Math.min(2400, 600 + ans.length * 34));
@@ -1284,20 +1317,16 @@
         var raw = await askAi(sys, question, 200);
         var line = cleanSay(raw);
         if (!line) {
-            line = voiceWrap(p, pick([
-                '我该说的都说了，信不信由你',
-                '你这么问，我反倒觉得你有点急',
-                '行，那我再补一句：我说的都是我自己看到的'
-            ]));
+            line = fallbackSay(state.cat, p);
         }
         return sanitizeLine(line, p.word, state.cat, p);
     }
 
-    function pushTalk(name, text) {
+    function pushTalk(name, text, pid, question) {
         var g = state.log[state.log.length - 1];
         if (!g) { g = { round: state.round, items: [] }; state.log.push(g); }
         g.discuss = g.discuss || [];
-        g.discuss.push({ name: name, text: text });
+        g.discuss.push({ name, text, pid, question: !!question });
         saveState();
     }
 
@@ -1336,77 +1365,45 @@
         return s.length > m ? s.slice(0, m) + '…' : s;
     }
 
-    var VOTE_TPL = [
-        function (q) { return '他这句「' + q + '」跟场上别人不是一个路子'; },
-        function (q) { return '「' + q + '」太笼统了，听着像在绕'; },
-        function (q) { return '别人都在抠细节，他只说「' + q + '」'; },
-        function (q) { return '他那句「' + q + '」跟我的词对不上'; },
-        function (q) { return '我记得他说「' + q + '」，方向不太对'; }
-    ];
-
-    /** 单个目标最多能吃掉多少票：5 人局 2 票、7 人局 3 票。
-        不做这个限制，所有人都按「谁最不合群」排序，票会全砸同一个人。 */
-    function voteCap(alive) {
-        return Math.max(2, Math.round(alive.length * 0.5));
+    function publicClues(c) {
+        // 描述 + 回答，不把主持人的公告、投票或提问误当成描述。兼容旧日志的 name。
+        return (state.log || []).slice(-3).flatMap(g => (g.items || []).concat(g.discuss || []))
+            .filter(it => !it.question && !it.skipped && it.text !== '（这轮没说话）' && (it.pid != null ? it.pid === c.id : it.name === c.name))
+            .map(it => it.text).slice(-4);
     }
 
-    /* pool：这一轮「可以被投」的人（平时是全部存活者，加投时只有并列的那几个）；
-       all：全部存活者，只用来算相似度和票数上限。 */
-    function heuristicVote(p, pool, tally) {
-        var all = state.players.filter(function (x) { return x.alive; });
-        var others = (pool || all).filter(function (x) { return x.id !== p.id; });
-        var cap = voteCap(all);
-        var ranked = others.map(function (c) {
-            var line = voteLineOf(c);
-            var sum = 0, n = 0;
-            all.forEach(function (o) {
-                if (o.id === c.id) return;
-                sum += simOf(line, voteLineOf(o));
-                n++;
-            });
-            var avg = n ? sum / n : 0;
-            /* 一句没说的人天然更可疑，但不能是「必定被投」：
-               否则一局里只要有一个人跳过发言，其余所有人的票都会砸在他头上，
-               看着就像「投票没逻辑」（实测 6 票全指向同一个没说话的人）。
-               这里给他一个轻微劣势 + 随机扰动，让票分散开。 */
-            var base = line.length === 0 ? -0.05 : avg;
-            return { p: c, score: base + (Math.random() - 0.5) * 0.5, len: line.length, line: line };
+    function heuristicVote(p, pool) {
+        var all = state.players.filter(x => x.alive);
+        var clues = new Map(all.map(c => [c.id, publicClues(c)]));
+        var mine = (WORD_CLUES[p.word] || []).concat(clues.get(p.id) || []);
+        var seat = all.indexOf(p);
+        var ranked = pool.filter(c => c.alive && c.id !== p.id).map(function (c) {
+            var lines = clues.get(c.id), peers = all.filter(o => o.id !== c.id && o.id !== p.id);
+            var peerFit = peers.map(o => Math.max(0, ...clues.get(o.id).flatMap(s => lines.map(t => simOf(s,t)))));
+            var matches = lines.map(t => ({ text: t, fit: Math.max(0, ...mine.map(s => simOf(s,t))) }));
+            var fit = matches.reduce((sum, m) => sum + m.fit, 0) / Math.max(1, matches.length);
+            var weakest = matches.sort((a,b) => a.fit - b.fit)[0]?.text;
+            var skipped = !voteLineOf(c) && !(state.log.at(-1)?.discuss || []).some(it => !it.question && it.pid === c.id);
+            var score = (skipped ? 0.32 : 0) - fit * 0.65 - peerFit.reduce((a,b) => a+b, 0) / Math.max(1, peers.length);
+            return { target: c, score, tie: (all.indexOf(c) - seat - state.round + 2*all.length) % all.length,
+                reason: skipped ? '这轮跳过了描述，也没补充可核对的线索。' : '「' + clipSay(weakest, 14) + '」和我掌握的线索最难相互印证。' };
         });
-        ranked.sort(function (a, b) { return a.score - b.score; });
-        var t = ranked[0];
-        if (!t) return { target: null, reason: '' };
-        /* 票已经够集中了：换下一个还可疑的人。真人也会这样——
-           有人跟票，也有人坚持自己的判断，而不是五个人排得整整齐齐。 */
-        var free = ranked.filter(function (x) { return !tally || (tally[x.p.id] || 0) < cap; });
-        if (free.length && free[0] !== t) t = free[0];
-        var reason;
-        if (t.len === 0) {
-            reason = '这轮他一句都没说，先请他解释';
-        } else {
-            var idx = 0;
-            var nm = String(p.name || '');
-            for (var i = 0; i < nm.length; i++) idx = (idx + nm.charCodeAt(i)) % VOTE_TPL.length;
-            reason = VOTE_TPL[idx](clipSay(t.line, 11));
-            if (reason.length > 34) reason = reason.slice(0, 33) + '…';
-        }
-        return { target: t.p, reason: reason };
+        return ranked.sort((a,b) => b.score - a.score || a.tie - b.tie)[0] || null;
     }
 
     function parseVote(raw, alive, self) {
         var t = String(raw || '').trim();
         if (!t) return null;
-        var m = t.match(/(\d{1,2})\s*[|｜,，:：、.。]\s*([\s\S]*)/);
-        var idx = m ? parseInt(m[1], 10) : parseInt((t.match(/\d{1,2}/) || [''])[0], 10);
-        var reason = m ? m[2].trim() : '';
+        var m = t.match(/^(\d{1,2})\s*[|｜,，:：、.。]\s*([^\n]+)$/);
+        if (!m) return null;
+        var idx = Number(m[1]);
+        var reason = m[2].trim();
         reason = reason.replace(/[。.\s]+$/, '').replace(/^["'“”「」\s]+|["'“”「」\s]+$/g, '');
         if (reason.length > 30) reason = reason.slice(0, 30);
-        // 编号对不上就按名字找
-        var target = (idx >= 1 && idx <= alive.length) ? alive[idx - 1] : null;
-        if (!target || target.id === self.id) {
-            var hit = alive.find(function (x) { return x.id !== self.id && t.indexOf(x.name) >= 0; });
-            target = hit || null;
-        }
-        if (!target || target.id === self.id) return null;
+        var target = alive[idx - 1];
+        if (!target?.alive || target.id === self.id) return null;
+        var evidence = publicClues(target);
+        if (evidence.length ? !evidence.some(s => simOf(s, reason) > 0) : !/没说|跳过|沉默|没有描述/.test(reason)) return null;
         return { target: target, reason: reason };
     }
 
@@ -1414,7 +1411,6 @@
         var token = runToken;
         var alive = state.players.filter(function (p) { return p.alive; });
         var me = alive.find(function (p) { return p.isMe; });
-        var meVote = state.players.find(function (p) { return p.id === myTarget; });
         if (me) { me.vote = abstained ? '#abstain' : myTarget; me.voteReason = abstained ? '弃票' : ''; }
         els.actions.innerHTML = '<span class="uc-hintline"><i class="ri-loader-4-line ri-spin"></i> 其他人正在投票…</span>';
 
@@ -1422,12 +1418,7 @@
         var cands = voteCandidates();
         var dead = deadBrief();
         var rounds = allRoundsBrief();
-        /* 边投边记账：后面投的人知道前面已经投给谁了。
-           这是「票全砸一个人」的第二道闸（第一道是 heuristicVote 里的 cap）。 */
-        var tally = {};
-        alive.forEach(function (p) { tally[p.id] = 0; });
-        alive.forEach(function (p) { if (p.vote && tally[p.vote] !== undefined) tally[p.vote] += 1; });
-        var cap = voteCap(alive);
+        // 暗票独立判断；所有票揭晓前，任何人都看不到其他人的本轮选择。
 
         /* 两个一批：同时打 8 个请求最容易撞上端点限流，
            而限流的结果就是一片兜底台词 —— 看起来像 AI 集体变傻。 */
@@ -1462,23 +1453,15 @@
                     '',
                     '你不能投自己，也不能投已经出局的人。',
                     '只输出一行，格式：编号|一句理由（20 字以内，用你自己的口吻说，别写「分析如下」这种书面腔，也不要加引号）。',
-                    '例：3|他说的跟别人完全不是一回事'
+                    '理由须引用该候选人的一小段描述或追问答复，再说哪里不符；若他没说话就说明这点。不得说出你的词。'
                 ].filter(Boolean).join('\n');
 
                 var raw = await askAi(sys, '只输出「编号|理由」这一行。', 120);
                 var got = parseVote(raw, cands, p);
-                if (!got) {
-                    // 模型没给出可用答案：走可解释的相似度兜底，不掷骰子
-                    got = heuristicVote(p, cands, tally);
-                } else if (got.target && (tally[got.target.id] || 0) >= cap) {
-                    // 模型也想投他，但票已经够集中了：换成自己的第二判断，
-                    // 免得整局变成「五个人排队投同一个」。
-                    var alt = heuristicVote(p, cands, tally);
-                    if (alt && alt.target) got = alt;
-                }
+                if (token !== runToken) return;
+                if (!got?.reason || got.reason.includes(p.word)) got = heuristicVote(p, cands);
                 p.vote = got && got.target ? got.target.id : null;
                 p.voteReason = got && got.reason ? got.reason : '';
-                if (p.vote && tally[p.vote] !== undefined) tally[p.vote] += 1;
             }));
             if (token !== runToken) return;
         }
@@ -1524,9 +1507,7 @@
                 return p ? p.name : id;
             }).join('、');
 
-            /* 平票不能就这么过去：票一分散就会「无人出局 → 下一轮 → 又平票」，
-               实测能空转到第 11 轮还没结束，玩起来就是「卡住了」。
-               先加投一轮（只在并列者之间），还分不开再按可疑度定。 */
+            // 加投仍平票就进入下一轮描述，不由相似度替玩家处决。
             if (max > 0 && top.length > 1 && !state.runoff) {
                 state.runoff = top.slice();
                 if (g) g.votesFirst = rows;
@@ -1537,37 +1518,6 @@
                     if (state && state.phase === 'vote') startVote();
                 }, 2200);
                 return;
-            }
-            if (max > 0 && top.length > 1 && state.runoff) {
-                var pool = top.map(function (id) {
-                    return state.players.find(function (x) { return x.id === id; });
-                }).filter(Boolean);
-                var allAlive = state.players.filter(function (x) { return x.alive; });
-                var weakest = null, weakScore = 9;
-                pool.forEach(function (c) {
-                    var line = voteLineOf(c);
-                    var sum = 0, n = 0;
-                    allAlive.forEach(function (o) {
-                        if (o.id === c.id) return;
-                        sum += simOf(line, voteLineOf(o));
-                        n++;
-                    });
-                    var sc = line.length ? (n ? sum / n : 0) : -1;
-                    if (sc < weakScore) { weakScore = sc; weakest = c; }
-                });
-                if (weakest) {
-                    weakest.alive = false;
-                    weakest.outRound = state.round;
-                    state.eliminated.push({ id: weakest.id, name: weakest.name, role: weakest.role, round: state.round, word: weakest.word });
-                    renderCast();
-                    state.runoff = null;
-                    saveState();
-                    setDialog('投票结果', '加投还是平票（' + tieNames + ' 各 ' + max + ' 票），按这轮谁说得最含糊定了「'
-                        + weakest.name + '」——' + (weakest.role === 'under' ? '他是卧底！' : '很遗憾，他是平民。')
-                        + '\n' + lines, true);
-                    setTimeout(function () { finishRound(weakest); }, 2600);
-                    return;
-                }
             }
 
             setDialog('投票结果', (max === 0

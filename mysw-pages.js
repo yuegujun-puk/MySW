@@ -734,7 +734,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
 (function () {
     'use strict';
 
-    var DIR = 'character-packs/';
+    var DIR = document.currentScript?.src ? new URL('character-packs/', document.currentScript.src).href : 'character-packs/';
     var loading = {};        // 分片名 → Promise（防止并发重复插入）
     var ALL = ['a'];  // 内置角色分片清单；新增分片时同步这里
 
@@ -879,15 +879,17 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         return baseUrl.endsWith('/v1/embeddings') ? baseUrl : `${baseUrl}/v1/embeddings`;
     }
 
-    function authHeaders(apiKey, protocol) {
+    function authHeaders(apiKey, protocol, apiSettings) {
         // Claude / Gemini 的认证头完全不同，交给适配层
-        if (protocol && protocol !== 'openai' && window.ApiProtocol) {
-            return window.ApiProtocol.buildHeaders(protocol, apiKey);
-        }
-        return {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey}`
-        };
+        var headers = (protocol && protocol !== 'openai' && window.ApiProtocol)
+            ? window.ApiProtocol.buildHeaders(protocol, apiKey)
+            : {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${apiKey}`
+            };
+        // 论坛 / 角色卡页没有 mysw-core.js，客户端标识走 ai-identity.js
+        if (apiSettings && window.AIIdentity) window.AIIdentity.apply(headers, apiSettings, apiSettings.modelName);
+        return headers;
     }
 
     async function requestJson(url, options) {
@@ -944,7 +946,8 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
     }
 
     // 思考强度（设置 → 生成参数）：空串表示不干预，交给模型自己的默认值。
-    const REASONING_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high'];
+    // OpenAI 阶梯：minimal < low < medium < high < xhigh < max（xhigh 自 GPT-5.1-Codex-Max 起）。
+    const REASONING_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 
     // 思考相关请求参数：设置里的「思考强度」优先于老开关 disableThinkingMode
     // （用户显式选了强度就该作数；没选时才退回旧开关，老行为不变）。
@@ -1006,7 +1009,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
             if (compatBody) {
                 return {
                     method: 'POST',
-                    headers: authHeaders(apiSettings.apiKey, protocol),
+                    headers: authHeaders(apiSettings.apiKey, protocol, apiSettings),
                     body: JSON.stringify(compatBody),
                     _usedStreamOptions: false,
                     _protocol: protocol,
@@ -1034,7 +1037,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         const bodyJson = JSON.stringify(body);
         return {
             method: 'POST',
-            headers: authHeaders(apiSettings.apiKey, protocol),
+            headers: authHeaders(apiSettings.apiKey, protocol, apiSettings),
             body: bodyJson,
             // 兜底标记：个别端点不认识 stream_options 返回 400 时，自动去掉重发一次
             _usedStreamOptions: usedStreamOptions,
@@ -1193,6 +1196,12 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
     async function fetchChat(apiSettings, messages, overrides = {}) {
         return runChatPlan(apiSettings, (settings, isLast) => withAutoRetry(settings, async () => {
             const controller = new AbortController();
+            const externalSignal = settings.__codeLabSignal;
+            const abortFromCaller = () => controller.abort();
+            if (externalSignal) {
+                if (externalSignal.aborted) controller.abort();
+                else externalSignal.addEventListener('abort', abortFromCaller, { once: true });
+            }
             const timeoutSeconds = getFiniteNumber(settings.timeoutSeconds, 60);
             const timeoutId = setTimeout(() => controller.abort(), Math.max(1, timeoutSeconds) * 1000);
             try {
@@ -1241,6 +1250,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
                 return response;
             } finally {
                 clearTimeout(timeoutId);
+                if (externalSignal) externalSignal.removeEventListener('abort', abortFromCaller);
             }
         }));
     }
@@ -1304,7 +1314,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         const send = (body) => runChatPlan(apiSettings, settings =>
             withAutoRetry(settings, () => requestJson(buildChatUrl(settings.apiUrl), {
                 method: 'POST',
-                headers: authHeaders(settings.apiKey),
+                headers: authHeaders(settings.apiKey, null, settings),
                 body: JSON.stringify({ model: settings.modelName, messages: body.messages, ...body.extra })
             }))
         );

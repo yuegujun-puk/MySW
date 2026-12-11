@@ -10,6 +10,31 @@
     'use strict';
 
     var STORAGE_KEY = 'scriptLoadSettings';
+    // 主站内联到独立 Code 工作台的 srcdoc 时，继承的是 /code/ 地址而不是主站目录。
+    // 只修正这个已知入口；正常部署（包括子目录）仍以加载器自身为准。
+    function assetDirectory(value) {
+        // blob:、data: 和 about: 可以是合法 URL，却不能用来拼接相对路径。
+        try { return new URL('./', value).href; } catch (_) { return ''; }
+    }
+    var loaderURL = document.currentScript && document.currentScript.src;
+    var scriptBase = assetDirectory(loaderURL) || assetDirectory(document.baseURI);
+    if (!scriptBase && location.protocol === 'blob:') {
+        // 兼容旧工作台产生的、没有 <base> 的预览。只采用同源来源。
+        var ref = assetDirectory(document.referrer);
+        if (ref && new URL(ref).origin === location.origin) scriptBase = ref;
+        if (!scriptBase) scriptBase = assetDirectory(location.origin);
+        if (scriptBase && /\/code\/$/.test(new URL(scriptBase).pathname)) scriptBase = new URL('../', scriptBase).href;
+        if (scriptBase) {
+            var baseTag = document.createElement('base');
+            baseTag.href = scriptBase;
+            document.head.prepend(baseTag);
+        }
+    } else if (!loaderURL && scriptBase && location.href === 'about:srcdoc' && /\/code\/(?:index\.html)?$/.test(new URL(document.baseURI).pathname)) {
+        scriptBase = new URL('../', scriptBase).href;
+    }
+    function resolveAsset(path) {
+        return scriptBase ? new URL(path, scriptBase).href : path;
+    }
 
     /* required: true 的脚本始终加载，面板里不能关掉。
        group 只用于界面分组，不影响加载顺序（顺序以 index.html 调用为准）。 */
@@ -21,7 +46,7 @@
         { file: 'highlight.min.js', name: '代码高亮', group: '基础库', required: false, remote: true,
           impact: '只影响代码块的颜色高亮。关掉后代码仍能显示，只是没有语法着色。' },
         { file: 'jszip.min.js', name: 'ZIP 打包', group: '基础库', required: false, remote: true,
-          impact: '批量导出角色卡（zip）、聊天上传 ZIP 解压会不可用。单份 JSON 的导入导出不受影响。' },
+          impact: '关掉后不再下载 JSZip：ZIP 导出改用内置打包（store-only，体积略大），ZIP 导入改用浏览器内置解压（只支持 store / deflate）。单份 JSON 的导入导出不受影响。' },
 
         { file: 'script-loader.js', name: '功能开关 / 脚本加载设置', group: '核心', required: true, pinned: true,
           impact: '就是本面板（功能开关 + 按文件管理都在这里）。它自己必须一直在，否则你关掉之后就再也调不回来了，所以锁死。' },
@@ -93,7 +118,7 @@
         { file: 'code-mode.js', name: 'Code 模式', group: '实验室', required: false,
           impact: '实验室里的 Code 模式开关消失；写代码时会重新受「单条回复上限」的默认值限制（长代码容易被截断）。' },
         { file: 'code-lab.js', name: 'Code 工作台', group: '实验室', required: false,
-          impact: '实验室里的「Code 工作台」面板消失，AI 无法直接读写项目文件；已保存的项目与对话仍留在本机，重新开启后继续用。' },
+          impact: '实验室里的 Code 模式配置面板消失；仍可从「设置 → 更多」打开独立工作台，已保存的项目与对话不受影响。' },
         { file: 'prompt-rewriter.js', name: '提示词改写', group: '增强', required: false,
           impact: '「用 AI 改写提示词」入口失效。已写好的提示词仍会照常使用。' },
         { file: 'context-compressor.js', name: '上下文压缩', group: '增强', required: false,
@@ -127,6 +152,8 @@
            勾选并刷新后，设置 → 实验室里才会出现「学习辅导」面板。 */
         { file: 'learn-tutor.js', name: '学习辅导', group: '实验室', required: false, defaultOff: true,
           impact: '实验室的「学习辅导」入口失效（本脚本默认就不加载，勾选后刷新才下载）。错题本数据存在本机，不会被删除。' },
+        { file: 'ppt-lab.js', name: 'PPT 工坊', group: '实验室', required: false,
+          impact: '实验室的「PPT 工坊」入口消失；已保存的演示文稿与草稿留在本机，不会被删除。' },
         { file: 'comfyui-lab.js', name: 'ComfyUI 实验室', group: '实验室', required: false,
           impact: 'ComfyUI 出图入口失效。已保存的 workflow 不会被删除。' },
         { file: 'mystery-motion.js', name: '？？？模式动效', group: '外观', required: false,
@@ -153,8 +180,6 @@
           impact: '新设备第一次打开时不再弹出引导。已经用过的不受影响。' },
         { file: 'user-space.js', name: '用户代码空间', group: '实验室', required: false,
           impact: '「设置 → 实验室」里的用户代码空间面板与 /空间ID 访问入口不再可用。已创建的空间代码仍保存在本机，重新开启后恢复。' },
-        { file: 'user-space-workbench.js', name: '空间工作台（用户代码空间 · 工作台版）', group: '实验室', required: false,
-          impact: '用户代码空间只能用经典版界面；已经切成工作台版的空间打开时会自动回退到经典版。空间里的文件、会话以外的代码都不受影响，重新开启后恢复。' },
         { file: 'chat-vars.js', name: '变量与状态栏', group: '聊天', required: false,
           impact: '聊天区顶部的状态栏不再显示，{{getvar}} / {{setvar}} / {{roll}} 等宏不再展开，AI 回复里的变量指令也不会被执行（会原样显示成文字）。已记录的变量仍保存在本机，重新开启后恢复。' }
     ];
@@ -249,7 +274,8 @@
 
     function appendScript(src) {
         var el = document.createElement('script');
-        el.src = src;
+        el.src = resolveAsset(src);
+        el.addEventListener('error', function () { el.dataset.loadFailed = '1'; console.warn('可选模块加载失败：' + el.src); });
         el.async = false;
         document.body.appendChild(el);
     }
@@ -793,6 +819,7 @@
     }
 
     window.ScriptLoader = {
+        resolveAsset: resolveAsset,
         loadOptional: loadOptional,
         isEnabled: isEnabled,
         featureState: featureState,

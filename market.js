@@ -480,7 +480,9 @@
 
     /* ---------------- 弹窗 ---------------- */
 
+    var pendingMarketDismiss = null;
     function openModal(title, bodyHtml) {
+        if (pendingMarketDismiss) { pendingMarketDismiss(null); pendingMarketDismiss = null; }
         // 每次弹窗都换一份全新的 body 容器：旧容器上可能还挂着上一个弹窗的按钮监听，
         // 不清掉的话后开的弹窗会同时触发前几次的处理器（点一下弹两次）。
         var old = $('market-modal-body');
@@ -494,6 +496,7 @@
     function closeModal() {
         var modal = $('market-modal');
         if (modal) modal.hidden = true;
+        if (pendingMarketDismiss) { pendingMarketDismiss(null); pendingMarketDismiss = null; }
     }
 
     function closeModalOnBackdrop(event) {
@@ -515,7 +518,8 @@
                 + '<div class="market-dialog-actions">'
                 + '<button class="market-ghost" type="button" data-mk="cancel">取消</button>'
                 + '<button class="market-ghost primary" type="button" data-mk="ok">确定</button></div>');
-            function finish(value) { closeModal(); resolve(value); }
+            pendingMarketDismiss = resolve;
+            function finish(value) { pendingMarketDismiss = null; closeModal(); resolve(value); }
             $('market-modal-body').addEventListener('click', function (event) {
                 var act = event.target && event.target.dataset ? event.target.dataset.mk : '';
                 if (act === 'cancel') finish(null);
@@ -539,14 +543,15 @@
             var input = $('mk-text');
             input.focus();
             input.select();
-            function finish(value) { closeModal(); resolve(value); }
+            pendingMarketDismiss = resolve;
+            function finish(value) { pendingMarketDismiss = null; closeModal(); resolve(value); }
             $('market-modal-body').addEventListener('click', function (event) {
                 var act = event.target && event.target.dataset ? event.target.dataset.mk : '';
                 if (act === 'cancel') finish(null);
                 if (act === 'ok') finish(String($('mk-text').value || '').trim());
             });
             input.addEventListener('keydown', function (event) {
-                if (event.key === 'Enter') { event.preventDefault(); finish(String(input.value || '').trim()); }
+                if (!event.isComposing && event.keyCode !== 229 && event.key === 'Enter') { event.preventDefault(); finish(String(input.value || '').trim()); }
             });
         });
     }
@@ -1196,6 +1201,7 @@
             // 切到浅色时把绝区零皮肤摘掉，否则两套色会打架；DeepSeek 两版都是它自己的配色
             if (light) document.body.classList.remove('zzz-theme');
             else document.body.classList.toggle('zzz-theme', m === 'zzz');
+            document.body.classList.toggle('wuwa-theme', m === 'wuwa');
             document.body.classList.toggle('ds-theme', m === 'ds' || m === 'ds-dark');
             document.body.classList.toggle('ds-dark-theme', m === 'ds-dark');
             var icon = btn.querySelector('i');

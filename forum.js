@@ -29,6 +29,23 @@
   const uid = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const num = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
 
+  // 论坛不加载主站的动效引擎，只同步设置；关闭模式后不保留动效类。
+  function syncForumMotion() {
+    let s = {};
+    try { s = JSON.parse(localStorage.getItem('chatSettings') || '{}') || {}; } catch (_) {}
+    const compat = s.enableCompatibilityMode === true;
+    const on = !compat && s.enableMysteryMode === true;
+    const level = ['lite', 'standard', 'rich'].includes(s.motionLevel) ? s.motionLevel : 'standard';
+    document.documentElement.classList.toggle('compat-preload', compat);
+    document.documentElement.classList.toggle('glass-off', compat || s.glassEffectEnabled === false);
+    document.body.classList.toggle('compatibility-mode', compat);
+    document.body.classList.toggle('mystery-mode', on);
+    for (const l of ['lite', 'standard', 'rich']) document.body.classList.toggle('motion-' + l, on && l === level);
+  }
+  syncForumMotion();
+  window.addEventListener('pageshow', syncForumMotion);
+  window.addEventListener('storage', e => { if (!e.key || e.key === 'chatSettings') syncForumMotion(); });
+
   /* 默认分区：发帖时可在这些板块里选，也用于侧栏/工具栏筛选 */
   const BOARDS = ['综合', '剧情讨论', '角色日常', '同人创作', '求助'];
 
@@ -121,10 +138,12 @@
 
   const db = Object.assign({
     posts: [], roles: {}, follows: [], aiFollows: [], dms: [],
-    silence: false, freeForum: false, bookmarks: [], boards: BOARDS
+    silence: false, freeForum: false, bookmarks: [], boards: BOARDS, tagFeedback: {}
   }, load());
 
   db.posts = Array.isArray(db.posts) ? db.posts : [];
+  db.tagFeedback = db.tagFeedback && typeof db.tagFeedback === 'object' ? db.tagFeedback : {};
+  db.feedSeen = db.feedSeen && typeof db.feedSeen === 'object' ? db.feedSeen : {};
   db.roles = db.roles || {};
   db.follows = Array.isArray(db.follows) ? db.follows : [];
   db.aiFollows = Array.isArray(db.aiFollows) ? db.aiFollows : [];
@@ -146,6 +165,8 @@
     if (!p.board) { p.board = '综合'; migrated = true; }
     if (p.pinned === undefined) { p.pinned = false; migrated = true; }
     if (p.locked === undefined) { p.locked = false; migrated = true; }
+    if (!Array.isArray(p.tags)) { p.tags = []; migrated = true; }
+    else p.tags = normalizeTags(p.tags);
     // 评论统一扁平存储（replyTo 指向父评论），渲染时再组织成楼中楼。
     p.comments = p.comments.map(c => ({
       likes: 0, likedBy: [], replyTo: null, floor: 0, ...c,
@@ -162,8 +183,8 @@
   db.bookmarks = [...new Set(db.bookmarks.filter(Boolean))];
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(db)); }
-    catch (e) { toast('保存失败：浏览器存储空间可能已满'); }
+    try { localStorage.setItem(KEY, JSON.stringify(db)); return true; }
+    catch (e) { toast('保存失败：浏览器存储空间可能已满'); return false; }
   }
   if (migrated) save();
 
@@ -186,11 +207,14 @@
   }
   function close() { $('#forum-modal').hidden = true; }
 
+  $('#forum-modal').addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.isComposing) { event.preventDefault(); event.stopPropagation(); close(); }
+  });
+
   // 点击遮罩空白处关闭弹窗；弹窗内部的点击不会误关。
   let modalPointerOnBackdrop = false;
   $('#forum-modal')?.addEventListener('pointerdown', event => {
     modalPointerOnBackdrop = event.target === event.currentTarget;
-    if (modalPointerOnBackdrop) { event.preventDefault(); close(); }
   });
   // 触屏拖动从弹窗内滑到遮罩上松开时用 click 兜底，只有按下与松开都在遮罩上才关闭，
   // 避免拖动选择文字时被误关。
@@ -314,29 +338,92 @@
     for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0;
     return (h % 100) / 100 * 4;   // 0 ~ 4 分的稳定扰动
   }
+  function tagPreferenceBonus(p) {
+    const tags = normalizeTags(p.tags);
+    if (!tags.length) return 0;
+    let liked = 0, disliked = 0;
+    tags.forEach(tag => {
+      const signal = db.tagFeedback[tag] || {};
+      const positive = num(signal.positive), passive = num(signal.passive);
+      if (passive >= 3 && passive > positive * 2) disliked++;
+      else if (positive > 0) liked++;
+    });
+    // 每个标签按用户的真实互动/反复浏览信号分类：喜欢与不喜欢数相等时
+    // 不改变原始推流；负向略多时小幅降权，正向多时小幅加权。
+    return Math.max(-6, Math.min(6, (liked - disliked) * 2.4));
+  }
   function recommendScore(p) {
     const base = num(p.likes) + commentCount(p) * 2 + viewCount(p) * 0.06 + shareCount(p) * 0.1;
     const hours = (Date.now() - num(p.time)) / 3600000;
     const freshness = hours < 72 ? (72 - hours) * 0.8 : 0;
     const followBonus = db.follows.includes(p.authorId) ? 6 : 0;
-    return base + freshness + followBonus + idJitter(p.id);
+    return base + freshness + followBonus + tagPreferenceBonus(p) + idJitter(p.id);
   }
   const sortRecommend = list => withPinned(list, (a, b) => recommendScore(b) - recommendScore(a) || num(b.time) - num(a.time));
 
   const SORTS = { new: sortNew, post: sortPost, hot: sortHot, views: sortViews, likes: sortLikes };
 
+  function normalizeTags(value) {
+    const raw = Array.isArray(value) ? value : String(value || '').split(/[,，、;；\n]/);
+    return [...new Set(raw.map(tag => String(tag || '').trim().replace(/^#+/, '').slice(0, 20)).filter(Boolean))].slice(0, 8);
+  }
+  function recordTagFeedback(p, kind, amount = 1) {
+    if (!p || !Array.isArray(p.tags) || !p.tags.length) return;
+    p.tags.forEach(tag => {
+      const key = String(tag).trim();
+      if (!key) return;
+      const signal = db.tagFeedback[key] || (db.tagFeedback[key] = { positive: 0, passive: 0 });
+      if (kind === 'passive') signal.passive = Math.max(0, num(signal.passive) + amount);
+      else signal.positive = Math.max(0, num(signal.positive) + amount);
+    });
+  }
   function recordShare(p, by) {
     if (!p) return;
     p.shares = num(p.shares) + 1;
     if (by) {
       p.sharedBy = Array.isArray(p.sharedBy) ? p.sharedBy : [];
       p.sharedBy.push({ by, time: Date.now() });
+      if (by === 'user') recordTagFeedback(p, 'positive');
     }
   }
   function addView(p) {
     if (!p) return;
     p.views = num(p.views) + 1;
+    // 主动打开详情页也记为只看信号，互动信号持续累积后会将偏好校正回来。
+    recordTagFeedback(p, 'passive');
     save();
+  }
+
+  let feedImpressionObserver = null;
+  function observeFeedImpressions() {
+    if (!('IntersectionObserver' in window)) return;
+    feedImpressionObserver?.disconnect();
+    const today = new Date().toISOString().slice(0, 10);
+    const timers = new WeakMap();
+    const observer = feedImpressionObserver = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        const card = entry.target;
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.65) {
+          if (timers.has(card)) return;
+          const timer = setTimeout(() => {
+            timers.delete(card);
+            const id = card.dataset.openPost;
+            const post = db.posts.find(item => item.id === id);
+            if (!post || db.feedSeen[id] === today) return;
+            db.feedSeen[id] = today;
+            recordTagFeedback(post, 'passive');
+            const seenIds = Object.keys(db.feedSeen);
+            if (seenIds.length > 1200) seenIds.slice(0, seenIds.length - 1000).forEach(key => delete db.feedSeen[key]);
+            save();
+          }, 1400);
+          timers.set(card, timer);
+        } else if (timers.has(card)) {
+          clearTimeout(timers.get(card));
+          timers.delete(card);
+        }
+      });
+    }, { threshold: [0, 0.65, 1] });
+    document.querySelectorAll('#forum-content .post-preview[data-open-post]').forEach(card => observer.observe(card));
   }
 
   function uniqueIds(ids) { return [...new Set((ids || []).filter(Boolean))]; }
@@ -386,7 +473,8 @@
       return String(p.title || '').toLowerCase().includes(kw)
         || String(p.content || '').toLowerCase().includes(kw)
         || String(a.name || '').toLowerCase().includes(kw)
-        || currentBoardOf(p).toLowerCase().includes(kw);
+        || currentBoardOf(p).toLowerCase().includes(kw)
+        || normalizeTags(p.tags).some(tag => tag.toLowerCase().includes(kw));
     });
   }
 
@@ -401,15 +489,16 @@
     // --i 只给 CSS 的入场动画做「错开」用（列表里第 9 张之后不再累加，
     // 否则长列表末尾的卡片要等一秒多才出现，反而显得卡）。
     const stagger = Math.min(num(options.index), 8);
-    return `<article class="post-card post-preview" data-open-post="${p.id}" style="--i:${stagger}">
+    return `<article class="post-card post-preview" data-open-post="${esc(p.id)}" style="--i:${stagger}">
       <div class="post-author">
         <img class="profile-link" data-profile="${esc(p.authorId)}" src="${esc(a.avatar)}" alt="">
         <div class="pa-main">
-          <b><span class="profile-link link-text" data-profile="${esc(p.authorId)}">${esc(a.name)}</span>${a.title ? ' <span class="birthday-title">' + esc(a.title) + '</span>' : ''}${p.pinned ? ' <span class="forum-tag pin-tag"><i class="ri-pushpin-2-fill"></i>置顶</span>' : ''}${p.locked ? ' <span class="forum-tag lock-tag"><i class="ri-lock-line"></i>已锁</span>' : ''}</b>
+          <b><button type="button" class="profile-link link-text forum-text-action" data-profile="${esc(p.authorId)}">${esc(a.name)}</button>${a.title ? ' <span class="birthday-title">' + esc(a.title) + '</span>' : ''}${p.pinned ? ' <span class="forum-tag pin-tag"><i class="ri-pushpin-2-fill"></i>置顶</span>' : ''}${p.locked ? ' <span class="forum-tag lock-tag"><i class="ri-lock-line"></i>已锁</span>' : ''}</b>
           <small>${a.id === 'user' ? '用户' : '论坛角色'} · ${timeAgo(p.time)} · <span class="forum-tag board-tag">${esc(currentBoardOf(p))}</span>${p.authorId === 'user' ? ' <span class="forum-tag owner-tag">楼主</span>' : ''}</small>
         </div>
       </div>
-      <h2>${esc(p.title)}</h2>
+      ${normalizeTags(p.tags).length ? `<div class="post-topic-tags">${normalizeTags(p.tags).map(tag => `<span class="forum-tag topic-tag"><i class="ri-hashtag"></i>${esc(tag)}</span>`).join('')}</div>` : ''}
+      <h2><button type="button" class="forum-text-action" data-open-post="${esc(p.id)}">${esc(p.title)}</button></h2>
       <div class="post-text${preview ? ' post-clamp' : ''}">${esc(p.content)}</div>
       ${p.image ? `<img class="post-image" src="${esc(p.image)}" alt="帖子图片">` : ''}
       <div class="post-meta-line">
@@ -418,7 +507,7 @@
         <span><i class="ri-time-line"></i> 最后回复 ${timeAgo(lastReplyAt(p))}</span>
       </div>
       <div class="post-actions">
-        <button class="${liked ? 'liked' : ''}" data-like="${p.id}" title="点赞"><i class="ri-heart-${liked ? '3-fill' : '3-line'}"></i> ${num(p.likes)}</button>
+        <button class="${liked ? 'liked' : ''}" data-like="${esc(p.id)}" aria-label="点赞，${num(p.likes)} 人赞过" aria-pressed="${liked}" title="点赞"><i class="ri-heart-${liked ? '3-fill' : '3-line'}"></i> ${num(p.likes)}</button>
         <button data-comment="${p.id}" title="评论"><i class="ri-chat-3-line"></i> ${commentCount(p)}</button>
         <button class="${bookmarked ? 'bookmarked' : ''}" data-bookmark="${p.id}" title="收藏"><i class="ri-bookmark-${bookmarked ? 'fill' : 'line'}"></i> ${bookmarked ? '已收藏' : '收藏'}</button>
         ${p.authorId !== 'user' ? `<button data-follow="${p.authorId}"><i class="ri-user-${db.follows.includes(p.authorId) ? 'follow' : 'add'}-line"></i> ${db.follows.includes(p.authorId) ? '已关注' : '关注'}</button>` : ''}
@@ -440,7 +529,7 @@
       <img class="profile-link" data-profile="${esc(c.authorId)}" src="${esc(u.avatar)}" alt="">
       <div class="comment-body">
         <div class="comment-head">
-          <b class="profile-link link-text" data-profile="${esc(c.authorId)}">${esc(u.name)}</b>
+          <b><button type="button" class="profile-link link-text forum-text-action" data-profile="${esc(c.authorId)}">${esc(u.name)}</button></b>
           ${u.title ? `<span class="birthday-title">${esc(u.title)}</span>` : ''}
           ${isOwner ? '<span class="forum-tag owner-tag">楼主</span>' : ''}
           ${floor ? `<span class="floor-tag">${floor} 楼</span>` : '<span class="floor-tag">楼中楼</span>'}
@@ -448,7 +537,7 @@
         </div>
         <div class="comment-text">${esc(c.content)}${c.image ? `<br><img class="post-image" src="${esc(c.image)}" alt="评论图片">` : ''}</div>
         <div class="comment-actions">
-          <button class="${liked ? 'liked' : ''}" data-like-comment="${esc(c.id)}"><i class="ri-thumb-up-${liked ? 'fill' : 'line'}"></i> ${num(c.likes)}</button>
+          <button class="${liked ? 'liked' : ''}" data-like-comment="${esc(c.id)}" aria-label="赞评论，${num(c.likes)} 人赞过" aria-pressed="${liked}"><i class="ri-thumb-up-${liked ? 'fill' : 'line'}"></i> ${num(c.likes)}</button>
           <button data-reply-comment="${esc(c.id)}" data-reply-post="${esc(c.postId || '')}"><i class="ri-reply-line"></i> 回复</button>
           ${c.authorId === 'user' ? `<button class="comment-delete" data-delete-comment="${esc(c.id)}"><i class="ri-delete-bin-line"></i> 删除</button>` : ''}
         </div>
@@ -493,15 +582,16 @@
         <div class="post-author">
           <img class="profile-link" data-profile="${esc(p.authorId)}" src="${esc(a.avatar)}" alt="">
           <div class="pa-main">
-            <b><span class="profile-link link-text" data-profile="${esc(p.authorId)}">${esc(a.name)}</span>${a.title ? ' <span class="birthday-title">' + esc(a.title) + '</span>' : ''}${p.pinned ? ' <span class="forum-tag pin-tag"><i class="ri-pushpin-2-fill"></i>置顶</span>' : ''}${p.locked ? ' <span class="forum-tag lock-tag"><i class="ri-lock-line"></i>已锁</span>' : ''}</b>
+            <b><button type="button" class="profile-link link-text forum-text-action" data-profile="${esc(p.authorId)}">${esc(a.name)}</button>${a.title ? ' <span class="birthday-title">' + esc(a.title) + '</span>' : ''}${p.pinned ? ' <span class="forum-tag pin-tag"><i class="ri-pushpin-2-fill"></i>置顶</span>' : ''}${p.locked ? ' <span class="forum-tag lock-tag"><i class="ri-lock-line"></i>已锁</span>' : ''}</b>
             <small>${new Date(num(p.time)).toLocaleString()} · <span class="forum-tag board-tag">${esc(currentBoardOf(p))}</span> · 1 楼（楼主）</small>
           </div>
         </div>
         <h2>${esc(p.title)}</h2>
+        ${normalizeTags(p.tags).length ? `<div class="post-topic-tags">${normalizeTags(p.tags).map(tag => `<span class="forum-tag topic-tag"><i class="ri-hashtag"></i>${esc(tag)}</span>`).join('')}</div>` : ''}
         <div class="post-text">${esc(p.content)}</div>
         ${p.image ? `<img class="post-image" src="${esc(p.image)}" alt="帖子图片">` : ''}
         <div class="post-actions">
-          <button class="${liked ? 'liked' : ''}" data-like="${p.id}"><i class="ri-heart-${liked ? '3-fill' : '3-line'}"></i> ${num(p.likes)}</button>
+          <button class="${liked ? 'liked' : ''}" data-like="${esc(p.id)}" aria-label="点赞，${num(p.likes)} 人赞过" aria-pressed="${liked}"><i class="ri-heart-${liked ? '3-fill' : '3-line'}"></i> ${num(p.likes)}</button>
           <button data-comment="${p.id}"><i class="ri-chat-3-line"></i> 回复</button>
           <button data-bookmark="${p.id}"><i class="ri-bookmark-${bookmarked ? 'fill' : 'line'}"></i> ${bookmarked ? '已收藏' : '收藏'}</button>
           <button data-share="${p.id}"><i class="ri-share-forward-line"></i> 分享 ${shareCount(p)}</button>
@@ -610,7 +700,7 @@
     $('#forum-subtitle').textContent = view === 'hot'
       ? '按点赞、评论、浏览与少量转发的综合热度排序（转发权重很低）'
       : view === 'feed' && !filterState.sortTouched
-        ? '推荐排序：热度打底、关注的作者优先、新鲜度加权，并混入少量随机探索（想按时间或热度看，用上方排序切换）'
+        ? '热度、新鲜度与关注作者共同排序；标签会根据你的互动和反复浏览轻度调整推荐（更多/更少），保留随机探索'
         : view === 'following'
         ? '只看你关注的角色'
         : view === 'bookmarks'
@@ -625,6 +715,7 @@
     $('#forum-content').innerHTML = tipHtml + (list.length
       ? list.map((p, i) => renderPostCard(p, { index: i })).join('')
       : `<div class="empty"><i class="ri-chat-smile-3-line"></i><p>${view === 'bookmarks' ? '还没有收藏任何帖子。点帖子下方的「收藏」即可加入这里。' : '这里还没有内容。可以自己发帖，或让 AI 逛逛论坛。'}</p></div>`);
+    observeFeedImpressions();
 
     $('#hot-mini').innerHTML = sortHot([...db.posts]).slice(0, 5)
       .map((p, i) => `<button class="hot-item" data-open-post="${esc(p.id)}"><em>${i + 1}</em> ${esc(p.title)} <small>🔥${hotScore(p).toFixed(1)}</small></button>`)
@@ -655,6 +746,8 @@
     modal('发布帖子', `
       <label>标题</label><input id="p-title" maxlength="70" placeholder="写一个标题">
       <label>分区</label>${boardSelectHtml('p-board', filterState.board !== 'all' ? filterState.board : db.boards[0])}
+      <label>标签（选填，最多 8 个）</label><input id="p-tags" maxlength="180" placeholder="用逗号分隔，例如：剧情讨论，角色考据">
+      <p class="forum-tip">标签帮助推荐更懂你的内容；自己发帖后，互动和反复浏览也会逐渐影响推荐。</p>
       <label>内容（可 @ 论坛角色）</label><textarea id="p-content" maxlength="4000" placeholder="分享此刻的想法…"></textarea>
       ${imageAllowed ? '<label>图片</label><input id="p-image" type="file" accept="image/*">' : '<p class="forum-tip">多模态视觉未开启，暂不能发布图片。</p>'}
       <div class="modal-actions"><button class="forum-secondary" data-close>取消</button><button class="forum-primary" id="publish">发布</button></div>`);
@@ -663,11 +756,12 @@
       const content = $('#p-content').value.trim();
       if (!title || !content) { toast('标题和内容都不能为空'); return; }
       const board = $('#p-board')?.value || '综合';
+      const tags = normalizeTags($('#p-tags')?.value || '');
       let image = '';
       const f = $('#p-image')?.files[0];
       if (f) image = await fileData(f);
       const post = {
-        id: uid(), authorId: 'user', title, content, image, board,
+        id: uid(), authorId: 'user', title, content, image, board, tags,
         time: Date.now(), likes: 0, likedBy: [], comments: [], shares: 0,
         views: 0, pinned: false, locked: false
       };
@@ -683,6 +777,7 @@
     modal('编辑帖子', `
       <label>标题</label><input id="e-title" maxlength="70" value="${esc(p.title)}">
       <label>分区</label>${boardSelectHtml('e-board', currentBoardOf(p))}
+      <label>标签（选填，最多 8 个）</label><input id="e-tags" maxlength="180" value="${esc(normalizeTags(p.tags).join(', '))}" placeholder="用逗号分隔">
       <label>内容</label><textarea id="e-content" maxlength="4000">${esc(p.content)}</textarea>
       <div class="modal-actions"><button class="forum-secondary" data-close>取消</button><button class="forum-primary" id="save-post">保存修改</button></div>`);
     $('#save-post').onclick = () => {
@@ -693,6 +788,7 @@
       p.content = content;
       // 只认本弹窗的 e-board，不去读发帖弹窗的 p-board（那个此刻可能不存在或带着旧值）
       p.board = $('#e-board')?.value || currentBoardOf(p);
+      p.tags = normalizeTags($('#e-tags')?.value || '');
       p.editedAt = Date.now();
       save(); close(); toast('帖子已更新'); postDetail(p.id, { countView: false });
     };
@@ -723,6 +819,7 @@
   function topLevelCount(p) { return (p.comments || []).filter(c => !c.replyTo).length; }
 
   function addComment(post, content, image, replyTo = null) {
+    recordTagFeedback(post, 'positive');
     const comment = {
       id: uid(), authorId: 'user', content, image: image || '',
       time: Date.now(), likes: 0, likedBy: [], replyTo,
@@ -917,6 +1014,12 @@
     return roles[roles.length - 1];
   }
 
+  async function aiPostTags(role, board, content) {
+    // AI 发帖也会主动选标签；单次标签请求失败不影响内容发布。
+    const answer = await aiCall(role, `请根据这条论坛帖子挑选 2 到 5 个简短主题标签，只输出标签本身，用中文逗号分隔，不要解释、不要加井号。分区：${board}。正文：${String(content || '').slice(0, 500)}`);
+    return normalizeTags(String(answer || '').replace(/[「」"']/g, '').split(/[,，、;；\n]/)).slice(0, 5);
+  }
+
   async function aiNow() {
     if (db.silence) return toast('肃静模式已开启');
     const role = pickRole();
@@ -927,9 +1030,10 @@
     // aiCall 可能因为「输出不像中文 / 自我贬低」而主动丢弃结果。
     // 这时必须给一句反馈，否则用户看到的是「正在浏览论坛…」之后什么都没有。
     if (!content) return toast(`${role.name} 这次没想到要说什么，稍后再试试`);
+    const tags = await aiPostTags(role, board, content);
     const post = {
       id: uid(), authorId: role.id, title: content.slice(0, 22) + (content.length > 22 ? '…' : ''),
-      content, board, time: Date.now(), likes: 0, likedBy: [], comments: [], shares: 0,
+      content, board, tags, time: Date.now(), likes: 0, likedBy: [], comments: [], shares: 0,
       views: 0, pinned: false, locked: false
     };
     db.posts.unshift(post);
@@ -1079,9 +1183,10 @@
     const board = db.boards[Math.floor(Math.random() * db.boards.length)] || '综合';
     const content = await aiCall(role, `请为「${board}」分区发布一条简短的、有角色个人风格的论坛帖子，50到160字。`, { retryChinese: true });
     if (content) {
+      const tags = await aiPostTags(role, board, content);
       const post = {
         id: uid(), authorId: role.id, title: content.slice(0, 22) + (content.length > 22 ? '…' : ''),
-        content, board, time: Date.now(), likes: 0, likedBy: [], comments: [], shares: 0,
+        content, board, tags, time: Date.now(), likes: 0, likedBy: [], comments: [], shares: 0,
         views: 0, pinned: false, locked: false
       };
       db.posts.unshift(post);
@@ -1240,8 +1345,8 @@
     const p = db.posts.find(x => x.id === id);
     if (!p) return;
     const index = db.bookmarks.indexOf(id);
-    if (index >= 0) { db.bookmarks.splice(index, 1); toast('已取消收藏'); }
-    else { db.bookmarks.push(id); toast('已加入「我的收藏」（在左侧栏可以找到）'); }
+    if (index >= 0) { db.bookmarks.splice(index, 1); recordTagFeedback(p, 'positive', -1); toast('已取消收藏'); }
+    else { db.bookmarks.push(id); recordTagFeedback(p, 'positive'); toast('已加入「我的收藏」（在左侧栏可以找到）'); }
     save();
     if ($('#forum-content')?.querySelector('.post-detail')) postDetail(id, { countView: false });
     else render(window.currentView);
@@ -1257,6 +1362,7 @@
     } else {
       p.likedBy.push('user');
       p.likes = num(p.likes) + 1;
+      recordTagFeedback(p, 'positive');
     }
     save();
     if ($('#forum-content')?.querySelector('.post-detail')) postDetail(id, { countView: false });
@@ -1275,6 +1381,7 @@
     } else {
       c.likedBy.push('user');
       c.likes = num(c.likes) + 1;
+      recordTagFeedback(posting, 'positive');
     }
     save();
     // 只更新这一条评论的计数，不整页重绘（避免评论区滚动位置丢失）
@@ -1470,30 +1577,60 @@
     });
   }
 
-  function renderDM(selectedId) {
-    const relatedIds = new Set(db.dms.flatMap(m => [m.to, m.from]).filter(id => id && id !== 'user'));
-    const roles = orderedDmRoles(activeRoles().filter(r => (db.follows.includes(r.id) && db.aiFollows.includes(r.id)) || relatedIds.has(r.id)));
+  let currentDmId = '';
+  const peerOf = m => m.from === 'user' ? m.to : m.from;
+  const pureImage = m => m.image && (!String(m.content || '').trim() || m.content === '[图片]');
+  function dmRow(m, arrival = false) {
+    const side = m.from === 'user' ? 'mine' : 'other';
+    return `<div class="dm-row ${side}${arrival ? ' dm-arrival' : ''}" data-message-id="${esc(m.id)}"><div class="dm-bubble ${side}">${pureImage(m) ? '' : esc(m.content)}${m.postId ? `<button class="forum-secondary" data-open-post="${esc(m.postId)}">查看帖子</button>` : ''}${m.image ? `<img src="${esc(m.image)}" alt="私信图片">` : ''}</div><div class="dm-tools">${m.editedAt ? '<small>已编辑</small>' : ''}${pureImage(m) ? '' : '<button data-dm-edit>编辑</button>'}<button data-dm-remove>删除</button></div></div>`;
+  }
+  function updateDmPreview(id) {
+    const preview = document.querySelector(`[data-dm-open="${CSS.escape(id)}"] small`);
+    if (!preview) return;
+    const last = db.dms.filter(m => peerOf(m) === id).pop();
+    preview.textContent = last?.content || (last?.image ? '[图片]' : '开始聊天');
+  }
+  // 只追加新消息。正在编辑的气泡、草稿与滚动位置都不因 AI 回复被整页重绘。
+  function showDmArrival(m) {
+    const id = peerOf(m);
+    updateDmPreview(id);
+    const box = $('.dm-messages');
+    if (!box || currentDmId !== id) return;
+    const follow = !box.querySelector('.dm-edit-form') && (m.from === 'user' || box.scrollHeight - box.clientHeight - box.scrollTop < 64);
+    box.querySelector('.empty')?.remove();
+    box.insertAdjacentHTML('beforeend', dmRow(m, true));
+    if (follow) box.scrollTop = box.scrollHeight;
+  }
+  function renderDM(selectedId = currentDmId) {
+    window.currentView = 'messages';
+    document.querySelectorAll('.forum-nav').forEach(x => x.classList.toggle('active', x.dataset.view === 'messages'));
+    const relatedIds = new Set(db.dms.map(peerOf).filter(Boolean));
+    const available = activeRoles().filter(r => db.follows.includes(r.id) && db.aiFollows.includes(r.id));
+    const ids = new Set([...available.map(r => r.id), ...relatedIds]);
+    const roles = orderedDmRoles(Array.from(ids, author));
     $('#forum-title').textContent = '私信';
-    $('#forum-subtitle').textContent = '互关角色与 AI 分享会话';
+    $('#forum-subtitle').textContent = '要改哪条，就点那条消息下方的「编辑」。';
     const toolbar = $('#forum-toolbar');
     if (toolbar) toolbar.hidden = true;
     if (!roles.length) {
-      $('#forum-content').innerHTML = '<div class="empty">暂无私信。请先关注一个允许参与论坛的角色，或让 AI 分享一篇帖子。</div>';
+      currentDmId = '';
+      $('#forum-content').innerHTML = '<div class="empty"><p>还没有私信。选择一个角色，开始第一段会话。</p><button class="forum-primary" data-dm-start>选择角色</button></div>';
       return;
     }
     const selected = roles.find(r => r.id === selectedId) || roles[0];
-    const messages = db.dms.filter(m => m.to === selected.id || m.from === selected.id);
+    currentDmId = selected.id;
+    const messages = db.dms.filter(m => peerOf(m) === selected.id);
     $('#forum-content').innerHTML = `<div class="dm-layout"><aside class="dm-contacts">${roles.map(r => {
       const last = db.dms.filter(m => m.to === r.id || m.from === r.id).slice(-1)[0];
-      return `<button class="dm-contact ${r.id === selected.id ? 'active' : ''}" data-dm-open="${esc(r.id)}"><img src="${esc(r.avatar)}" alt=""><span><b>${esc(r.name)}</b><small>${esc(last?.content || '开始聊天')}</small></span></button>`;
-    }).join('')}</aside><section class="dm-chat"><header class="dm-head"><img src="${esc(selected.avatar)}" alt=""><div><b>${esc(selected.name)}</b><small>${db.follows.includes(selected.id) && db.aiFollows.includes(selected.id) ? '已互关' : 'AI 分享'} · 论坛私信</small></div></header><div class="dm-messages">${messages.length ? messages.map(m => `<div class="dm-bubble ${m.from === 'user' ? 'mine' : 'other'}">${esc(m.content)}${m.postId ? `<br><button class="forum-secondary" data-open-post="${esc(m.postId)}">查看帖子</button>` : ''}${m.image ? `<br><img src="${esc(m.image)}" alt="">` : ''}</div>`).join('') : '<div class="empty">发送第一条私信吧</div>'}</div><div class="dm-composer"><textarea id="dm-inline-content" placeholder="发送私信…（Enter 发送，Shift+Enter 换行）"></textarea>${canImage() ? '<label class="dm-image" title="发送图片"><i class="ri-image-line"></i><input id="dm-inline-image" type="file" accept="image/*"></label>' : ''}<button class="forum-primary" data-dm-send="${esc(selected.id)}"><i class="ri-send-plane-fill"></i> 发送</button></div></section></div>`;
+      return `<button class="dm-contact ${r.id === selected.id ? 'active' : ''}" data-dm-open="${esc(r.id)}" aria-label="与${esc(r.name)}的私信"><img src="${esc(r.avatar)}" alt=""><span><b>${esc(r.name)}</b><small>${esc(last?.content || '开始聊天')}</small></span></button>`;
+    }).join('')}</aside><section class="dm-chat"><header class="dm-head"><img src="${esc(selected.avatar)}" alt=""><div><b>${esc(selected.name)}</b><small>${db.follows.includes(selected.id) && db.aiFollows.includes(selected.id) ? '已互关' : 'AI 分享'} · 论坛私信</small></div><button class="dm-new" data-dm-start>新会话</button></header><div class="dm-messages">${messages.length ? messages.map(m => dmRow(m)).join('') : '<div class="empty">发送第一条私信吧</div>'}</div><div class="dm-composer"><textarea id="dm-inline-content" aria-label="私信内容" placeholder="发送私信…（Enter 发送，Shift+Enter 换行）"></textarea>${canImage() ? '<label class="dm-image" title="发送图片"><i class="ri-image-line"></i><input id="dm-inline-image" type="file" accept="image/*"></label>' : ''}<button class="forum-primary" data-dm-send="${esc(selected.id)}"><i class="ri-send-plane-fill"></i> 发送</button></div></section></div>`;
     const box = $('.dm-messages');
     if (box) box.scrollTop = box.scrollHeight;
     bindDmReorder();
     const input = $('#dm-inline-content');
     if (input) {
       input.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendInlineDM(selected.id); }
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendInlineDM(selected.id); }
       });
       input.addEventListener('input', () => {
         input.style.height = 'auto';
@@ -1516,7 +1653,8 @@
         const by = p ? author(p.authorId).name : '';
         const board = p ? currentBoardOf(p) : '';
         const body = p ? String(p.content || '').replace(/\s+/g, ' ').slice(0, 400) : '';
-        return `${who}：分享了一篇帖子《${title}》${by ? `（作者：${by}${board ? '，分区：' + board : ''}）` : ''}${body ? `\n帖子正文：${body}` : ''}`;
+        const note = m.editedAt ? `附言：${String(m.content || '').slice(0, 220)}\n` : '';
+        return `${who}：${note}分享了一篇帖子《${title}》${by ? `（作者：${by}${board ? '，分区：' + board : ''}）` : ''}${body ? `\n帖子正文：${body}` : ''}`;
       }
       if (m.image && !String(m.content || '').trim()) return `${who}：发了一张图片`;
       return `${who}：${String(m.content || '').replace(/\s+/g, ' ').slice(0, 220)}`;
@@ -1527,13 +1665,19 @@
     const content = $('#dm-inline-content')?.value.trim();
     const f = $('#dm-inline-image')?.files[0];
     if (!content && !f) { toast('私信不能为空'); return; }
-    db.dms.push({
+    const input = $('#dm-inline-content');
+    const attachment = $('#dm-inline-image');
+    const sent = {
       id: uid(), to: id, from: 'user',
       content: content || '[图片]',
       image: f ? await fileData(f) : '',
       time: Date.now()
-    });
-    save(); renderDM(id);
+    };
+    db.dms.push(sent);
+    if (!save()) { db.dms.pop(); return; }
+    if (input && input.value.trim() === content) { input.value = ''; input.style.height = ''; }
+    if (attachment?.files[0] === f && attachment) attachment.value = '';
+    showDmArrival(sent);
     if (db.silence) return;
     const role = activeRoles().find(r => r.id === id);
     if (!role) { toast('这个角色已不在论坛里，无法回复'); return; }
@@ -1543,8 +1687,9 @@
       `你们在私信里聊到这里：\n${history}\n\n用户最后一条消息是「${(content || '（一张图片）').slice(0, 80)}」。请直接回应用户这条消息。`,
       { mode: 'dm' });
     if (reply) {
-      db.dms.push({ id: uid(), to: 'user', from: id, content: reply, time: Date.now() });
-      save(); renderDM(id);
+      const received = { id: uid(), to: 'user', from: id, content: reply, time: Date.now() };
+      db.dms.push(received);
+      save(); showDmArrival(received);
     } else if (!db.silence) {
       // 模型这次没吐出可用内容（跑题/整段英文/自我贬低都会被过滤），
       // 静默失败最像「被无视」，明确说一声。
@@ -1564,50 +1709,66 @@
       `用户刚私信分享给你一篇论坛帖子：\n标题：《${post.title}》\n作者：${author(post.authorId).name}\n分区：${currentBoardOf(post)}\n正文：${String(post.content || '').slice(0, 600)}\n\n请用一到两句自然的口吻回应这次分享，可以顺带说说你对这篇帖子本身的看法，像朋友之间转发帖子那样。`,
       { mode: 'dm' });
     if (!reply) return;
-    db.dms.push({ id: uid(), to: 'user', from: id, content: reply, time: Date.now() });
-    save();
-    if (window.currentView === 'messages') renderDM(id);
-    else toast(`${role.name} 回了你一句`);
+    const received = { id: uid(), to: 'user', from: id, content: reply, time: Date.now() };
+    db.dms.push(received);
+    save(); showDmArrival(received);
+    if (!$('.dm-messages') || currentDmId !== id) toast(`${role.name} 回了你一句`);
   }
 
   /* ------------------------------------------------------------
-     私信编辑（设置里）
+     新建会话与就地编辑
  */
-  function editDMsDialog() {
-    const roles = allRoles();
-    const dms = [...db.dms].sort((a, b) => num(a.time) - num(b.time));
-    modal('编辑私信', `<p class="forum-tip">可修改或删除论坛私信历史。修改后的内容会用于后续 AI 私信回复的上下文。</p><div id="dm-edit-list" class="dm-edit-list">${dms.length ? dms.map(m => {
-      const sender = m.from === 'user' ? me().name : (roles[m.from]?.name || '角色');
-      const receiver = m.to === 'user' ? me().name : (roles[m.to]?.name || '角色');
-      const preview = m.image && m.content === '[图片]' ? '[图片消息]' : String(m.content || '').slice(0, 80);
-      return `<div class="context-item"><span class="context-role ${m.from === 'user' ? 'role-mine' : 'role-other'}">${esc(sender)} → ${esc(receiver)}</span><span class="context-text" title="${esc(m.content || '')}">${esc(preview)}${String(m.content || '').length > 80 ? '…' : ''}</span><div class="dm-context-actions"><button class="dm-context-edit" data-dm-context-edit="${esc(m.id)}" title="编辑"><i class="ri-pencil-line"></i></button><button class="dm-context-delete" data-dm-context-delete="${esc(m.id)}" title="删除"><i class="ri-delete-bin-line"></i></button></div></div>`;
-    }).join('') : '<div class="empty">暂无私信记录</div>'}</div><div class="modal-actions"><button class="forum-secondary" data-close>关闭</button></div>`);
+  function startDM() {
+    const roles = Object.entries(allRoles()).filter(([, r]) => !r.isGroup);
+    if (!roles.length) { toast('请先到主站添加角色'); return; }
+    modal('新会话', `<label for="dm-pick">和谁聊？</label><select id="dm-pick">${roles.map(([id,r]) => `<option value="${esc(id)}">${esc(r.name || id)}</option>`).join('')}</select><p class="forum-tip">开始会话会让这位角色加入论坛，并和你互相关注。</p><div class="modal-actions"><button class="forum-secondary" data-close>取消</button><button class="forum-primary" id="dm-begin">开始会话</button></div>`);
+    $('#dm-begin').onclick = () => {
+      const id = $('#dm-pick').value;
+      db.roles[id] = {activity: 50, ...db.roles[id], enabled: true};
+      if (!db.follows.includes(id)) db.follows.push(id);
+      if (!db.aiFollows.includes(id)) db.aiFollows.push(id);
+      if (!save()) return;
+      close(); renderDM(id); $('#dm-inline-content')?.focus();
+    };
   }
 
-  async function editDMFromSettings(id) {
-    const message = db.dms.find(m => m.id === id);
-    if (!message) { toast('私信不存在'); return; }
-    if (message.image && message.content === '[图片]') { toast('暂不支持编辑纯图片私信，请删除后重新发送'); return; }
-    const content = await Dlg.prompt({
-      title: '编辑私信',
-      message: '私信内容：',
-      value: message.content || '',
-      multiline: true,
-      rows: 4,
-      okText: '保存'
-    });
-    if (content === null) return;
-    if (!content.trim()) { toast('私信不能为空'); return; }
-    message.content = content.trim();
-    message.editedAt = Date.now();
-    save();
-    editDMsDialog();
-    toast('私信已修改');
+  function editDMRow(row, message) {
+    if (pureImage(message) || row.querySelector('.dm-edit-form')) return;
+    const tools = row.querySelector('.dm-tools');
+    const bubble = row.querySelector('.dm-bubble');
+    tools.hidden = bubble.hidden = true;
+    row.insertAdjacentHTML('beforeend', `<div class="dm-edit-form"><label>编辑${message.from === 'user' ? '我' : esc(author(message.from).name)}的消息<textarea rows="3"></textarea></label><div class="dm-edit-actions"><button type="button" data-cancel>取消</button><button type="button" class="forum-primary" data-save>保存修改</button></div></div>`);
+    const form = row.lastElementChild;
+    const input = form.querySelector('textarea');
+    input.value = message.content || '';
+    input.focus();
+    function cancel() {
+      form.remove(); tools.hidden = bubble.hidden = false;
+      tools.querySelector('[data-dm-edit]').focus({preventScroll:true});
+    }
+    function commit() {
+      const value = input.value.trim();
+      if (!value) { toast('请填写消息内容，或点取消'); input.focus(); return; }
+      const index = db.dms.indexOf(message);
+      if (index < 0) { toast('这条私信已不存在'); return; }
+      const updated = {...message, content:value, editedAt:Date.now()};
+      db.dms[index] = updated;
+      if (!save()) { db.dms[index] = message; return; }
+      const anchor = row.parentElement;
+      row.outerHTML = dmRow(updated);
+      anchor.querySelector(`[data-message-id="${CSS.escape(String(updated.id))}"] [data-dm-edit]`)?.focus({preventScroll:true});
+      updateDmPreview(peerOf(updated)); toast('修改已保存');
+    }
+    form.querySelector('[data-cancel]').onclick = cancel;
+    form.querySelector('[data-save]').onclick = commit;
+    input.onkeydown = e => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit(); }
+    };
   }
 
-  async function deleteDMFromSettings(id) {
-    const message = db.dms.find(m => m.id === id);
-    if (!message) { toast('私信不存在'); return; }
+  async function deleteDMRow(row, message) {
     const ok = await Dlg.confirm({
       title: '删除私信',
       message: '确定删除这条私信吗？这会影响后续的私信上下文。',
@@ -1615,9 +1776,16 @@
       danger: true
     });
     if (!ok) return;
-    db.dms = db.dms.filter(m => m.id !== id);
-    save();
-    editDMsDialog();
+    const index = db.dms.indexOf(message);
+    if (index < 0) return;
+    db.dms.splice(index, 1);
+    if (!save()) { db.dms.splice(index, 0, message); return; }
+    const box = row.parentElement;
+    const next = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    if (box && !box.children.length) box.innerHTML = '<div class="empty">发送第一条私信吧</div>';
+    updateDmPreview(peerOf(message));
+    (next?.querySelector('button') || $('#dm-inline-content'))?.focus({preventScroll:true});
     toast('私信已删除');
   }
 
@@ -1637,16 +1805,16 @@
         <textarea id="f-boards" rows="5">${esc(db.boards.join('\n'))}</textarea>
       </div>
       <div class="forum-settings-section">
-        <b>私信上下文</b>
-        <p class="forum-tip">统一管理论坛私信记录；修改或删除会影响后续 AI 私信回复。</p>
-        <button class="forum-secondary" id="edit-dms-from-settings"><i class="ri-edit-2-line"></i> 编辑私信</button>
+        <b>编辑私信</b>
+        <p class="forum-tip">打开会话后，点消息下方的「编辑」修改原文。角色以后会按改后的内容接着聊。</p>
+        <button class="forum-secondary" id="edit-dms-from-settings">打开私信</button>
       </div>
       <label>论坛 API 地址（留空则复用短信配置）</label><input id="f-api-url" value="${esc(api.apiUrl || '')}" placeholder="https://...">
       <label>API Key</label><input id="f-api-key" value="${esc(api.apiKey || '')}" type="password">
       <label>模型名称</label><input id="f-model" value="${esc(api.modelName || '')}">
       <label class="role-row"><input type="checkbox" id="vision" ${canImage() ? 'checked' : ''} disabled> <span>多模态视觉：跟随短信 API 设置（${canImage() ? '已开启' : '未开启'}）</span></label>
       <div class="modal-actions"><button class="forum-primary" id="save-set">保存</button></div>`);
-    $('#edit-dms-from-settings').onclick = editDMsDialog;
+    $('#edit-dms-from-settings').onclick = () => { close(); renderDM(); };
     $('#save-set').onclick = () => {
       db.silence = $('#silence').checked;
       db.freeForum = $('#free-forum').checked;
@@ -1780,10 +1948,16 @@
       return;
     }
 
-    const dmEdit = e.target.closest('[data-dm-context-edit]');
-    if (dmEdit) { editDMFromSettings(dmEdit.dataset.dmContextEdit); return; }
-    const dmDelete = e.target.closest('[data-dm-context-delete]');
-    if (dmDelete) { deleteDMFromSettings(dmDelete.dataset.dmContextDelete); return; }
+    if (e.target.closest('[data-dm-start]')) { startDM(); return; }
+    const action = e.target.closest('[data-dm-edit], [data-dm-remove]');
+    if (action) {
+      const row = action.closest('.dm-row');
+      const message = db.dms.find(m => String(m.id) === row?.dataset.messageId && peerOf(m) === currentDmId);
+      if (!message) { toast('这条私信已不存在'); return; }
+      if (action.hasAttribute('data-dm-edit')) editDMRow(row, message);
+      else deleteDMRow(row, message);
+      return;
+    }
 
     // 帖子卡片上的按钮优先级必须高于「打开帖子」，否则点按钮会跳进详情页
     const likeBtn = e.target.closest('[data-like]');
@@ -1956,7 +2130,7 @@
 
     // 「/」聚焦搜索框（和主流论坛一致），输入框里按不算
     document.addEventListener('keydown', e => {
-      if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!$('#forum-modal').hidden || e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
       const t = e.target;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       const input = $('#forum-search-input');

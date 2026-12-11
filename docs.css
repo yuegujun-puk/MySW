@@ -1124,8 +1124,8 @@ a:hover { color: var(--accent-gold); }
 .docs-sidebar-overlay.show { display: block; }
 
 /* 抽屉打开时把两个悬浮按钮让开，避免压住目录 */
-body.toc-open .docs-toc-toggle,
-body.toc-open .docs-to-top { opacity: 0; pointer-events: none; }
+body.toc-open .docs-to-top { visibility:hidden; }
+body.toc-open .docs-toc-toggle { z-index:151; }
 
 body.toc-open { overflow: hidden; }
 
@@ -1147,8 +1147,8 @@ body.toc-open { overflow: hidden; }
         transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1);
         background: #16191f;
         box-shadow: 8px 0 32px rgba(0, 0, 0, 0.5);
-        width: 300px;
-        flex-basis: 300px;
+        width: min(300px, 88vw);
+        flex-basis: min(300px, 88vw);
     }
     .docs-sidebar.open { transform: translateX(0); }
 

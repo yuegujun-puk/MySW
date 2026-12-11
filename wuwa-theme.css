@@ -1,0 +1,468 @@
+/* 鸣潮 · 飞讯。构图和贴图层次对应 KISGP/WuWaChat 的 Header、AreaLeft、
+   CharCard、AreaRightView。只在选中主题时请求上游图片；每层都有纯 CSS 底。 */
+body.wuwa-theme {
+  --wu-shell:#252733; --wu-panel:#393c4b; --wu-gold:#eddaa1; --wu-paper:#eceef0; --wu-ink:#292c34;
+  --bg-primary:#23252e; --bg-secondary:#30333e; --bg-sidebar:var(--wu-shell); --bg-tertiary:var(--wu-panel);
+  --text-primary:#f4f3ef; --text-secondary:#ced0d7; --text-muted:#b2b4bd; --border-color:#565966;
+  --accent-gold:var(--wu-gold); --accent-gold-rgb:237,218,161;
+  --float-btn-bg:#e5e6e9; --float-btn-text:#494d56; --float-btn-border:#bec1c8;
+  --float-btn-bg-hover:#fff; --float-btn-text-hover:#242630;
+  --wu-bar:url('https://cdn.jsdelivr.net/gh/KISGP/WuWaChat@main/src/renderer/assets/T_PhoneSystemModel02.png');
+  --wu-logo:url('https://cdn.jsdelivr.net/gh/KISGP/WuWaChat@main/src/renderer/assets/T_TPI_UiPhoneSystem_Main1_UIAtlas_1.png');
+  --wu-side:url('https://cdn.jsdelivr.net/gh/KISGP/WuWaChat@main/src/renderer/assets/T_PhoneSystemBg01A.png');
+  --wu-card:url('https://cdn.jsdelivr.net/gh/KISGP/WuWaChat@main/src/renderer/assets/1.png');
+  --wu-over:url('https://cdn.jsdelivr.net/gh/KISGP/WuWaChat@main/src/renderer/assets/2.png');
+  --wu-selected:url('https://cdn.jsdelivr.net/gh/KISGP/WuWaChat@main/src/renderer/assets/4.png');
+  --wu-screen:url('https://cdn.jsdelivr.net/gh/KISGP/WuWaChat@main/src/renderer/assets/T_PhoneSystemPanel_01.png');
+  --wu-contact:url('https://cdn.jsdelivr.net/gh/KISGP/WuWaChat@main/src/renderer/assets/T_PhoneSystemModel03.png');
+  --wu-rule:url('https://cdn.jsdelivr.net/gh/KISGP/WuWaChat@main/src/renderer/assets/T_PhoneSystemModel03Line.png');
+}
+body.wuwa-theme:has(#wuwa-terminal-bar) {
+  background:radial-gradient(ellipse at 22% 4%,#606367 0,transparent 54%),linear-gradient(130deg,#30343b,#191b20 74%);
+}
+body.wuwa-theme #app-container {
+  --wu-bar-height:66px;
+  padding-top:var(--wu-bar-height); box-sizing:border-box;
+  background:transparent; border:0; border-radius:4px; box-shadow:none;
+}
+/* 参考窗体为 1200 × 720；内容的原始左右比例为 312 : 820。窄屏仍用 MySW 的抽屉。 */
+@media (min-width:1025px), (min-width:769px) and (orientation:landscape) {
+  body.wuwa-theme:not(.fullscreen-mode):not(.vn-fullscreen) #app-container:not(.mobile-view) {
+    width:min(96vw,1132px); height:min(94dvh,690px);
+  }
+  body.wuwa-theme #app-container:not(.mobile-view) .sidebar { width:27.56%; }
+}
+body.wuwa-theme #wuwa-terminal-bar:not([hidden]) {
+  position:absolute; inset:0 0 auto; height:var(--wu-bar-height); z-index:2;
+  display:flex; align-items:center; padding:0 clamp(10px,2vw,24px); gap:clamp(6px,1.2vw,16px);
+  background:var(--wu-bar) center / 100% 100% no-repeat,linear-gradient(174deg,#ebece8,#d7d9d9 75%,#b8bbbc);
+  color:#62656b; border-bottom:3px solid #272a31;
+}
+body.wuwa-theme #wuwa-terminal-bar .wuwa-brand { flex:0 0 auto; }
+body.wuwa-theme #wuwa-terminal-bar .sidebar-header-actions,
+body.wuwa-theme #wuwa-terminal-bar .search-box-container,
+body.wuwa-theme #wuwa-terminal-bar .sidebar-footer { display:flex; }
+/* 飞讯横条：品牌标识后依次排列常用入口、搜索框与右侧操作。 */
+body.wuwa-theme #wuwa-terminal-bar .sidebar-header-actions {
+  order:2; flex:0 0 auto; margin:0; gap:clamp(3px,.7vw,9px);
+}
+body.wuwa-theme #wuwa-terminal-bar .forum-entry {
+  margin:0; padding:5px 9px; border-color:#a6a9ac; border-radius:4px;
+  background:rgba(255,255,255,.35); color:#454951; white-space:nowrap;
+}
+body.wuwa-theme #wuwa-terminal-bar .forum-entry:hover { background:rgba(255,255,255,.72); color:#242831; }
+body.wuwa-theme #wuwa-terminal-bar .small-icon-btn { margin:0; }
+body.wuwa-theme #wuwa-terminal-bar .search-box-container {
+  order:3; flex:1 1 180px; min-width:96px; max-width:340px; margin:0;
+}
+body.wuwa-theme #wuwa-terminal-bar .search-box {
+  width:100%; height:34px; padding:6px 10px 6px 32px;
+  background:rgba(255,255,255,.62); border:1px solid #b3b8c0; color:#30343c;
+}
+body.wuwa-theme #wuwa-terminal-bar .search-box::placeholder { color:#717783; }
+body.wuwa-theme #wuwa-terminal-bar .search-icon { left:10px; color:#646b76; }
+body.wuwa-theme #wuwa-terminal-bar .sidebar-footer {
+  order:4; flex:0 0 auto; max-width:none; margin:0 0 0 auto;
+}
+body.wuwa-theme #wuwa-terminal-bar #global-search-results[hidden] { display:none !important; }
+body.wuwa-theme #wuwa-terminal-bar .global-search-results {
+  position:absolute; top:calc(100% + 5px); left:clamp(120px,18vw,250px);
+  width:min(340px,calc(100vw - 140px)); max-height:min(220px,45vh); margin:0;
+  background:#f5f6f7; border-color:#aeb3bc; color:#292d35; box-shadow:0 8px 20px #0003;
+}
+body.wuwa-theme .sidebar-header :is(#sidebar-brand-icon,#sidebar-brand-title) { display:none; }
+body.wuwa-theme .wuwa-brand { min-width:0; display:flex; align-items:center; gap:clamp(5px,1.3vw,18px); }
+body.wuwa-theme #wuwa-brand-icon { flex:none; max-height:calc(var(--wu-bar-height) - 4px); font-size:30px; line-height:1; }
+body.wuwa-theme .wuwa-sigil { width:40px; height:40px; background:var(--wu-logo) center / contain no-repeat; }
+body.wuwa-theme .wuwa-brand::before { content:''; order:1; flex:0 0 6px; height:6px; border-radius:50%; background:#939699; }
+body.wuwa-theme .wuwa-terminal-title { order:2; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:18px; font-weight:650; letter-spacing:.12em; }
+body.wuwa-theme #wuwa-terminal-bar .sidebar-footer { flex:0 0 auto; max-width:75%; overflow-x:auto; overflow-y:hidden; scrollbar-width:none; margin:0 0 0 auto; justify-content:flex-start; gap:clamp(2px,1.3vw,18px); }
+body.wuwa-theme #wuwa-terminal-bar .icon-btn:not([hidden]) { flex:none; width:clamp(30px,5vw,40px); height:clamp(30px,5vw,40px); display:grid; place-items:center; background:transparent; border:0; color:#555961; font-size:21px; cursor:pointer; }
+body.wuwa-theme #wuwa-terminal-bar .icon-btn[hidden] { display:none; }
+/* 按钮原有的 hover 放大会撑开可滚动工具栏，又在鼠标下收回。只换色，不改变命中框。 */
+body.wuwa-theme #wuwa-terminal-bar .sidebar-footer::-webkit-scrollbar { display:none; }
+body.wuwa-theme :is(#wuwa-terminal-bar,#chat-header) .icon-btn { transform:none; transition:background-color .14s,color .14s; }
+body.wuwa-theme #wuwa-terminal-bar .icon-btn { border-radius:5px; }
+body.wuwa-theme #wuwa-terminal-bar .icon-btn:is(:hover,:focus-visible) { color:#141820; background:#fff7; }
+body.wuwa-theme #wuwa-terminal-bar .icon-btn:focus-visible { outline:2px solid #555961; outline-offset:-2px; }
+body.wuwa-theme .sidebar {
+  padding:16px 9px 14px 16px; background:var(--wu-side) center / 100% 100% no-repeat,#2e3039;
+  border:0; min-height:0;
+}
+body.wuwa-theme #app-container .sidebar:is(.hidden),body.wuwa-theme #app-container.mobile-view .sidebar { top:var(--wu-bar-height); height:calc(100% - var(--wu-bar-height)); }
+body.wuwa-theme .sidebar-header { margin:0 0 8px; gap:5px; font-size:14px; }
+body.wuwa-theme .sidebar > .sidebar-header-actions,
+body.wuwa-theme .sidebar > .search-box-container,
+body.wuwa-theme #wuwa-terminal-bar .sidebar-header > .sidebar-title,
+body.wuwa-theme #wuwa-terminal-bar .sidebar-header > #sidebar-brand-icon { display:none !important; }
+body.wuwa-theme .sidebar .search-box-container { margin-bottom:7px; }
+body.wuwa-theme .sidebar .search-box { background:#222630bd; border:1px solid #ffffff40; border-radius:4px; color:#fff; }
+body.wuwa-theme .friend-list { padding:2px; margin:0 0 8px; }
+body.wuwa-theme .friend-item {
+  --wu-card-state:var(--wu-card); --wu-card-base:#424652;
+  background:var(--wu-card-state) center / 100% 100% no-repeat,linear-gradient(107deg,var(--wu-card-base) 28%,#ffffff1c 29%,transparent 31%),var(--wu-card-base);
+  min-height:70px; padding:5px 12px; margin:0 0 6px; border:2px solid transparent; border-radius:3px; color:#fff;
+}
+body.wuwa-theme .friend-item:hover { --wu-card-state:var(--wu-over); --wu-card-base:#c8cbd0; color:#30333c; border-color:#f2f4f4; }
+body.wuwa-theme .friend-item.active { --wu-card-state:var(--wu-selected); --wu-card-base:#ded9c7; color:#21242a; }
+body.wuwa-theme .friend-item .friend-avatar { width:clamp(40px,4.8vw,60px); height:auto; aspect-ratio:1; margin-right:clamp(12px,1.8vw,24px); border:0; }
+body.wuwa-theme .friend-item .friend-name { color:inherit; font-size:17px; font-weight:600; }
+body.wuwa-theme .friend-item:is(.active,:hover) .friend-status { color:#515560; }
+body.wuwa-theme .chat-area:not(.has-custom-bg) {
+  background:var(--wu-screen) center / 100% 100% no-repeat,linear-gradient(125deg,#f3f4f2,#dde0e3 80%,#c9cdd2);
+}
+body.wuwa-theme .chat-area:not(.has-custom-bg)::before { background:none; }
+body.wuwa-theme .chat-header {
+  margin:4px 8px 0; min-height:88px; padding-left:clamp(46px,4vw,52px); padding-right:58px; border:none;
+  background:var(--wu-rule) center bottom / 96% 3px no-repeat,var(--wu-contact) center / 96% 100% no-repeat,linear-gradient(105deg,#f0f0ed,#e1e3e6);
+  color:var(--wu-ink);
+}
+/* 全屏时让 Model03 联系人装饰图铺到头部两侧，右侧的手机切换图标也留在图案内。 */
+body.wuwa-theme.fullscreen-mode .chat-header {
+  background:var(--wu-rule) center bottom / 100% 3px no-repeat,var(--wu-contact) center / 110% 100% no-repeat,linear-gradient(105deg,#f0f0ed,#e1e3e6);
+}
+body.wuwa-theme #current-friend-name { color:var(--wu-ink); font-weight:650; }
+body.wuwa-theme #current-friend-name::after { content:'飞讯终端 · 远程通讯'; display:block; margin-top:4px; font-size:11px; color:#636671; font-weight:500; letter-spacing:.08em; }
+body.wuwa-theme .chat-header :is(.icon-btn,.editable-name) { background:transparent; border-color:transparent; color:#575b65; }
+body.wuwa-theme .chat-header .icon-btn:hover { color:#20232b; background:#c4c9cd; }
+body.wuwa-theme .chat-messages { margin:8px 10px 0; padding:12px clamp(10px,2vw,26px); gap:18px; }
+body.wuwa-theme .chat-area:not(.has-custom-bg) :is(.nickname,.message-time,.message-meta) { color:#555964; text-shadow:none; }
+body.wuwa-theme .message .nickname { font-size:14px; margin:4px 8px 5px; }
+body.wuwa-theme .message .avatar { width:clamp(38px,4.7vw,56px); height:auto; aspect-ratio:1; border:2px solid #d4d6d8; box-shadow:0 0 0 2px #fff; }
+body.wuwa-theme .message:is(.mine,.other) div.bubble:not(.has-custom-bg) { border:1px solid var(--wu-rim); background:var(--wu-fill); color:var(--wu-type) !important; padding:11px 18px; box-shadow:0 1px 2px #00000010; }
+body.wuwa-theme .message.other { --wu-fill:white; --wu-type:#333; --wu-rim:#e5e7eb; }
+body.wuwa-theme .message.mine { --wu-fill:#393c4b; --wu-type:white; --wu-rim:#393c4b; }
+body.wuwa-theme .message.other div.bubble { border-radius:0 6px 12px 6px; }
+body.wuwa-theme .message.mine div.bubble { border-radius:6px 0 6px 12px; }
+body.wuwa-theme .message:is(.mine,.other) div.bubble:not(.has-custom-bg)::before {
+  content:''; pointer-events:none; position:absolute; width:12px; height:13px; top:-1px;
+  border-top:1px solid var(--wu-rim); background:radial-gradient(circle at var(--wu-tail-x) 100%,transparent 11px,var(--wu-rim) 11.5px,var(--wu-fill) 12.5px);
+}
+body.wuwa-theme .message.other div.bubble::before { right:100%; --wu-tail-x:0%; }
+body.wuwa-theme .message.mine div.bubble::before { left:100%; --wu-tail-x:100%; }
+body.wuwa-theme .message.other .bubble a { color:#504d75; }
+body.wuwa-theme .chat-input-area { background:transparent; border:0; padding:8px 5% 18px 6%; gap:3px; }
+body.wuwa-theme #chat-input-row {
+  min-height:54px; padding:4px 10px; gap:8px !important; border:2px solid #d8dce1; border-radius:12px;
+  background:rgba(255,255,255,.68); color:#333;
+}
+body.wuwa-theme #chat-input-row:focus-within { background:rgba(255,255,255,.92); border-color:#999ea9; }
+body.wuwa-theme #message-input { background:transparent; color:#333; border:0; border-radius:0; box-shadow:none; }
+body.wuwa-theme #message-input::placeholder { color:#767b85; }
+body.wuwa-theme #chat-input-row :is(.input-icons,#send-btn,#command-panel-btn) { color:#676d78 !important; background:transparent; }
+body.wuwa-theme #chat-input-row .input-icons { gap:7px; }
+body.wuwa-theme #chat-input-row i[role=button]:hover { color:#24272f !important; }
+body.wuwa-theme .pending-reply-preview { background:#484d59; }
+body.wuwa-theme #disclaimer-bar { color:#626670 !important; margin-top:2px !important; }
+body.wuwa-theme #disclaimer-bar a { color:inherit !important; }
+@media (max-width:768px), (max-width:1024px) and (orientation:portrait) {
+  body.wuwa-theme #app-container { --wu-bar-height:48px; }
+  body.wuwa-theme #wuwa-terminal-bar:not([hidden]) { padding:0 8px; gap:6px; }
+  body.wuwa-theme #wuwa-terminal-bar .wuwa-sigil { width:30px; height:30px; }
+  body.wuwa-theme #wuwa-terminal-bar .wuwa-terminal-title { font-size:14px; }
+  body.wuwa-theme #wuwa-terminal-bar .sidebar-header-actions { gap:3px; }
+  body.wuwa-theme #wuwa-terminal-bar .forum-entry { padding:4px 6px; font-size:.68em; }
+  body.wuwa-theme #wuwa-terminal-bar .search-box-container { flex:1 1 80px; min-width:60px; max-width:none; }
+  body.wuwa-theme #wuwa-terminal-bar .search-box { height:30px; padding-left:28px; font-size:.8em; }
+  body.wuwa-theme #wuwa-terminal-bar .sidebar-footer { gap:2px; }
+  body.wuwa-theme #wuwa-terminal-bar .sidebar-footer .icon-btn:not([hidden]) { width:28px; height:28px; font-size:17px; }
+  body.wuwa-theme #app-container .sidebar { top:var(--wu-bar-height); height:calc(100% - var(--wu-bar-height)); }
+  body.wuwa-theme .chat-header { margin:2px 0 0; min-height:58px; padding-block:7px; }
+  body.wuwa-theme .chat-messages { margin:4px 0 0; }
+  body.wuwa-theme .chat-input-area { padding:4px 6px max(6px,env(safe-area-inset-bottom)); }
+  body.wuwa-theme #chat-input-row { padding:2px 5px; gap:4px !important; }
+  body.wuwa-theme #current-friend-name::after { font-size:10px; }
+}
+@media (max-height:520px) {
+  body.wuwa-theme #app-container { --wu-bar-height:38px; }
+  body.wuwa-theme .chat-header { min-height:44px; }
+  body.wuwa-theme #current-friend-name::after { display:none; }
+}
+body.forum-page.wuwa-theme { --forum-bg:var(--wu-shell); --forum-panel:#303340; --forum-panel2:var(--wu-panel); --forum-gold:var(--wu-gold); --forum-line:#565967; --forum-text:#f4f2eb; --forum-muted:#bfc0cb; }
+body.market-page.wuwa-theme { --mk-bg:var(--wu-shell); --mk-panel:#303340; --mk-panel2:var(--wu-panel); --mk-gold:var(--wu-gold); --mk-text:#f4f2eb; --mk-muted:#bfc0cb; --mk-line:#565967; }
+body.wuwa-theme :is(.post-card,.mk-card,.mk-c-card) { border-radius:4px; border-left:3px solid #a79b78; }
+body.wuwa-theme :is(.forum-nav.active,.market-tab.active) { background:var(--wu-gold); color:var(--wu-ink); border-radius:3px; }
+body.wuwa-theme .dm-bubble.other { background:#fff; color:#333; border-radius:0 6px 12px 6px; }
+body.wuwa-theme .dm-bubble.mine { background:var(--wu-panel); color:#fff; border-radius:6px 0 6px 12px; }
+
+/* 飞讯论坛：把主站聊天里的雾银终端、浅色屏幕、细金属分隔线带进整页，
+   而不是只给深色论坛套一层灰金变量。侧栏像终端外壳，信息流像屏幕纸面。 */
+body.forum-page.wuwa-theme {
+  --forum-bg:#252832; --forum-panel:#30333e; --forum-panel2:#e3e5e8;
+  --forum-text:#292c34; --forum-muted:#666c78; --forum-gold:#75633a;
+  --forum-line:#c4c8ce; --fm-line:rgba(53,58,68,.14); --fm-line-strong:rgba(53,58,68,.24);
+  --fm-hover:rgba(49,55,66,.07); --fm-glow:rgba(199,177,122,.28);
+  color:#292c34;
+  background:radial-gradient(ellipse at 16% 0%,#73767a 0,transparent 37%),linear-gradient(135deg,#343740,#1d2027 78%);
+  background-attachment:fixed;
+}
+body.forum-page.wuwa-theme .forum-shell { background:transparent; }
+body.forum-page.wuwa-theme .forum-side,
+body.forum-page.wuwa-theme .forum-right {
+  color:#f1f1ed; background:var(--wu-side) center / 100% 100% no-repeat,linear-gradient(160deg,#383b47,#272a33);
+  border-color:#11151c; box-shadow:inset -1px 0 #ffffff12;
+}
+body.forum-page.wuwa-theme .forum-right { background:linear-gradient(180deg,#ffffff08,transparent 50%),#2c2f39; box-shadow:inset 1px 0 #ffffff12; }
+body.forum-page.wuwa-theme .forum-brand { color:#ede5cf; border-color:#ffffff27; }
+body.forum-page.wuwa-theme .forum-brand>i { color:#e7d39a; filter:drop-shadow(0 1px 5px #e7d39a55); }
+body.forum-page.wuwa-theme .forum-brand a { color:#e0e1e3; border-color:#ffffff40; border-radius:3px; background:#ffffff0b; }
+body.forum-page.wuwa-theme .forum-nav,
+body.forum-page.wuwa-theme .forum-side-bottom button { color:#e1e2e5; border-radius:3px; }
+body.forum-page.wuwa-theme .forum-nav:hover { background:#ffffff12; color:#fff0c4; }
+body.forum-page.wuwa-theme .forum-nav.active {
+  color:#292c34; border:1px solid #f2f3f2; border-radius:3px;
+  background:var(--wu-selected) center / 100% 100% no-repeat,linear-gradient(100deg,#e6e2d5,#cdd0d4);
+  box-shadow:inset 3px 0 #b59b61,0 2px 8px #0003;
+}
+body.forum-page.wuwa-theme .forum-nav.active::before { display:none; }
+body.forum-page.wuwa-theme .forum-nav.active i { filter:none; }
+body.forum-page.wuwa-theme .forum-side-bottom { border-color:#ffffff25; }
+body.forum-page.wuwa-theme .forum-side-bottom button:hover { color:#292c34; background:#e6e7e6; }
+body.forum-page.wuwa-theme .forum-main {
+  position:relative; isolation:isolate; padding:22px clamp(16px,2.5vw,34px) 18px;
+  color:#292c34; background:var(--wu-screen) center / cover fixed no-repeat,linear-gradient(135deg,#f0f1f1,#dfe2e5 70%,#d3d6da);
+  border-left:1px solid #ffffff24; border-right:1px solid #11151c;
+}
+body.forum-page.wuwa-theme .forum-main::before {
+  content:""; position:absolute; z-index:-1; inset:0; pointer-events:none;
+  background:linear-gradient(115deg,#f6f7f4e8,#e7e9e9e8 64%,#d9dcdfed);
+}
+body.forum-page.wuwa-theme .forum-main header { border-color:#aeb3bb; }
+body.forum-page.wuwa-theme .forum-main h1 { background:none; color:#292c34; -webkit-text-fill-color:currentColor; letter-spacing:.04em; }
+body.forum-page.wuwa-theme .forum-main header p { color:#636975; }
+body.forum-page.wuwa-theme .forum-main header::after { content:"FEIXUN  /  COMMUNITY NETWORK"; display:block; position:absolute; margin-top:48px; right:clamp(100px,12vw,190px); color:#737986; font-size:9px; letter-spacing:.18em; opacity:.68; pointer-events:none; }
+body.forum-page.wuwa-theme .forum-toolbar { border:1px solid #aeb4bd; border-radius:4px; background:#ffffff8c; box-shadow:0 3px 12px #282c3410; backdrop-filter:blur(8px); }
+body.forum-page.wuwa-theme :is(.forum-search input,.forum-toolbar select) { color:#292c34; background:#f8f9f9; border:1px solid #b7bbc2; border-radius:3px; }
+body.forum-page.wuwa-theme .forum-search input::placeholder { color:#777d87; }
+body.forum-page.wuwa-theme .forum-search i { color:#626976; }
+body.forum-page.wuwa-theme .forum-ghost-btn { color:#444a55; background:#f5f6f5; border:1px solid #aeb3bc; border-radius:3px; }
+body.forum-page.wuwa-theme .forum-ghost-btn:hover,
+body.forum-page.wuwa-theme .forum-ghost-btn.on { color:#3c3321; background:#e8dfc9; border-color:#9b8452; }
+body.forum-page.wuwa-theme .post-card {
+  color:#292c34; border:1px solid #c0c4ca; border-left:3px solid #aaa184; border-radius:4px;
+  background:linear-gradient(110deg,#ffffffed,#f6f7f6ed 75%,#eceef0ed);
+  box-shadow:0 5px 16px #22283216;
+}
+body.forum-page.wuwa-theme .post-card::before { background:linear-gradient(180deg,#d5c394,#8c7950); box-shadow:none; }
+body.forum-page.wuwa-theme .post-card:hover { border-color:#9b8a63; border-left-color:#8b7442; box-shadow:0 8px 20px #22283220; }
+body.forum-page.wuwa-theme .post-card h2,
+body.forum-page.wuwa-theme .post-card .post-text,
+body.forum-page.wuwa-theme .comment-text { color:#30343c; }
+body.forum-page.wuwa-theme .post-author small,
+body.forum-page.wuwa-theme .post-meta-line,
+body.forum-page.wuwa-theme .post-actions { color:#666c77; }
+body.forum-page.wuwa-theme .forum-tag { color:#555b65; border-color:#b8bdc4; background:#ffffff7a; border-radius:3px; }
+body.forum-page.wuwa-theme .forum-tag.board-tag,
+body.forum-page.wuwa-theme .forum-tag.topic-tag { color:#65542f; border-color:#c6b78f; background:#eee8d9; }
+body.forum-page.wuwa-theme .post-actions { border-color:#c9cdd2; }
+body.forum-page.wuwa-theme .post-actions button { color:#5c626d; background:#e9ebed; border-color:#d6d9dd; border-radius:3px; }
+body.forum-page.wuwa-theme .post-actions button:hover { color:#3d3320; background:#e9dfc7; border-color:#a28b59; }
+body.forum-page.wuwa-theme .post-actions button.liked { color:#b44f69; background:#fae9ed; border-color:#e9c2cd; }
+body.forum-page.wuwa-theme .post-actions button.bookmarked { color:#755c22; background:#f5eedb; border-color:#d7c697; }
+body.forum-page.wuwa-theme .forum-right h3 { color:#ead9a8; border-color:#ffffff25; }
+body.forum-page.wuwa-theme .forum-right .forum-tip { color:#c3c5cb; }
+body.forum-page.wuwa-theme .hot-item,
+body.forum-page.wuwa-theme .active-item { color:#e5e5e3; border-color:#ffffff20; }
+body.forum-page.wuwa-theme .hot-item:hover,
+body.forum-page.wuwa-theme .active-item:hover { color:#fff0c4; background:#ffffff0d; }
+body.forum-page.wuwa-theme .hot-item em,
+body.forum-page.wuwa-theme .active-item em { color:#e8d8ad; }
+body.forum-page.wuwa-theme .forum-secondary,
+body.forum-page.wuwa-theme .forum-right .forum-secondary {
+  color:#383b43; border:1px solid #a7abb2; background:linear-gradient(#f1f2f1,#d9dcdf); border-radius:3px; box-shadow:inset 0 1px #fff;
+}
+body.forum-page.wuwa-theme .forum-secondary:hover { color:#292c34; border-color:#877348; background:#eee6d3; }
+body.forum-page.wuwa-theme .forum-primary {
+  color:#302d25; background:linear-gradient(180deg,#f0e5c7,#ddcca1); border:1px solid #a49164; border-radius:3px;
+  box-shadow:inset 0 1px #fff9,0 2px 5px #25283222;
+}
+body.forum-page.wuwa-theme .forum-primary:hover { filter:brightness(1.035); box-shadow:inset 0 0 0 1px #887344; transform:translateY(-1px); }
+body.forum-page.wuwa-theme .forum-primary::after { display:none; }
+body.forum-page.wuwa-theme .forum-modal { --forum-bg:#eceef0; --forum-panel:#fafbf9; --forum-panel2:#e0e3e7; --forum-text:#292c34; --forum-muted:#535b69; --forum-gold:#746034; background:#171a20a8; }
+body.forum-page.wuwa-theme .forum-dialog {
+  color:#292c34; background:linear-gradient(145deg,#f8f9f7,#e7e9eb); border:1px solid #adb2ba; border-top:3px solid #cdb77d;
+  border-radius:5px; box-shadow:0 18px 64px #0008;
+}
+body.forum-page.wuwa-theme .forum-dialog h2 { color:#34373e; padding:0 0 12px; border-bottom:1px solid #c8ccd1; }
+body.forum-page.wuwa-theme .forum-close { color:#4e545e; border:1px solid #aeb3bb; border-radius:3px; background:#ffffff75; }
+body.forum-page.wuwa-theme .forum-close:hover { background:#e2e4e7; }
+body.forum-page.wuwa-theme .forum-dialog :is(label,.forum-tip) { color:#505762; }
+body.forum-page.wuwa-theme .forum-dialog :is(input:not([type=checkbox],[type=range],[type=file]),textarea,select),
+body.forum-page.wuwa-theme .forum-settings-section textarea {
+  color:#292c34 !important; background:#fff !important; border:1px solid #aeb4bd !important; border-radius:3px;
+}
+body.forum-page.wuwa-theme .forum-dialog :is(input,textarea,select):focus { border-color:#887448 !important; box-shadow:0 0 0 2px #88744830; }
+body.forum-page.wuwa-theme .forum-dialog .modal-actions { color:#292c34; background:linear-gradient(#e7e9eb,#dce0e3); border-color:#b7bbc2; }
+body.forum-page.wuwa-theme .forum-settings-section { background:#f7f8f7; border:1px solid #c0c5cb; border-left:3px solid #b8a574; border-radius:3px; }
+body.forum-page.wuwa-theme .forum-settings-section>b { color:#65542f; }
+body.forum-page.wuwa-theme .role-row,
+body.forum-page.wuwa-theme .profile-user-row { color:#333740; border-color:#d2d5da; }
+body.forum-page.wuwa-theme .role-row input[type=checkbox],
+body.forum-page.wuwa-theme .role-row input[type=range] { accent-color:#807044; }
+body.forum-page.wuwa-theme .dm-layout { background:#f3f4f4; border-color:#bfc3ca; border-radius:4px; }
+body.forum-page.wuwa-theme .dm-contacts,
+body.forum-page.wuwa-theme .dm-head,
+body.forum-page.wuwa-theme .dm-composer { border-color:#c8ccd1; }
+body.forum-page.wuwa-theme .dm-contact { color:#343841; border-radius:3px; }
+body.forum-page.wuwa-theme .dm-contact:hover,
+body.forum-page.wuwa-theme .dm-contact.active { color:#292c34; background:#e5e1d4; }
+body.forum-page.wuwa-theme .dm-head { color:#292c34; background:#e6e8e9; }
+body.forum-page.wuwa-theme .dm-head small,
+body.forum-page.wuwa-theme .dm-contact small { color:#686e78; }
+body.forum-page.wuwa-theme .dm-messages { background:#e9ebed; }
+body.forum-page.wuwa-theme .dm-bubble.other { color:#30343c; background:#fff; border:1px solid #d4d7db; }
+body.forum-page.wuwa-theme .dm-bubble.mine { color:#fff; background:#393c4b; }
+body.forum-page.wuwa-theme .dm-composer { background:#f0f1f1; }
+body.forum-page.wuwa-theme .dm-composer textarea { color:#292c34; background:#fff; border-color:#aeb4bd; border-radius:3px; }
+body.forum-page.wuwa-theme .comment,
+body.forum-page.wuwa-theme .comment-nested { color:#30343c; background:#eef0f1; }
+body.forum-page.wuwa-theme .comment-children { border-color:#c6b88f; }
+body.forum-page.wuwa-theme #forum-toast { color:#292c34; background:#f6f7f5; border:1px solid #aa9662; border-radius:3px; box-shadow:0 5px 18px #0003; }
+body.forum-page.wuwa-theme #forum-progress i { background:linear-gradient(90deg,#8d7c54,#ead9a8); box-shadow:0 0 8px #d9c79088; }
+@media(max-width:900px) {
+  body.forum-page.wuwa-theme .forum-side { background:#2d303a; }
+  body.forum-page.wuwa-theme .forum-main { background-attachment:scroll; }
+  body.forum-page.wuwa-theme .forum-main header::after { display:none; }
+}
+@media(max-width:560px) {
+  body.forum-page.wuwa-theme .forum-side { background:linear-gradient(180deg,#e8e9e8,#d4d7da); border-color:#a8acb3; }
+  body.forum-page.wuwa-theme .forum-nav { color:#4b505a; }
+  body.forum-page.wuwa-theme .forum-nav.active { color:#292c34; }
+  body.forum-page.wuwa-theme .forum-main { border:0; }
+}
+
+/* 飞讯窗口沿用聊天面板的雾银底、石墨字与浅金选中态。变量仅在弹层内生效。 */
+body.wuwa-theme :is(.modal-overlay,.ad-overlay,.forum-modal,.market-modal) {
+  --wu-edge:#b5bac3; --wu-focus:#746034; --wu-surface:#fafbf9; --wu-muted:#535b69;
+  --bg-primary:var(--wu-paper); --bg-secondary:var(--wu-surface); --bg-tertiary:#e0e3e7;
+  --text-primary:var(--wu-ink); --text-secondary:var(--wu-muted); --text-muted:#606774; --border-color:var(--wu-edge);
+  --accent-gold:var(--wu-focus); --accent-gold-rgb:116,96,52;
+  --forum-bg:var(--wu-paper); --forum-panel:var(--wu-surface); --forum-panel2:#e0e3e7; --forum-text:var(--wu-ink); --forum-muted:var(--wu-muted); --forum-gold:var(--wu-focus);
+  --mk-bg:var(--wu-paper); --mk-panel:var(--wu-surface); --mk-panel2:#e0e3e7; --mk-text:var(--wu-ink); --mk-muted:var(--wu-muted); --mk-gold:var(--wu-focus);
+  --wu-section:url('https://cdn.jsdelivr.net/gh/KISGP/WuWaChat@main/src/renderer/assets/T_BgPointMask.png');
+  --ui-radius:4px; --ui-field-bg:#fff; --ui-field-bg-hover:#f6f7f9; --ui-field-border:#9299a5;
+  --ui-field-text:var(--wu-ink); --ui-field-placeholder:#646c79; --ui-focus-ring:0 0 0 2px #87744855;
+  background-color:rgba(30,34,45,.52);
+}
+html:not(.glass-off) body.wuwa-theme:not(.compatibility-mode) :is(.modal-overlay.show,.ad-overlay.show) { backdrop-filter:blur(5px); }
+body.wuwa-theme :is(.modal-content,.forum-dialog,.market-dialog,.ad-card) {
+  color-scheme:light; background:var(--wu-paper); color:var(--wu-ink); border:1px solid var(--wu-edge); border-radius:5px;
+  box-shadow:0 18px 64px #0008;
+}
+body.wuwa-theme .modal-header {
+  background:var(--wu-bar) center / 100% 100% no-repeat,#dddeda; color:#34373e;
+  border-radius:4px 4px 0 0; border-bottom:2px solid #737373; padding:14px 20px;
+}
+body.wuwa-theme .modal-header h2 { color:inherit; font-size:1.15rem; font-weight:650; }
+body.wuwa-theme .modal-header .close-modal { color:inherit; background:transparent; border:1px solid currentColor; border-radius:3px; width:32px; height:32px; flex:none; line-height:1; }
+body.wuwa-theme .modal-header .close-modal:is(:hover,:focus-visible) { background:#8883; }
+body.wuwa-theme :is(.modal-footer,.ad-foot,.forum-dialog .modal-actions) { border-top:1px solid var(--wu-edge); background:#dee1e5; color:var(--wu-ink); }
+body.wuwa-theme .modal-content :is(.btn-outline,.btn-secondary,.btn-test),body.wuwa-theme .ad-btn {
+  border:1px solid #969daa; background:#f7f8f8; color:var(--wu-ink); border-radius:4px;
+}
+/* 备份操作既有 button 也有文件选择 label；不要继承暗底上的深金文字。 */
+body.wuwa-theme #ai-settings-modal :is(.config-export-btn,.config-import-label) {
+  background:#f7f8fa; color:#292c34; border:1px solid #969daa; border-radius:4px;
+  box-shadow:none; transform:none; transition:background-color .14s,border-color .14s;
+}
+body.wuwa-theme #ai-settings-modal :is(.config-export-btn,.config-import-label) i { color:inherit; }
+body.wuwa-theme #ai-settings-modal :is(.config-export-btn,.config-import-label):is(:hover,:focus-visible) {
+  background:#e5e8ed; color:#191c25; border-color:#696f7d;
+}
+body.wuwa-theme .modal-content :is(.btn-primary,.btn-success),body.wuwa-theme .ad-btn.primary {
+  background:var(--wu-gold); color:#302d25; border:1px solid #a6915e; border-radius:4px;
+}
+body.wuwa-theme .modal-content .btn-danger,body.wuwa-theme .ad-card.danger .ad-btn.primary {
+  background:#963c43; color:white; border:1px solid #81303a; border-radius:4px;
+}
+body.wuwa-theme .modal-content .btn:not(:disabled):hover,body.wuwa-theme .ad-btn:not(:disabled):hover { box-shadow:inset 0 0 0 1px currentColor; }
+body.wuwa-theme .ad-head { padding:18px 18px 0; color:var(--wu-ink); }
+body.wuwa-theme .ad-head i { color:var(--wu-focus); }
+body.wuwa-theme .ad-card.danger .ad-head i { color:#963c43; }
+body.wuwa-theme .ad-msg { padding-bottom:12px; color:var(--wu-muted); }
+body.wuwa-theme .ad-body :is(input,textarea),body.wuwa-theme #settings-search { background:white; border:1px solid var(--ui-field-border); border-radius:4px; color:var(--wu-ink); }
+body.wuwa-theme .ad-foot { padding-block:12px; }
+body.wuwa-theme :is(.avatar-context-menu,.ai-avatar-context-menu,.friend-context-menu,.emoji-picker,.mention-menu) { background:#1c1c1d; color:#eeeae3; border:1px solid #77716a; border-radius:4px; }
+body.wuwa-theme :is(.avatar-menu-item,.friend-menu-item):hover { color:#e8c690; background:#30302d; }
+body.wuwa-theme .friend-menu-item.danger:hover { color:#ffa5a1; }
+
+body.wuwa-theme #ai-settings-modal > .modal-content {
+  width:min(1080px,96vw); height:min(740px,92dvh); max-width:96vw; max-height:94dvh;
+  background:linear-gradient(140deg,#f5f6f4,var(--wu-paper) 70%,#dce0e4); container:wu-settings / inline-size;
+}
+body.wuwa-theme #ai-settings-modal .modal-header {
+  background:var(--wu-bar) center / 100% 100% no-repeat,#dce0e3; border-bottom:1px solid var(--wu-edge); color:var(--wu-ink);
+}
+body.wuwa-theme #ai-settings-modal .settings-tabs { gap:5px; background:var(--wu-panel); border-color:#545966; margin-bottom:12px; }
+body.wuwa-theme #ai-settings-modal .tab-button {
+  flex:none; background:none; color:#e1e3e8; border:1px solid transparent; border-radius:3px; padding:9px 12px; font-weight:550; text-align:start;
+}
+body.wuwa-theme #ai-settings-modal .tab-button:is(:focus-visible,:hover) { color:#fff0c4; background:#ffffff0e; }
+body.wuwa-theme #ai-settings-modal .tab-button.active { color:#302d25; border-color:#e5d3a5; background:var(--wu-gold); }
+body.wuwa-theme #ai-settings-modal .mo-tab-pill { display:none; }
+body.wuwa-theme #ai-settings-modal .tab-button.active::after { display:none; }
+body.wuwa-theme #ai-settings-modal .set-fold { border:1px solid var(--wu-edge); border-radius:4px; background:var(--wu-surface); margin-bottom:8px; }
+body.wuwa-theme #ai-settings-modal .set-fold:focus-within,body.wuwa-theme #ai-settings-modal .set-fold:hover { border-color:#b49a70; }
+body.wuwa-theme #ai-settings-modal .set-fold > summary { padding:12px 16px; color:var(--wu-ink); background:linear-gradient(90deg,#dfe2e7ed,#f1f2f4ed),var(--wu-section) left center / auto 100% no-repeat; }
+body.wuwa-theme #ai-settings-modal .set-fold[open] > summary { color:#483e28; background:linear-gradient(90deg,#eadcb8,#f4f3ed); border-bottom:1px solid var(--wu-edge); }
+body.wuwa-theme #ai-settings-modal .set-fold-body { padding:14px; }
+body.wuwa-theme #ai-settings-modal .form-group label { color:var(--wu-ink); }
+body.wuwa-theme #ai-settings-modal .theme-card { background:var(--wu-surface); border:1px solid var(--wu-edge); border-radius:4px; color:var(--wu-ink); }
+body.wuwa-theme #ai-settings-modal .theme-card:is(:hover,.active) { transform:none; border-color:var(--wu-focus); background:#f6efda; }
+body.wuwa-theme #ai-settings-modal :is(input,select,textarea,button,summary):focus-visible { outline:2px solid var(--wu-focus); outline-offset:-2px; }
+/* 按窗口实际宽度切换；手动拉窄设置窗口时也能回到可横滑的页签。 */
+@container wu-settings (min-width:680px) {
+  body.wuwa-theme #ai-settings-modal .modal-body {
+    display:grid; grid-template-columns:150px minmax(0,1fr); align-content:start; align-items:start; gap:0 22px; padding:16px 20px 20px 12px;
+    flex:1 1 0; min-height:0; container-type:size;
+  }
+  body.wuwa-theme #ai-settings-modal .settings-tabs {
+    position:sticky; top:0; grid-column:1; flex-direction:column; align-items:stretch; margin:0; padding:0; gap:0;
+    border:0; max-height:100cqh; overflow:hidden auto; scrollbar-width:thin; overscroll-behavior:contain;
+  }
+  body.wuwa-theme #ai-settings-modal .settings-tabs > .tab-button {
+    width:100%; box-sizing:border-box; margin:0; min-height:36px; padding:8px 14px; border:0; border-radius:0;
+  }
+  body.wuwa-theme #ai-settings-modal .settings-tabs > .tab-button.active {
+    background:var(--wu-gold); color:#292719; box-shadow:inset 3px 0 #816527;
+  }
+  body.wuwa-theme #ai-settings-modal .modal-body > :is(.tab-content,.settings-no-results) { grid-column:2; min-width:0; }
+  body.wuwa-theme #ai-settings-modal .modal-body > .modal-footer { grid-column:1 / -1; }
+}
+@media (max-width:600px) {
+  body.wuwa-theme #ai-settings-modal .modal-header { padding:9px 12px; }
+  body.wuwa-theme #ai-settings-modal .modal-body { padding:12px; }
+  body.wuwa-theme #ai-settings-modal .modal-footer { padding:8px 12px; }
+}
+body.wuwa-theme :is(.forum-dialog,.market-dialog) { border-top:3px solid #d2b985; }
+body.wuwa-theme :is(.forum-dialog,.market-dialog) h2 { color:var(--wu-ink); }
+/* 旧设置页含行内深色控件。只覆盖正文/控件的旧配色，保留主题色样、头像和用户预览。 */
+body.wuwa-theme :is(.modal-content,.forum-dialog,.market-dialog) :is(select,textarea,input:not([type]),input:is([type=text],[type=search],[type=url],[type=email],[type=password],[type=number])) {
+  color:var(--wu-ink) !important; background-color:var(--ui-field-bg) !important; border-color:var(--ui-field-border) !important;
+}
+body.wuwa-theme :is(.modal-content,.ad-card,.forum-dialog,.market-dialog) :is(input,textarea)::placeholder { color:var(--ui-field-placeholder); opacity:1; }
+body.wuwa-theme :is(.modal-content,.forum-dialog,.market-dialog) option { background:white; color:var(--wu-ink); }
+body.wuwa-theme .modal-content :is(label,h2,h3,h4,b,span,summary)[style*='color: #e6c78a'],
+body.wuwa-theme .modal-content :is(label,h2,h3,h4,b,span,summary)[style*='color:#e6c78a'] { color:var(--wu-focus) !important; }
+body.wuwa-theme .modal-content :is(p,small,label,span)[style*='#888'],body.wuwa-theme .modal-content :is(p,small,label,span)[style*='#aaa'] { color:var(--wu-muted) !important; }
+body.wuwa-theme .modal-content :is(input[type=checkbox],input[type=range],input[type=radio]) { accent-color:var(--wu-focus) !important; }
+body.wuwa-theme .modal-content :is(.set-fold-head,.wb-book-card,.wb-entry-card,.import-drawer,.friend-option,.shortcut-list li,.more-link,.laboratory-switch,.plugin-permissions-hint) { background:var(--wu-surface); border-color:var(--wu-edge); color:var(--wu-ink); }
+body.wuwa-theme .modal-content :is(.set-fold-text b,.set-fold-section-head,.set-fold-section-head i,.set-fold-sum,.set-fold-caret,.more-link strong) { color:var(--wu-focus); }
+body.wuwa-theme .modal-content :is(.ep-hint,.set-fold-tip,.set-fold-text small,.set-fold-section-desc,.plugin-permissions-desc,.more-link small,.settings-no-results,.settings-search-wrap i) { color:var(--wu-muted); }
+/* 站点列表沿用深色主题的白色站点名，但鸣潮设置弹窗是浅底。 */
+body.wuwa-theme #ai-settings-modal .ep-site-name { color:var(--wu-ink); }
+body.wuwa-theme :is(.forum-dialog,.market-dialog) :is(label,.forum-close,.market-dialog-close,.context-text,.profile-user-row) { color:var(--wu-ink); }
+body.wuwa-theme .forum-dialog .forum-primary { background:var(--wu-gold); color:var(--wu-ink); }
+
+/* 更多 → 刷新网站：这些后代原本针对暗底显式指定浅色，不会继承面板文字色。 */
+body.wuwa-theme #more-refresh { border-color:var(--wu-edge); }
+body.wuwa-theme #more-refresh :is(h4,strong) { color:var(--wu-ink); }
+body.wuwa-theme #more-refresh > p,body.wuwa-theme #more-refresh .more-refresh-btn small { color:#454d5b; }
+body.wuwa-theme #more-refresh .more-refresh-btn { background:var(--wu-surface); border-color:var(--wu-edge); }
+body.wuwa-theme #more-refresh .more-refresh-btn:not(:disabled):is(:hover,:focus-visible) { background:#f5f0e3; border-color:var(--wu-focus); }
+body.wuwa-theme #more-refresh .more-refresh-btn small { font-size:.85em; }
+body.wuwa-theme #more-refresh .more-refresh-btn em { color:#246143; font-weight:600; }
+body.wuwa-theme #more-refresh .more-refresh-btn.is-danger { border-color:#b7777c; }
+body.wuwa-theme #more-refresh .more-refresh-btn.is-danger :is(i,em) { color:#91343c; }
+body.wuwa-theme #more-refresh .more-refresh-btn.is-danger:not(:disabled):is(:hover,:focus-visible) { background:#fcf0ef; border-color:#91343c; }
+

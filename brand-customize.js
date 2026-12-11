@@ -156,6 +156,20 @@
         var title = $('sidebar-brand-title');
         paintTitle(title, settings);
         if (title && !settings.title && opts.resetText) title.textContent = defaultTitle();
+
+        // 飞讯顶栏与侧栏共用同一份设置；未定制的文字、图标分别回退到主题默认值。
+        var terminalTitle = $('wuwa-brand-title');
+        if (terminalTitle) terminalTitle.textContent = settings.title || '飞讯';
+        var terminalIcon = $('wuwa-brand-icon');
+        if (terminalIcon) {
+            paintIcon(terminalIcon, settings);
+            var useSigil = settings.mode === 'glyph' && settings.glyph === DEFAULT_GLYPH;
+            terminalIcon.classList.toggle('wuwa-sigil', useSigil);
+            if (useSigil) {
+                setGlyphClass(terminalIcon, '');
+                if (settings.size) terminalIcon.style.width = terminalIcon.style.height = settings.size + 'px';
+            }
+        }
         paintPreview();
     }
 

@@ -1047,6 +1047,12 @@
         consumeTags: consumeTags,
         stripTags: stripTags,
         stripStream: stripStream,
+        // 游戏读实际生效的数值，不掷自动波动、不写回；关闭的预设或属性不影响棋力。
+        activeValue: function (friendId, builtin) {
+            var preset = pickPreset(read(), friendId);
+            var item = preset.enabled && preset.items.find(function (it) { return it.on && it.builtin === builtin; });
+            return item ? item.value : null;
+        },
         /* 调试 / 其他模块用 */
         list: function (friendId) {
             var cfg = read();

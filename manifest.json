@@ -2,11 +2,11 @@
   "name": "My SW - AI 角色聊天",
   "short_name": "My SW",
   "description": "My SW 纯前端 AI 角色聊天站：免注册，聊天记录与 API Key 只存本机。",
-  "start_url": "/",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#1a1c23",
   "theme_color": "#1a1c23",
-  "orientation": "portrait-primary",
   "icons": [
     {
       "src": "https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png",

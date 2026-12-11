@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f3e9">
+<meta name="description" content="月蛊菌的个人网站：My SW、角色卡工坊与 GAL 工作室，以及找到作者的方式。">
+<title>月蛊菌 · 林间手记</title>
+<style>
+:root{color-scheme:light;--paper:#f6f3e9;--ink:#23382c;--quiet:#566458;--rule:#bcc1af;--forest:#233e31;--rust:#955234;--serif:Georgia,'Songti SC','Noto Serif CJK SC','Source Han Serif SC',SimSun,serif;--mono:ui-monospace,'SFMono-Regular',Consolas,monospace}*{box-sizing:border-box}html{scroll-padding-top:20px}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 system-ui,'PingFang SC','Microsoft YaHei',sans-serif}a{color:inherit;text-decoration:none}a:focus-visible{outline:3px solid var(--rust);outline-offset:5px}a:hover{text-decoration:underline;text-underline-offset:4px}.wrap{max-width:1140px;width:calc(100% - 88px);margin:auto}.mast{min-height:76px;border-bottom:1px solid var(--ink);display:flex;align-items:center;justify-content:space-between;gap:20px}.signature{display:flex;align-items:center;gap:11px;font:700 19px/1.2 var(--serif);letter-spacing:.09em}.seal{display:grid;place-content:center;width:32px;height:34px;border:1px solid var(--rust);color:var(--rust);border-radius:48% 48% 43% 43%;font-size:20px}.mast nav{display:flex;gap:24px;font-size:.85rem}.folio{font:600 11px/1.6 var(--mono);letter-spacing:.13em;color:var(--rust)}.hero{display:grid;grid-template-columns:1.13fr 1fr;gap:clamp(28px,6vw,90px);align-items:center;padding:clamp(38px,5vw,72px) 0}.kicker{display:flex;align-items:center;gap:12px}.kicker:before{content:'';height:1px;width:36px;background:currentColor}.hello{margin:20px 0 0;font:500 clamp(25px,3.2vw,42px)/1.3 var(--serif)}h1{margin:3px 0 20px;font:700 clamp(54px,7.2vw,90px)/1.22 var(--serif);letter-spacing:-.045em}.intro{max-width:32em;color:var(--quiet);font-size:1rem;margin:0;line-height:1.95}.cta{display:inline-flex;align-items:center;gap:28px;background:var(--forest);color:#fff9e8;padding:11px 18px;border-radius:4px;font-size:.9rem;margin-top:24px}.cta:hover{background:#315640;text-decoration:none}.plate{min-width:0;margin:0;background:var(--forest);color:#eee9ce;border:1px solid #193425;border-radius:4px;padding:14px 17px 12px;box-shadow:4px 4px 0 var(--paper),5px 5px 0 #95a08f}.plate-meta,.plate figcaption{display:flex;justify-content:space-between;align-items:center;gap:12px;font:10px/1.5 var(--mono);letter-spacing:.12em}.plate-meta{padding-bottom:9px;border-bottom:1px solid #738676}.plate svg{display:block;width:100%;height:auto;max-height:290px}.plate figcaption{border-top:1px solid #738676;padding-top:9px}.plate figcaption b{font:500 13px var(--serif);letter-spacing:.17em}.section{border-top:1px solid var(--ink);padding:26px 0 32px}.section-title{display:flex;gap:14px;align-items:baseline;margin-bottom:18px}h2{margin:0;font:700 27px/1.5 var(--serif)}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}.project{display:block;border-top:1px solid var(--rule);padding:15px 4px 12px 0}.project:hover{text-decoration:none}.project:hover h3{text-decoration:underline;text-underline-offset:5px}.code{font:11px/1.6 var(--mono);letter-spacing:.12em;color:var(--rust)}h3{display:flex;align-items:center;justify-content:space-between;font:700 22px/1.45 var(--serif);margin:11px 0 6px}.arrow{color:var(--rust);font:normal 17px var(--mono)}.project p,.contact p{margin:0;color:var(--quiet);font-size:.9rem;line-height:1.8}.contact{display:flex;justify-content:space-between;align-items:center;gap:22px}.contact .section-title{margin-bottom:3px}.contact-links{display:flex;gap:14px;flex-wrap:wrap}.contact-links a{padding:7px 10px;border-bottom:1px solid var(--rule);font-size:.9rem;overflow-wrap:anywhere}footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--rule);padding:15px 0 25px;gap:15px;color:var(--quiet);font:11px/1.6 var(--mono);letter-spacing:.06em}footer a{font:14px system-ui}.skip{position:fixed;left:12px;top:-100px;padding:10px;background:var(--paper);z-index:2}.skip:focus{top:10px}@media(max-width:760px){.wrap{width:calc(100% - 40px)}.mast nav{gap:14px}.hero{grid-template-columns:1fr;gap:25px}.plate{width:100%;max-width:520px}.plate svg{max-height:245px}.cards{grid-template-columns:1fr;gap:6px}.project{padding:12px 0}.project h3{margin:4px 0}.contact{align-items:flex-start;flex-direction:column}.mast{min-height:64px}.section{padding:22px 0}.hello{margin-top:14px}.contact-links{gap:7px}.folio{letter-spacing:.08em}}@media(max-width:375px){.wrap{width:calc(100% - 28px)}.mast nav{gap:9px}.signature{font-size:16px;gap:6px}.hero h1{font-size:47px}}
+/* 一张活过来的采集签：长出蘑菇、落印、翻开。只在个人页使用。 */
+#field-intro:not([open]){display:none}
+#field-intro[open]{position:fixed;inset:0;display:grid;place-items:center;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:16px;box-sizing:border-box;border:0;overflow:hidden;background:radial-gradient(ellipse at center,#385346,#1e352b 75%);color:var(--paper);perspective:1000px;animation:forest-clear .3s ease-in 1.7s both}
+#field-intro::backdrop{background:transparent}
+.field-cover{width:min(310px,84vw);padding:17px 22px 20px;border:1px solid #beb9a6;border-left:8px solid #a5a28a;border-radius:3px 7px 7px 3px;background:var(--paper);color:var(--ink);box-shadow:3px 3px 0 #c4c3ae,5px 5px 0 #e5e1ce,8px 15px 25px #14251e55;transform-origin:left center;animation:cover-turn .48s ease-in 1.52s both}
+.field-meta{display:flex;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--rule);font:10px/1.4 var(--mono);letter-spacing:.1em;color:var(--quiet)}
+.field-art{display:block;width:100%;height:clamp(72px,24vh,152px)}
+.field-fungus{transform-box:fill-box;transform-origin:center bottom;animation:fungus-pop .68s cubic-bezier(.23,.85,.34,1) .08s both}
+.field-ink{transform-box:fill-box;transform-origin:center;animation:ink-land .28s ease-out .78s both}
+.field-title{display:block;border-top:1px solid var(--rule);padding-top:10px;font:700 clamp(24px,5vw,32px)/1.4 var(--serif);letter-spacing:.12em}
+.field-caption{margin:2px 0 0;color:var(--quiet);font-size:13px}
+.field-skip{position:absolute;right:max(14px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));padding:8px 14px;min-height:42px;border:1px solid #a5b29f;border-radius:24px;background:#263f33;color:#f6f3e9;font:14px/1.4 inherit;font-family:inherit;cursor:pointer}.field-skip:hover{background:#3d5847}.field-skip:focus-visible{outline:2px solid #efc594;outline-offset:3px}
+@keyframes fungus-pop{0%{transform:scale(.2,.03);opacity:0}25%{opacity:1}65%{transform:scale(.94,1.09) rotate(-3deg)}85%{transform:scale(1.035,.97) rotate(1deg)}100%{transform:none}}
+@keyframes ink-land{from{opacity:0;transform:scale(1.65) rotate(8deg)}65%{opacity:1;transform:scale(.93)}to{opacity:1;transform:none}}
+@keyframes cover-turn{from{transform:rotateY(0)}to{transform:rotateY(-84deg);opacity:0}}
+@keyframes forest-clear{from{opacity:1}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){#field-intro[open],.field-cover,.field-fungus,.field-ink{animation:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<div class="wrap">
+<header class="mast"><a class="signature" href="#main"><span class="seal" aria-hidden="true">菌</span>林间手记</a><nav aria-label="站内导航"><a href="#works">作品</a><a href="#contact">联系</a><a href="index.html">回主站 ↗</a></nav></header>
+<main id="main">
+<section class="hero" aria-labelledby="name">
+<div><div class="folio kicker" lang="en">FIELD NOTES &nbsp;/&nbsp; YUEGUJUN</div><p class="hello">你好，我是</p><h1 id="name">月蛊菌<span style="color:var(--rust)">。</span></h1><p class="intro">我是 My SW 的作者。这里收着我做的网页工具：给角色写一段开场白，把对话变成故事，再让故事有自己的分支。</p><a class="cta" href="#works">翻看我的作品 <span aria-hidden="true">↓</span></a></div>
+<figure class="plate"><div class="plate-meta"><span>BOTANICAL ARCHIVE</span><span>PLATE N° 01</span></div>
+<svg viewBox="0 0 400 252" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="arttitle"><title id="arttitle">月光下两株蘑菇的植物图版</title>
+<defs><pattern id="hatch" width="4.5" height="4.5" patternUnits="userSpaceOnUse" patternTransform="rotate(25)"><path d="M0 0v5" stroke="#ecdeb9" stroke-width="1"/></pattern><pattern id="dots" width="9" height="8" patternUnits="userSpaceOnUse"><circle cx="3" cy="2" r=".8" fill="#e9dcb4"/></pattern></defs>
+<g fill="none" stroke="#79917b" stroke-width=".7"><circle cx="204" cy="133" r="91" stroke-dasharray="1 4"/><path d="M28 198h345M72 42v173m252-181v180" stroke-dasharray="2 6"/></g>
+<circle cx="285" cy="67" r="34" fill="#dba476"/><circle cx="285" cy="67" r="29" fill="none" stroke="#b37e54" stroke-dasharray="1 3"/><g stroke="#d6cba5" fill="none"><path d="M57 71h8m-4-4v8m282 29h8m-4-4v8M130 33h6m-3-3v6"/><path d="M35 218q143-6 329 0m-287 5q85-5 171-1" opacity=".5"/></g>
+<g stroke="#e5dab4" stroke-linejoin="round"><path d="M189 121q6 52-19 87-3 5 2 7 15 5 31-2 2-33 5-51t8-38Z" fill="#485645"/><path d="M190 127q8 49-14 85m21-84q2 44-13 83m19-80q-2 35-10 76m13-61-7 53" fill="none" stroke-width=".8"/>
+<path d="M103 129q11-14 22-29c18-26 33-45 58-46 36-2 51 33 87 59 8 5 13 7 16 11-14 12-46 18-86 17-39-1-74-3-97-12Z" fill="#61705a"/><path d="M103 129c29-22 42-68 78-74 22-2 35 10 51 30-40-31-60-15-79 13-11 16-15 23-28 32Z" fill="url(#hatch)" stroke="none"/><path d="M104 128q42 6 87-1t94-3c-19 12-63 21-113 15-35-2-58-6-68-11Z" fill="#b4b799"/><g stroke="#435546" stroke-width=".95"><path d="m116 130 60 6m-42-5 47 5m-27-6 33 6m-14-7 20 7m-5-9 11 8m5-9-2 9m18-10-11 10m26-12-20 13m33-14-27 14m40-14-34 13m47-12-36 10"/></g><path d="M123 120q14-13 23-28m14-13q15-17 31-16m16 7q14 9 24 23m5 5 14 12" fill="none" stroke-width="1"/><path d="M126 127q40-69 64-60 36 9 65 49Z" fill="url(#dots)" stroke="none"/>
+<path d="M253 171q3 24-10 41 2 5 13 3 4-19 11-40Z" fill="url(#hatch)"/><path d="M220 173q11-8 20-21c19-28 34-25 49-4 9 13 14 18 26 23-14 12-74 14-95 2Z" fill="#687762"/><path d="M223 173q14-8 28-27t25-9m-42 35q17-21 33-32" fill="none"/><path d="M221 173q45 4 92-2-28 16-92 2Z" fill="url(#hatch)"/>
+</g><g fill="none" stroke="#a8b698" stroke-width="1"><path d="M96 214q-6-24-22-38m13 20q1-15-5-22m3 21q-15-5-18-13m24 23q1-14 6-18m4 28q7-19 20-25m-8 9q-1-9 4-15m179 29q5-21 25-37m-16 21q1-10 5-19m-8 25q15-2 22-12"/></g><g fill="#d8cb9e" font-family="monospace" font-size="9"><text x="34" y="117">a.</text><text x="338" y="158">b.</text></g><g stroke="#a1b19a" fill="none" stroke-width=".8"><path d="M47 115h39l21 9m226 32h-15l-10 9"/></g>
+</svg><figcaption><b>月下菌群</b><span>FIG. 01 / FUNGI</span></figcaption></figure>
+</section>
+<section id="works" class="section" aria-labelledby="works-title"><div class="section-title"><span class="folio">01 / WORKS</span><h2 id="works-title">作品目录</h2></div><div class="cards">
+<a class="project" href="index.html"><span class="code">001 / CHAT</span><h3>My SW <span class="arrow" aria-hidden="true">↗</span></h3><p>一个在浏览器里运行的角色聊天室。带上自己的 API，选个角色，从第一条短信聊起。</p></a>
+<a class="project" href="production/index.html"><span class="code">002 / CHARACTER</span><h3>角色卡工坊 <span class="arrow" aria-hidden="true">↗</span></h3><p>从一个名字或一份 OC 设定开始，写出角色的性格、说话方式和第一幕。</p></a>
+<a class="project" href="gal.html"><span class="code">003 / STORY</span><h3>GAL 工作室 <span class="arrow" aria-hidden="true">↗</span></h3><p>给对白配上立绘和分支选项，把自己的视觉小说导出成可以分享的网页。</p></a>
+</div></section>
+<section id="contact" class="section contact" aria-labelledby="contact-title"><div><div class="section-title"><span class="folio">02 / CONTACT</span><h2 id="contact-title">找到我</h2></div><p>看动态可以去 B 站或 X，有问题或建议也可以直接写信。</p></div><div class="contact-links"><a href="https://space.bilibili.com/2000097464" target="_blank" rel="noopener noreferrer">B 站个人空间 ↗</a><a href="https://x.com/MySliverWolf" target="_blank" rel="noopener noreferrer">X：@MySliverWolf ↗</a><a href="mailto:yuegujun-yg@outlook.com">yuegujun-yg@outlook.com ↗</a></div></section>
+</main><footer><span>YUEGUJUN &nbsp;·&nbsp; 林间手记</span><a href="#main">回到页首 ↑</a></footer>
+</div>
+<dialog id="field-intro" aria-labelledby="field-title" aria-describedby="field-caption">
+  <div class="field-cover">
+    <div class="field-meta" aria-hidden="true"><span>BOTANICAL ARCHIVE</span><span>N° 001</span></div>
+    <svg class="field-art" viewBox="0 0 250 148" fill="none" aria-hidden="true">
+      <circle cx="119" cy="74" r="51" stroke="#c5c7b7" stroke-dasharray="1 4"/>
+      <path d="M32 119q62-5 145 0m-104 5q28-3 65-1" stroke="#969f87" stroke-linecap="round"/>
+      <g class="field-fungus" stroke="#314d3c" stroke-linejoin="round">
+        <path d="M108 75q0 24-9 41 8 4 17 0 0-20 7-40" fill="#d1cfad"/>
+        <path d="M113 80q-1 19-7 32m11-26-5 25" stroke="#8d967a"/>
+        <path d="M65 78c17-10 27-42 47-46 25-5 35 29 59 41-24 11-84 17-106 5Z" fill="#789174"/>
+        <path d="M66 78c34 6 70-11 104-5-24 16-85 20-104 5Z" fill="#e8dfbf"/>
+        <path d="m82 80 20 3m-6-5 14 4m4-6 4 6m8-8-2 7m15-8-8 7m20-8-13 7" stroke-width=".9"/>
+        <path d="M85 69q9-11 16-22m5-5 5-3m23 10 9 9" stroke="#d8ddbf" stroke-linecap="round"/>
+      </g>
+      <g class="field-ink"><g transform="translate(174 92) rotate(-12)" fill="#995638" stroke="#995638"><rect x="-31" y="-13" width="62" height="27" rx="3" stroke-width="2" fill="none"/><rect x="-28" y="-10" width="56" height="21" rx="1" stroke-width=".7" fill="none"/><text text-anchor="middle" y="5" font-size="13" letter-spacing="2" font-family="serif" stroke="none">已采集</text></g></g>
+    </svg>
+    <strong class="field-title" id="field-title">林间手记</strong><p class="field-caption" id="field-caption">嘘，一株小蘑菇刚刚冒头。</p>
+  </div>
+  <button class="field-skip" type="button" autofocus>跳过开场 ↗</button>
+</dialog>
+<script>
+(() => {
+    const intro = document.getElementById('field-intro');
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    // 无 JS / 不支持 dialog 时正文从不隐藏；直达章节也不拦路。
+    if (motion.matches || location.hash || typeof intro.showModal !== 'function') return;
+    let timer;
+    const finish = () => { if (intro.open) intro.close(); };
+    intro.querySelector('button').addEventListener('click', finish, {once:true});
+    intro.addEventListener('animationend', event => {
+        if (event.target === intro && event.animationName === 'forest-clear') finish();
+    });
+    intro.addEventListener('close', () => {
+        clearTimeout(timer);
+        motion.removeEventListener('change', finish);
+        window.removeEventListener('pagehide', finish);
+    }, {once:true});
+    motion.addEventListener('change', finish);
+    window.addEventListener('pagehide', finish, {once:true});
+    intro.showModal();
+    timer = setTimeout(finish, 2200); // 即便浏览器不派发 animationend 也能进站。
+})();
+</script>
+</body></html>
