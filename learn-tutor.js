@@ -1963,7 +1963,7 @@
 
         var wrap = el('div', 'lt-profile-body');
         wrap.appendChild(el('div', 'lt-panel-hint',
-            '老师会记住你讲过的每一道题（本机存储，不上传）。下次讲解时自动带上这些记忆——再遇到相近的题，老师会主动联系「上次我们讲过什么」。下面这一栏是你自己写的目标 / 弱点，老师每次都会看到。'));
+            '老师会记住你讲过的每一道题（本机存储，不上传）。下次讲解时自动带上这些记忆，再遇到相近的题时，老师会主动联系「上次我们讲过什么」。下面这一栏是你自己写的目标 / 弱点，老师每次都会看到。'));
 
         var noteLabel = el('div', 'lt-profile-note-label', icon('ri-edit-2-line') + ' 我的目标 / 弱点（老师每次讲解都会参考）');
         var noteTa = el('textarea', 'lt-profile-note');

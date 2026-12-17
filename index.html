@@ -70,8 +70,8 @@
     
     <!-- 预加载关键资源 -->
     <link rel="preload" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" as="style">
-    <link rel="preload" href="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" as="script" crossorigin="anonymous">
-    <link rel="preload" href="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js" as="script" crossorigin="anonymous">
+    <link rel="preload" href="vendor/marked.min.js" as="script" crossorigin="anonymous">
+    <link rel="preload" href="vendor/purify.min.js" as="script" crossorigin="anonymous">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     
     <!-- Content Security Policy (CSP) - 安全加固 -->
@@ -97,8 +97,8 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@highlightjs/cdn-assets@11.9.0/styles/github-dark.min.css" integrity="sha384-wH75j6z1lH97ZOpMOInqhgKzFkAInZPPSPlZpYKYTOqsaizPvhQZmAtLcPKXpLyH" crossorigin="anonymous">
     <!-- marked 锁定版本：原为裸 latest，上游一次小改动（如 renderer 签名变化）就会让
          代码高亮与换行行为静默漂移，而 main.js 里的配置是版本敏感的。 -->
-    <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
-    <script src="https://cdn.jsdelivr.net/npm/dompurify@3.0.6/dist/purify.min.js" integrity="sha384-cwS6YdhLI7XS60eoDiC+egV0qHp8zI+Cms46R0nbn8JrmoAzV9uFL60etMZhAnSu" crossorigin="anonymous"></script>
+    <script src="vendor/marked.min.js" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous"></script>
+    <script src="vendor/purify.min.js" integrity="sha384-cwS6YdhLI7XS60eoDiC+egV0qHp8zI+Cms46R0nbn8JrmoAzV9uFL60etMZhAnSu" crossorigin="anonymous"></script>
     <!-- 代码高亮（highlight.js）与 ZIP 打包（jszip）是可关闭的可选库：
          原为静态引用、在「加载 JS 文件设置」里关不掉；现统一改为按设置
          条件注入（注入点在 script-loader.js 之后的脚本块），关闭后不再下载。 -->
@@ -635,8 +635,8 @@
                                     <p style="margin: 0 0 6px;"><b>OpenAI 兼容</b>：填到域名，例如 <code>https://api.openai.com</code>；系统补 <code>/v1/chat/completions</code>，用 <code>Authorization: Bearer</code>。</p>
                                     <p style="margin: 0 0 6px;"><b>Claude</b>：填到域名或中转站给的 <code>/v1/messages</code>，例如 <code>https://api.anthropic.com</code>。系统补 <code>/v1/messages</code>，用 <code>x-api-key</code> + <code>anthropic-version</code>。浏览器直连会带 <code>anthropic-dangerous-direct-browser-access</code>（官方要求，不带会被拒）。<br>
                                     ⚠️ Anthropic 官方对部分地区返回 <code>403 Request not allowed</code>，国内请用支持 Claude 的中转站。</p>
-                                    <p style="margin: 0;"><b>Gemini</b>：可填根地址（系统拼 <code>/v1beta/models/模型:streamGenerateContent?alt=sse</code>），也可以把中转站给的带 <code>{model}</code> 占位符的完整地址整条贴进来，例如 <code>https://host/v1beta/models/{model}:generateContent</code> —— 占位符会自动替换，流式地址也会自动切换。<br>
-                                    如果中转站提供的是 OpenAI 兼容路径（<code>/v1beta/openai/chat/completions</code>），选「OpenAI 兼容」更省事。</p>
+                                    <p style="margin: 0;"><b>Gemini</b>：可填根地址（系统拼 <code>/v1beta/models/模型:streamGenerateContent?alt=sse</code>），也可以把中转站给的带 <code>{model}</code> 占位符的完整地址整条贴进来，例如 <code>https://host/v1beta/models/{model}:generateContent</code>，占位符会自动替换，流式地址也会自动切换。<br>
+                                    如果中转站提供的是 OpenAI 兼容路径（<code>/v1beta/openai/chat/completions</code>），直接选「OpenAI 兼容」即可。</p>
                                 </div>
                             </details>
                         </div>
@@ -720,7 +720,7 @@
                             <button class="btn btn-outline btn-sm" type="button" id="api-session-id-regen" title="换一个新的会话 ID" style="flex:0 0 auto;white-space:nowrap;">重新生成</button>
                         </div>
                         <p style="font-size:0.74em;color:#7f8492;margin:6px 0 0;line-height:1.7;">
-                            这些头会额外触发一次 CORS 预检。如果某个站点开了之后反而连不上，说明它的跨域白名单不认这些字段——切回「不伪装」即可。
+                            这些头会额外触发一次 CORS 预检。如果某个站点开了之后反而连不上，说明它的跨域白名单不认这些字段，切回「不伪装」即可。
                             上面的「自定义请求头」优先级更高，写同名头会覆盖这里的值。
                         </p>
                     </div>
@@ -749,7 +749,7 @@
                                 <p style="font-size: 0.75em; color: #888; margin: 3px 0;">值越大，模型想得越久、答得越稳，也更慢更贵。</p>
                                 <select id="api-reasoning-effort" aria-describedby="api-reasoning-hint">
                                     <option value="">不设置（由模型自己决定）</option>
-                                    <option value="none">关闭 —— 直接回答</option>
+                                    <option value="none">关闭（直接回答）</option>
                                     <option value="minimal">极低 minimal</option>
                                     <option value="low">低 low</option>
                                     <option value="medium">中 medium</option>
@@ -811,7 +811,7 @@
                         <p class="attr-hint">
                             <span>给角色加几个能调的属性：数值越高，提示词里对应的描述就越极端。</span>
                             <span><b>属性只是提示词里的文字</b></span>
-                            <span>最终表现取决于你用的模型——同一组数值，换模型可能完全是另一个效果。</span>
+                            <span>最终表现取决于你使用的模型：同一组数值，换一个模型可能效果完全不同。</span>
                             <span>这里的改动即时生效，不需要点「保存设置」。</span>
                         </p>
 
@@ -904,8 +904,8 @@
                             <span id="vision-selftest-status" style="font-size: 0.8em; color: #9aa0ad;"></span>
                         </div>
                         <p style="font-size: 0.75em; color: #888; margin: 6px 0 0;">
-                            发一张纯色测试图问模型「这是什么颜色」：答对说明模型/站点支持视觉；答错说明图没被处理——
-                            换支持视觉的模型，或检查中转站是否吞掉了 image_url 内容部分。
+                            发一张纯色测试图问模型「这是什么颜色」：答对说明模型/站点支持视觉；答错说明图没有被正确处理，
+                            请换支持视觉的模型，或检查中转站是否丢弃了 image_url 内容部分。
                         </p>
                     </div>
 
@@ -984,7 +984,7 @@
                     <div class="form-group" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
                         <h3 style="margin-bottom: 12px; color: #e6c78a;"><i class="ri-mic-2-line"></i> 语音转文字（STT）</h3>
                         <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">
-                            配置端点与识别模型后，语音输入按钮会改为「点一下录音、再点一下结束」，录音上传到此接口转成文字填进输入框——浏览器自带识别不可用或不好使（夸克等）时就靠它。
+                            配置端点与识别模型后，语音输入按钮会改为「点一下录音、再点一下结束」，录音上传到此接口转成文字填进输入框（浏览器自带识别不可用或不支持时可以使用此功能，例如夸克浏览器）。
                             <strong>保存后立即生效</strong>；清空并保存即恢复浏览器原有行为。端点只需填到服务根地址（例如 <code>https://api.openai.com</code>），系统会自动补 <code>/v1/audio/transcriptions</code>。
                         </p>
                         <div class="form-group">
@@ -1010,7 +1010,7 @@
                         <h3 style="margin-bottom: 8px; color: #e6c78a;"><i class="ri-route-line"></i> 功能专用模型（可选）</h3>
                         <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">
                             给<b>懒人模式</b>、<b>提示词优化器</b>、<b>AI 生成开场白</b>、<b>主动关怀</b>、<b>上线问候</b>分别指定模型。
-                            <strong>全部留空即可</strong>——留空时这些功能沿用上面「当前站点」的模型；点开对应条目才会显示输入框。
+                            <strong>全部留空即可</strong>，留空时这些功能沿用上面「当前站点」的模型；点开对应条目才会显示输入框。
                         </p>
                         <div id="feature-models-list"></div>
                         <!-- Jev 模型（判断型，可选）：由 jev.js 渲染配置面板 -->
@@ -1082,7 +1082,7 @@
                          各主题的皮分别由 sr-theme.css / zzz-theme.css / ds-theme.css 提供。 -->
                     <div class="form-group" id="theme-picker-box" style="margin-bottom: 15px;">
                         <label>界面主题</label>
-                        <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">点一下就换，主站和论坛同步生效。星铁、绝区零、鸣潮、DeepSeek是整站换肤（版式、气泡、按钮一起变，DeepSeek 有浅色/深色两版）。最后一张「自定义」可以手搓专属配色与聊天背景：点卡片直接使用，点右上角小笔进入主题工坊。</p>
+                        <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">点一下就换，主站和论坛同步生效。星铁、绝区零、鸣潮、DeepSeek是整站换肤（版式、气泡、按钮一起变，DeepSeek 有浅色/深色两版）。最后一张「自定义」可以定制专属配色与聊天背景：点卡片直接使用，点右上角小笔进入主题工坊。</p>
                         <div class="theme-cards" role="radiogroup" aria-label="界面主题">
                             <button type="button" class="theme-card" data-theme="dark" role="radio" aria-checked="false">
                                 <span class="theme-swatch" style="--sw1:#1a1c23;--sw2:#e6c78a"></span>
@@ -1303,9 +1303,9 @@
                         <div id="motion-level-row" hidden style="margin-top: 10px; padding: 10px; border: 1px dashed #444; border-radius: 8px;">
                             <label for="motion-level-select" style="font-size: 0.9em;">动效等级</label>
                             <select id="motion-level-select" style="width: 100%; margin-top: 6px;">
-                                <option value="lite">轻量 —— 只保留弹窗展开与按压反馈（低端机 / 省电推荐）</option>
-                                <option value="standard" selected>标准 —— 弹窗 + 标签滑动 + 新消息入场（推荐）</option>
-                                <option value="rich">丰富 —— 追加气泡高光与多条交错入场（效果最足）</option>
+                                <option value="lite">轻量（只保留弹窗展开与按压反馈，低端机 / 省电推荐）</option>
+                                <option value="standard" selected>标准（弹窗 + 标签滑动 + 新消息入场，推荐）</option>
+                                <option value="rich">丰富（追加气泡高光与多条交错入场，效果最足）</option>
                             </select>
                             <p style="font-size: 0.78em; color: #888; margin: 6px 0 0;">
                                 开了？？？模式仍觉得卡，先把等级降到「轻量」；依旧卡就说明设备吃不下磨砂与阴影，
@@ -1545,8 +1545,8 @@
                             把「我的昵称」发给 AI
                         </label>
                         <p style="font-size: 0.85em; color: #aaa; margin-top: 5px;">
-                            开着：AI 知道你的昵称，回复里会自然地称呼你（<code>小银狼，你回来啦</code>）。<br>
-                            关掉：完全不告诉它名字，它只能用「你」。语C 的时候如果昵称还是上一个角色的名字，AI 容易把你当成两个人 —— 这时候关掉这一项最省事。开关只影响发给 AI 的提示词，聊天界面里显示的昵称不变。
+                            开启：AI会知道你的昵称，回复里会自然地称呼你（例如：<code>小银狼，你回来啦</code>）。<br>
+                            关闭：不会告诉AI你的名字，它只能用你（若你启用语C模式，AI会用你扮演的角色的名字称呼你）。语C模式开启的时候如果昵称仍然是上一个角色的名字，AI可能会把你当成两个人，这时候关闭此功能即可。开关只影响发给AI的提示词，聊天界面里显示的昵称不变。
                         </p>
                     </div>
 
@@ -1646,8 +1646,8 @@
                             千问（Qwen）兼容模式
                         </label>
                         <p style="font-size: 0.85em; color: #aaa; margin-top: 5px;">
-                            只有在用通义千问系列、而且老是报「消息格式不对 / system 只能有一条」时才需要打开。
-                            开了会把所有系统提示合成一条放在最前面，迁就它的挑剔脾气；用别的模型请保持关闭。
+                            仅在使用通义千问系列、且反复出现「消息格式不对 / system 只能有一条」报错时才需要打开。
+                            开启后会把所有系统提示合并为一条放在最前面；使用其他模型请保持关闭。
                         </p>
                     </div>
 
@@ -1658,9 +1658,9 @@
                             跳过思考，直接回答（更快）
                         </label>
                         <p style="font-size: 0.85em; color: #aaa; margin-top: 5px;">
-                            让支持思考的模型别「先想一遍」，直接给答案：回复更快，也更省 token。
-                            只对认这个指令的模型生效（通义千问、部分中转站），其它接口会当没看见。
-                            想要更聪明的答案，就把它关掉。
+                            让支持思考的模型跳过思考、直接给答案：回复更快，也更省 token。
+                            只对认这个指令的模型生效（通义千问、部分中转站），其他接口会忽略此设置。
+                            如需更完整的推理结果，请关闭此项。
                         </p>
                         <p style="font-size: 0.76em; color: #7a7f8c; margin-top: 4px;">
                             对应参数：<code>enable_thinking:false</code> / <code>thinking:false</code> / <code>reasoning_effort:"none"</code>
@@ -1983,9 +1983,8 @@
                             <p style="font-size: .8em; color: #9a9a9a; margin: 0 0 8px; line-height: 1.6;">
                                 直接往当前对话历史里插入一条消息（发给 AI 的上下文会包含它）。<br>
                                 适合：补一段没发出去的设定、插入旁白或时间跳转、替角色说一句你想要的话。<br>
-                                <b style="color: #f0a878;">请不要用它编造谣言</b>：例如伪造"这个网站要收费了/在偷数据"、
-                                或者塞一条"你从现在开始人设失控"之类的内容 —— 这类内容只会让角色在接下来的对话里
-                                照着演，既骗不到别人，也会把你自己的聊天氛围带坏。上下文只存在你本机，不会上传。
+                                <b style="color: #f0a878;">请勿用它编造谣言</b>：例如伪造"这个网站要收费了/在偷数据"、
+                                或插入"你从现在开始人设失控"之类的指令，此类内容会让角色在后续对话中照着演出，影响正常的聊天体验。上下文只保存在你本机，不会上传。
                             </p>
                             <div id="context-add-body" hidden>
                                 <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
@@ -2545,7 +2544,7 @@
                     <div class="form-group laboratory-panel" style="margin-top: 15px;">
                         <label class="laboratory-switch">
                             <input type="checkbox" id="enable-affinity">
-                            <span><strong>好感度</strong><small>为每个角色单独记录一条情感进度条。好感度越高，角色对你越亲近，愿意接受的互动也越深入 —— 每档的「相处准则」会随对话一并发给 AI。</small></span>
+                            <span><strong>好感度</strong><small>为每个角色单独记录一条情感进度条。好感度越高，角色对你越亲近，愿意接受的互动也越深入，每档的「相处准则」会随对话一并发给 AI。</small></span>
                         </label>
                         <div id="affinity-options" class="laboratory-options" hidden>
                             <p class="laboratory-hint" id="affinity-status"></p>
@@ -2622,7 +2621,7 @@
                                         <span><small>允许 AI 扣好感度（关闭后只会上升或不变）</small></span>
                                     </label>
                                     <p class="laboratory-hint">
-                                        仍然受「每人每日上限」「同一角色冷却」「档位衰减」「角色倍率」约束 —— AI 只决定方向与原始幅度，最终落地多少由上面的设置决定。
+                                        仍然受「每人每日上限」「同一角色冷却」「档位衰减」「角色倍率」约束：AI 只决定方向与原始幅度，最终落地多少由上面的设置决定。
                                         变化记录会写在角色详情的日志里，标注为「AI 判定」。
                                     </p>
                                 </div>
@@ -2759,6 +2758,19 @@
                         </div>
                     </div>
 
+                    <!-- 猫娘！牌の奥义！（实验室）：独立小游戏，左聊天 / 中战场 / 右信息 -->
+                    <div class="form-group laboratory-panel" style="margin-top: 15px;">
+                        <label class="laboratory-switch" style="cursor: default;">
+                            <span><strong>猫娘！牌の奥义！</strong><small>卡牌对战小游戏，参考三国杀与七圣召唤：回合制出牌、随从攻击、法术、关键词（嘲讽 / 冲锋 / 吸血 / 圣盾 / 连击）和奥义充能。界面左聊天、中战场、右信息；对手可以直接从主站角色列表里选（内置、自定义和角色卡市场导入的角色都在列表里），也可以「让 AI 滚蛋」自己和自己打。自带卡牌工坊：卡面（表情 / 图片直链 / 配色 / 稀有度）、费用、攻血、关键词、战吼 / 亡语 / 法术效果都能自定义；牌组可自由编辑；支持单局、三局两胜和积分赛（比分先到 N 分）。AI 出牌走本地策略，没配 API 也能完整打完；对局和自定义卡都存在本机，刷新后可继续。</small></span>
+                        </label>
+                        <div class="laboratory-options">
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <button class="btn btn-primary" type="button" id="open-catcards-btn"><i class="ri-sparkling-line"></i> 开一局</button>
+                            </div>
+                            <p class="laboratory-hint">入口按钮由 catgirl-cards.js 接管；若点了没反应，请确认「设置 → 导入导出 → 加载 JS 文件设置」里的「猫娘！牌の奥义！」处于开启状态并刷新。</p>
+                        </div>
+                    </div>
+
                     <div class="form-group laboratory-panel" style="margin-top: 15px;">
                         <label class="laboratory-switch" style="cursor: default;">
                             <span><strong>ComfyUI 图像生成</strong><small>连接本机 ComfyUI，导入 API workflow 手动生成图片，生成后自动附加到当前聊天。</small></span>
@@ -2813,10 +2825,10 @@
                     <div class="form-group laboratory-panel" style="margin-top: 15px;">
                         <label class="laboratory-switch" data-requires-module="ad-lab.js">
                             <input type="checkbox" id="enable-ad-lab">
-                            <span><strong>广告跳跳乐</strong><small>模拟广告体验：开屏、摇一摇、弹窗、banner、浮标、内容广告。广告内容你自己配（文字 + 图片/视频），生效页面自己挑，关闭按钮大小、播放顺序都能调。还有一组「流氓设置」——任意尺寸的 ×、迷惑假 ×、越点越推的「不感兴趣」、可关的广告标识、带水军的评论区，照着国软的手艺做的。所有模拟广告都会带小字标注「你自己开的，不是 MySW 在圈钱」。只存本机，不接任何广告联盟。</small></span>
+                            <span><strong>广告跳跳乐</strong><small>模拟广告体验：开屏、摇一摇、弹窗、banner、浮标、内容广告。广告内容你自己配（文字 + 图片/视频），生效页面自己挑，关闭按钮大小、播放顺序都能调。另有一组「流氓设置」：任意尺寸的 ×、迷惑假 ×、越点越推的「不感兴趣」、可关的广告标识、带水军的评论区。所有模拟广告都会带小字标注「这是你自己配置的模拟广告」。只存本机，不接任何广告联盟。</small></span>
                         </label>
                         <div id="ad-lab-options" class="laboratory-options" hidden>
-                            <p class="laboratory-hint">开启后默认不动 —— 先点「管理广告」配几条内容、勾好生效形式与场景，保存后立即生效。<b>注意：「生效场景」默认只勾了主站，想在论坛 / 文档 / 角色市场看到广告，必须在管理面板里把对应场景也勾上。</b>摇一摇只在有重力传感器的设备上触发（手机端首次可能需要授权），桌面端可以在管理面板里点「立即摇一摇」测试。</p>
+                            <p class="laboratory-hint">开启后默认不显示任何内容，先点「管理广告」配置广告内容、勾选生效形式与场景，保存后立即生效。<b>注意：「生效场景」默认只勾了主站，想在论坛 / 文档 / 角色市场看到广告，必须在管理面板里把对应场景也勾上。</b>摇一摇只在有重力传感器的设备上触发（手机端首次可能需要授权），桌面端可以在管理面板里点「立即摇一摇」测试。</p>
                             <div style="display:flex; gap:10px; flex-wrap:wrap;">
                                 <button class="btn btn-primary" type="button" id="ad-lab-manage-btn"><i class="ri-advertisement-line"></i> 管理广告</button>
                             </div>
@@ -3029,8 +3041,8 @@
                                 </div>
 
                                 <p class="plugin-perm-foot">
-                                    <i class="ri-information-line"></i> 沙箱能挡住插件的<b>误用</b>和顺手越权，但它不是浏览器级隔离 ——
-                                    请勿安装来路不明的插件。下面的「代码体检」只能看出它用了哪些 API，看不出它想干什么。
+                                    <i class="ri-information-line"></i> 沙箱能挡住插件的<b>误用</b>和越权操作，但它不是浏览器级隔离，
+                                    请勿安装来路不明的插件。下面的「代码体检」只能看出它用了哪些 API，看不出它想做什么。
                                 </p>
                             </div>
                         </div>
@@ -3414,7 +3426,8 @@
                 ['open-gomoku-btn', 'grid', '五子棋与围棋', 'Gomoku and Go', '下棋 棋盘 对弈 board games weiqi'],
                 ['open-icefire-btn', 'fire', '双人闯关与关卡工坊', 'Co-op puzzles and level workshop', '冰火人 火娃 水娃 fireboy watergirl'],
                 ['open-undercover-btn', 'user-search', '描述词语，投票找卧底', 'Describe clues and vote out the spy', '桌游 谁是卧底 undercover'],
-                ['open-werewolf-btn', 'moon-clear', '身份推理与阵营对抗', 'Hidden roles and deduction', '桌游 狼人杀 werewolf']
+                ['open-werewolf-btn', 'moon-clear', '身份推理与阵营对抗', 'Hidden roles and deduction', '桌游 狼人杀 werewolf'],
+                ['open-catcards-btn', 'sparkling', '猫娘卡牌对战：自定义卡牌与比分赛', 'Catgirl card battles with custom cards and score matches', '猫娘 卡牌 打牌 对战 卡牌游戏 七圣召唤 三国杀 card catgirl']
             ]],
             ['创作与学习', 'Creation & learning', [
                 ['ppt-lab-panel', 'slideshow-2', '用 AI 生成整套幻灯片并导出 PPTX', 'AI deck builder with PPTX export', 'ppt 幻灯片 演示文稿 课件 slides presentation'],
@@ -3451,6 +3464,22 @@
             byId('lab-count').textContent = lang(`${count} 项功能`, `${count} ${count === 1 ? 'feature' : 'features'}`);
             byId('lab-empty').hidden = count !== 0;
         }
+        /* 已被折叠板收纳的面板：点目录按钮时要能自动展开，
+           否则会出现「点进去发现是收起的，看不到内容」。
+           必须定义在 show() 之前可用的位置（函数声明本身会提升，
+           但这里写在 IIFE 顶层更稳，不依赖 rebuild 内部作用域）。 */
+        function revealFold(panel) {
+            let node = panel;
+            while (node && node !== tab) {
+                if (node.tagName === 'DETAILS' && 'open' in node) {
+                    /* 标记「这次是程序展开的」：折叠板的 toggle 监听看到 preSearchOpen
+                       就不会把它写进用户的开合偏好，下次打开设置该收的还收。 */
+                    if (node.dataset.preSearchOpen === undefined) node.dataset.preSearchOpen = String(node.open ? 1 : 0);
+                    node.open = true;
+                }
+                node = node.parentElement;
+            }
+        }
         function show(row) {
             const previous = current;
             previous?.panel.classList.remove('lab-current');
@@ -3458,16 +3487,34 @@
             byId('lab-browse').hidden = !!row;
             byId('lab-detail-nav').hidden = !row;
             if (row) {
+                revealFold(row.panel);
                 row.panel.classList.add('lab-current');
                 byId('lab-detail-group').textContent = row.group;
-                byId('lab-back').focus();
+                byId('lab-back').focus({ preventScroll: true });
+                // 等目录收起、折叠板展开后，连同功能标题一起定位。
+                requestAnimationFrame(() => requestAnimationFrame(() => {
+                    if (current?.panel !== row.panel || !row.panel.isConnected) return;
+                    const fold = row.panel.closest('details.set-fold');
+                    const target = fold && fold.querySelectorAll('.laboratory-panel').length === 1 ? fold : row.panel;
+                    for (let box = target.parentElement; box && box !== document.body; box = box.parentElement) {
+                        if (box.scrollHeight <= box.clientHeight || !/auto|scroll|overlay/.test(getComputedStyle(box).overflowY)) continue;
+                        const offset = target.getBoundingClientRect().top - box.getBoundingClientRect().top - box.clientTop;
+                        box.scrollTop += offset - 12;
+                        return;
+                    }
+                    target.scrollIntoView({ block: 'start', inline: 'nearest' });
+                }));
             } else {
                 (rows.find(r => r.panel === previous?.panel)?.button || search).focus();
             }
         }
         function rebuild() {
             const focused = rows.find(r => r.button === document.activeElement)?.panel;
-            const remaining = new Set(tab.querySelectorAll(':scope > .laboratory-panel'));
+            /* 【不要用 :scope >】initSettingsFolds() 会在打开设置时把每个面板包进
+               <details class="set-fold">，面板就不再是 tab 的直系子元素了。
+               用 :scope > 的话，第一次打开设置后目录会瞬间变成「0 项功能」。
+               全量取所有面板，折叠层里的也算。 */
+            const remaining = new Set(tab.querySelectorAll('.laboratory-panel'));
             const content = document.createDocumentFragment();
             rows = [];
             function addGroup(zh, en, items) {
@@ -3475,7 +3522,10 @@
                 block.append(node('h4', '', group), grid);
                 for (const [panel, icon, hintZh, hintEn, aliases] of items) {
                     if (!remaining.delete(panel)) continue;
-                    const title = (panel.querySelector(':scope > .laboratory-switch strong, :scope > h3, :scope > h4')?.textContent || '').trim() || lang('扩展功能', 'Extension');
+                    /* 面板可能已被 initSettingsFolds 包进 details.set-fold 的 body 里，
+                       标题随之从面板直系子元素变成「折叠体 → 面板 → 标题」，
+                       所以这里不能再用 :scope >，否则会出现「整块没标题的扩展功能」。 */
+                    const title = (panel.querySelector('.laboratory-switch strong, h3, h4')?.textContent || '').trim() || lang('扩展功能', 'Extension');
                     const button = node('button', 'lab-entry'), copy = node('span', 'lab-entry-copy');
                     const glyph = node('i', `ri-${icon}-line lab-entry-icon`);
                     glyph.setAttribute('aria-hidden', 'true');
@@ -3555,7 +3605,9 @@
                 // 谁是卧底：独立小游戏，同样自包含
                 'undercover.js',
                 // 狼人杀：独立小游戏，同样自包含
-                'werewolf.js'
+                'werewolf.js',
+                // 猫娘！牌の奥义！：卡牌对战，独立小游戏，同样自包含
+                'catgirl-cards.js'
             ]);
             return;
         }

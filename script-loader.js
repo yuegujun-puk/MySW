@@ -170,6 +170,8 @@
           impact: '实验室的「狼人杀」入口失效。存档在本机，重新开启后可继续上一局。' },
         { file: 'undercover.js', name: '谁是卧底', group: '实验室', required: false,
           impact: '实验室的「谁是卧底」入口失效。存档在本机，重新开启后可继续上一局。' },
+        { file: 'catgirl-cards.js', name: '猫娘！牌の奥义！', group: '实验室', required: false,
+          impact: '实验室的「猫娘！牌の奥义！」卡牌对战入口失效。自定义卡牌、牌组与对局存档留在本机，不会被删除。' },
         { file: 'ad-lab.js', name: '广告跳跳乐', group: '实验室', required: false,
           impact: '实验室的模拟广告（开屏/弹窗/banner/浮标/内容广告）全部不再出现。关掉后论坛、文档、市场页也不会再有模拟广告。' },
         { file: 'fold-panels.js', name: '设置折叠板', group: '外观', required: false,
@@ -651,7 +653,7 @@
            逐条重复 17 遍黄字只会把可选功能淹掉。 */
         var lockMsg = '';
         if (st.locked && st.locked.core) {
-            lockMsg = st.pinned ? '这个开关就是面板自己 —— 关掉之后你就再也调不回来了，所以锁死。' : '';
+            lockMsg = st.pinned ? '这个开关就是设置面板本身，关闭后你将无法再调出此页面，因此已锁定。' : '';
         } else if (st.locked) {
             lockMsg = '已锁定：依赖的「' + st.locked.by.map(function (b) { return b.name; }).join('、')
                 + '」是关闭状态。先去把那一项打开、刷新页面，再回来调这个。';
@@ -695,8 +697,8 @@
             + '  <button type="button" class="btn btn-primary btn-sm" id="feat-refresh">立即刷新</button></div>'
             + '<details class="feat-core">'
             + '  <summary>核心功能 · ' + core.length + ' 项锁死</summary>'
-            + '  <p class="feat-core-note">这些是页面跑起来的地基（渲染、对话、设置读写、本面板）。'
-            + '关掉任何一项，站要么打不开要么没法再调回设置页，所以全部锁死 —— 列出来只是让你知道谁在干活。</p>'
+            + '  <p class="feat-core-note">这些是页面运行的基础模块（渲染、对话、设置读写、本面板）。'
+            + '关掉任何一项，站要么打不开要么没法再调回设置页，所以全部锁死，列出仅供参考。</p>'
             + core.map(featureRowHtml).join('')
             + '</details>';
 

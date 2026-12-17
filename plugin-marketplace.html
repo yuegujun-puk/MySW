@@ -1599,7 +1599,7 @@ body.light-theme.sr-theme { background-color: #ebe8e2; background-image: none; }
             如何安装
         </h2>
         <ol class="step-list">
-            <li><b>一键导入（推荐）</b>：先把 MySW 主站开在任意标签页，回到这里点卡片上的 <b>一键导入</b>。主站会弹出确认框，核对插件名与权限后点「导入」，插件就直接装好了 —— 不用下载、不用找文件。</li>
+            <li><b>一键导入（推荐）</b>：先把 MySW 主站开在任意标签页，回到这里点卡片上的 <b>一键导入</b>。主站会弹出确认框，核对插件名与权限后点「导入」，插件就直接装好了，无需下载文件。</li>
             <li>主站会立刻回执，本页会显示「已发送到主站，请切到主站标签页确认」。确认框里能看到来源、插件标识和它要的权限。</li>
             <li>主站没开或换了浏览器：本页会在 1.6 秒后自动改为下载 <kbd>.js</kbd>，之后按老办法装：<b>设置 → 插件 → 导入插件</b>，选择该文件。</li>
             <li>首次导入的市场插件默认<b>未启用</b>。在主站「设置 → 插件」开启所需权限和插件开关；覆盖导入会保留已有开关。</li>
@@ -3844,7 +3844,7 @@ MySWPlugins.register({
                     setImportBusy(btn, false);
                     setImportStatus(statusEl, '尚未收到结果。请先在主站检查插件列表；未安装时可重新导入。', 'warn');
                 }, 90000);
-                setImportStatus(statusEl, '已发送到主站 —— 切到主站标签页，在弹框里点「导入」就装好了', 'info');
+                setImportStatus(statusEl, '已发送到主站，请切到主站标签页，在弹框里点「导入」完成安装', 'info');
             },
             result: function (data) {
                 settled = true;

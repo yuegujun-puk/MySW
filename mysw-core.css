@@ -143,7 +143,9 @@
 	/* 实验室目录：只控制顶层面板，不改开关、配置区及脚本禁用提示的可见状态。 */
 	.lab-directory[hidden], .lab-directory [hidden],
 	#tab-laboratory.lab-global-search > .lab-directory,
-	#tab-laboratory.lab-index-ready:not(.lab-global-search) > .laboratory-panel:not(.lab-current) { display: none !important; }
+	/* 折叠初始化后面板不再是直接子元素，目录和详情都要过滤外层折叠板。 */
+#tab-laboratory.lab-index-ready:not(.lab-global-search) > .set-fold:has(.laboratory-panel):not(:has(.lab-current, #lab-directory)),
+#tab-laboratory.lab-index-ready:not(.lab-global-search) .laboratory-panel:not(.lab-current):not(:has(.lab-current)) { display: none !important; }
 	.lab-directory { color: var(--text-primary); }
 	.lab-directory-head, .lab-detail-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 	.lab-directory-head h3 { display: flex; align-items: center; gap: 8px; font-size: 1.1rem; }
@@ -4580,7 +4582,8 @@ input[type="file"].file-input-styled::file-selector-button:hover { background: r
     box-sizing: border-box;
     margin: 0;
     padding: 8px 12px;
-    max-height: 32vh;
+    /* 结果区高度封顶：再多行也只在这里面滚动，绝不把下面的三个按钮挤出弹窗 */
+    max-height: min(30vh, 168px);
     overflow-y: auto;
     overscroll-behavior: contain;
     display: block;
@@ -4589,6 +4592,9 @@ input[type="file"].file-input-styled::file-selector-button:hover { background: r
     background: rgba(255, 255, 255, .04);
     line-height: 1.7;
 }
+/* 带底部按钮的弹窗：footer 允许换行时，结果区在上一行、按钮组始终可见 */
+#ai-settings-modal .modal-footer { max-height: 62vh; overflow-y: auto; overflow-x: hidden; }
+#ai-settings-modal .modal-footer > div:last-child { flex-shrink: 0; }
 .test-result-inline:empty { display: none; }
 .test-result-inline.success { border-color: rgba(127, 199, 154, .45); }
 .test-result-inline.error { border-color: rgba(217, 138, 138, .45); }

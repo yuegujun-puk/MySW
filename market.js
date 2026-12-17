@@ -371,7 +371,7 @@
             links[id] = packName;
             writeJson(KEY_PACK_OF, links);
             ensureThreadEntry(id, '初始对话');
-            toast('已添加「' + (installed[id].name) + '」——回到短信即可开始对话');
+            toast('已添加「' + (installed[id].name) + '」，回到短信即可开始对话');
             renderTabCounts();
             renderMine();
             renderMarket();
@@ -909,7 +909,7 @@
             var body = presetBody(id);
             if (!body) {
                 $('market-modal-body').innerHTML = '<p class="market-empty">角色卡正文（character-packs/' + esc(card.pack || 'market')
-                    + '.js）没读到。请先确认部署里存在这个文件；文件在却读不到时，多半是浏览器缓存了旧版本——按 Ctrl+Shift+R 强制刷新，或清除本站缓存后重试。</p>';
+                    + '.js）没读到。请先确认部署里存在这个文件；文件在却读不到时，多半是浏览器缓存了旧版本，按 Ctrl+Shift+R 强制刷新，或清除本站缓存后重试。</p>';
                 return;
             }
             var tags = (card.tags || []).map(function (t) { return '<span class="market-tag">' + esc(t) + '</span>'; }).join('');
@@ -1403,7 +1403,7 @@
         toast('正在更新「' + name + '」…');
         updatePresetCard(id).then(function (result) {
             if (result.ok) {
-                toast('「' + name + '」已更新到 v' + result.to + '——回短信页刷新后生效');
+                toast('「' + name + '」已更新到 v' + result.to + '，回短信页刷新后生效');
                 refreshAfterUpdate();
                 return;
             }
