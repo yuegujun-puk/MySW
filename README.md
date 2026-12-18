@@ -8,7 +8,7 @@ No signup. No server. No telemetry. Your conversations and API keys never leave 
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-😾 [Tsundere catgirl](README.tsundere.md) · 😳 [Shy catgirl](README.shy.md) · 😼 [Mesugaki catgirl](README.mesugaki.md) · 🐧 [Stinky penguin](README.penguin.md)
+😾 [Tsundere catgirl](README.tsundere.md) · 😳 [Shy catgirl](README.shy.md) · 😼 [Mesugaki catgirl](README.mesugaki.md) · 🐧 [Stinky penguin](README.penguin.md) · 😺 [Qwen catgirl](README.qwen.md)
 
 [![License: by component](https://img.shields.io/badge/license-by_component-blue.svg)](LICENSE)
 [![No build step](https://img.shields.io/badge/build-none-brightgreen.svg)](#quick-start)

@@ -8,7 +8,7 @@
 
 [English](README.penguin.md) · [简体中文](README.penguin.zh-CN.md)
 
-[普通版 README](README.zh-CN.md) · [傲娇猫娘版](README.tsundere.zh-CN.md) · [娇羞猫娘版](README.shy.zh-CN.md) · [雌小鬼猫娘版](README.mesugaki.zh-CN.md)
+[普通版 README](README.zh-CN.md) · [傲娇猫娘版](README.tsundere.zh-CN.md) · [娇羞猫娘版](README.shy.zh-CN.md) · [雌小鬼猫娘版](README.mesugaki.zh-CN.md) · 😺 [猫娘 Qwen 版](README.qwen.zh-CN.md)
 
 [![分项授权，详见 LICENSE](https://img.shields.io/badge/license-by_component-blue.svg)](LICENSE)
 [![无需构建](https://img.shields.io/badge/build-none-brightgreen.svg)](#快速开始)
