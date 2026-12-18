@@ -8,7 +8,7 @@ No signup. No server. No telemetry. Your chats and API keys never leave your dev
 
 [English](README.penguin.md) · [简体中文](README.penguin.zh-CN.md)
 
-[Plain README](README.md) · [Tsundere catgirl](README.tsundere.md) · [Shy catgirl](README.shy.md) · [Mesugaki catgirl](README.mesugaki.md)
+[Plain README](README.md) · [Tsundere catgirl](README.tsundere.md) · [Shy catgirl](README.shy.md) · [Mesugaki catgirl](README.mesugaki.md) · 😺 [Qwen catgirl](README.qwen.md)
 
 [![License: by component](https://img.shields.io/badge/license-by_component-blue.svg)](LICENSE)
 [![No build step](https://img.shields.io/badge/build-none-brightgreen.svg)](#quick-start)
