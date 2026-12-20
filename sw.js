@@ -8,8 +8,8 @@
 // 逐版本的变更记录不再写进代码（此前堆了 126 条、占了本文件八成篇幅）。
 // Cache Storage 是同源共享的；无法确定归属的旧版无 scope 缓存不自动删除。
 const CACHE_PREFIX = 'mysw:' + encodeURIComponent(new URL('./', self.location.href).pathname) + ':';
-const STATIC_CACHE = CACHE_PREFIX + 'static-v291';
-const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v283';
+const STATIC_CACHE = CACHE_PREFIX + 'static-v292';
+const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v284';
 async function matchAsset(request) {
   return await caches.match(request, {cacheName: DYNAMIC_CACHE}) || caches.match(request, {cacheName: STATIC_CACHE});
 }

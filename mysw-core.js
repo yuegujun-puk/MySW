@@ -24447,7 +24447,9 @@ ${stickerListText}
              node = { id, parentId, parts: [ {role, text, reasoning, ts, files:[{name,isImage,path,dataUrl}]} ] }
            线性化规则：
              · 主线 = 顺着 current_message_id 往上回溯（老格式没这个字段，退回「最晚的那条叶子」）
-             · 被重新生成 / 改掉的旧版本不再丢，合成一条带【另一版本】标记的消息插回原位
+             · 被重新生成 / 改掉的旧版本不再丢，也不再混进主线当【另一版本】消息：
+               每一版旧回答 / 旧提问各拆成一条独立分支（前缀复制到分叉点，后面接它自己的追问），
+               分支名带上原对话标题。这样旧版本还能翻到、能接着聊，主线上下文又不会被污染。
            ============================================================ */
         const DS_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
 
@@ -24699,11 +24701,100 @@ ${stickerListText}
             };
         }
 
-        /* 把一棵 mapping 树 / 一段会话转成站内消息数组（保留给插件与调试用的老入口） */
+        /* 把一棵 mapping 树 / 一段会话转成站内消息数组（保留给插件与调试用的老入口；
+           这里的「旧版本」仍是【另一版本】内联消息，导入流程已改用下面的 dsBuildThreads） */
         function dsConversationToMessages(convOrRaw, keepThink, includeBranches) {
             const conv = (convOrRaw && Array.isArray(convOrRaw.nodes)) ? convOrRaw : dsNormalizeConv(convOrRaw);
             if (!conv) return { messages: [], branchCount: 0 };
             return dsBuildMessages(conv.nodes, conv.currentId, { keepThink, includeBranches });
+        }
+
+        /* 单个节点 → 站内消息（图片单独成一条；附件只留文件名）。
+           和 dsBuildMessages 里的口径保持一致，保证两种出口导出来的内容一样。 */
+        function dsNodeMessages(node, keepThink) {
+            const out = [];
+            node.parts.forEach(p => {
+                const names = [];
+                (p.files || []).forEach(f => {
+                    if (f.isImage && f.dataUrl) out.push({ role: p.role, type: 'image', text: '', dataUrl: f.dataUrl, ts: p.ts });
+                    else if (f.name) names.push(f.name);
+                });
+                const body = String(p.text || '').trim();
+                const tail = names.length ? names.map(n => '[附件] ' + n + '（导出包里没有这个文件，只留了文件名）').join('\n') : '';
+                const text = [body, tail].filter(Boolean).join('\n\n');
+                if (!text) return;
+                out.push({
+                    role: p.role,
+                    type: 'text',
+                    text,
+                    reasoning: keepThink ? String(p.reasoning || '') : '',
+                    ts: p.ts
+                });
+            });
+            return out;
+        }
+
+        /* 一棵对话树 → 一条主线 + 若干条独立分支。
+           为什么要拆分支：以前把旧版本压成一条【另一版本】消息塞回原位，
+           整段历史都进同一个上下文，AI 会把「另一版本」也当成真的对话往下接，说话就变得很怪。
+           拆开之后主线干干净净，旧版本各自成一条分支，还能点进去接着聊。
+
+           每条分支的内容 = 分叉点之前的前缀（浅拷贝，和母分支同 id 同时间戳，分支管理才认得出分叉点）
+                          + 这一版旧回答 / 旧提问以及它后面的追问。
+           返回 threads[0] 恒为主线，其余分支的 parentIndex 一定小于自己的下标（父一定先于子）。 */
+        function dsBuildThreads(nodes, currentId, opts) {
+            const o = opts || {};
+            const keepThink = o.keepThink !== false;
+            const includeBranches = o.includeBranches !== false;
+            const index = dsIndexNodes(nodes);
+            const chain = dsMainChain(nodes, index, currentId);
+            const onChain = new Set(chain.map(n => n.id));
+            const visited = new Set(onChain);
+            const kids = index.kids;
+
+            const threads = [{ parentIndex: -1, forkIndex: 0, kind: 'main', messages: [] }];
+            const main = threads[0];
+            const forkAt = new Map();
+            chain.forEach(n => {
+                main.messages.push(...dsNodeMessages(n, keepThink));
+                forkAt.set(n.id, main.messages.length);
+            });
+
+            if (includeBranches) {
+                const pushBranch = (root, parentIndex, forkIndex) => {
+                    const parent = threads[parentIndex];
+                    const rootRole = (root.parts[0] && root.parts[0].role) || 'other';
+                    const t = {
+                        parentIndex,
+                        forkIndex,
+                        kind: rootRole === 'mine' ? 'edit' : 'regen',
+                        rootRole,
+                        ts: dsNodeTs(root),
+                        messages: parent.messages.slice(0, forkIndex)
+                    };
+                    threads.push(t);
+                    const myIndex = threads.length - 1;
+                    let cur = root;
+                    while (cur && !visited.has(cur.id)) {
+                        visited.add(cur.id);
+                        t.messages.push(...dsNodeMessages(cur, keepThink));
+                        const ks = (kids.get(cur.id) || []).filter(k => !visited.has(k.id));
+                        if (!ks.length) break;
+                        // 同一处重新生成过多次：最后一版接着往下走，其余各开一条分支
+                        const next = ks[ks.length - 1];
+                        const fork = t.messages.length;
+                        ks.slice(0, -1).forEach(sib => pushBranch(sib, myIndex, fork));
+                        cur = next;
+                    }
+                };
+                chain.forEach(n => {
+                    (kids.get(n.id) || []).forEach(k => {
+                        if (onChain.has(k.id) || visited.has(k.id)) return;
+                        pushBranch(k, 0, forkAt.get(n.id));
+                    });
+                });
+            }
+            return { threads, branchCount: threads.length - 1 };
         }
 
         /* 图片字节 → dataURL：优先走站内 compressImageDataUrl（尊重「不压缩图片」设置），失败退回原始字节 */
@@ -24828,6 +24919,11 @@ ${stickerListText}
             open: (file) => openDeepSeekImportDialog(file),
             pickMainPath: dsPickMainPath,
             toMessages: dsConversationToMessages,
+            toThreads: (convOrRaw, keepThink, includeBranches) => {
+                const conv = (convOrRaw && Array.isArray(convOrRaw.nodes)) ? convOrRaw : dsNormalizeConv(convOrRaw);
+                if (!conv) return { threads: [], branchCount: 0 };
+                return dsBuildThreads(conv.nodes, conv.currentId, { keepThink, includeBranches });
+            },
             write: writeDeepSeekConversations
         };
 
@@ -24837,14 +24933,16 @@ ${stickerListText}
             showToast('正在读取导出包…', 'ri-loader-4-line');
             dsReadZipOrJson(file).then(pack => {
                 const convs = pack.conversations.map(c => {
-                    const info = dsConversationToMessages(c, false, false);
+                    // 预览只数主线（旧版本另存成分支，不算进这段对话的条数）
+                    const built = dsBuildThreads(c.nodes, c.currentId, { keepThink: false, includeBranches: true });
+                    const mainMsgs = built.threads[0] ? built.threads[0].messages : [];
                     return {
                         id: c.id || '',
                         title: c.title || '未命名对话',
                         updatedAt: c.updatedAt || 0,
-                        count: info.messages.filter(m => m.type !== 'image').length,
-                        imageCount: info.messages.filter(m => m.type === 'image').length,
-                        branchCount: c.extraCount || 0,
+                        count: mainMsgs.filter(m => m.type !== 'image').length,
+                        imageCount: mainMsgs.filter(m => m.type === 'image').length,
+                        branchCount: built.branchCount,
                         conv: c
                     };
                 }).filter(c => c.count > 0 || c.imageCount > 0)
@@ -24880,15 +24978,16 @@ ${stickerListText}
                     </div>
                     <div class="tci-body">
                         <p class="tci-tip">
-                            共解析出 <b style="color:#e6c78a;">${convs.length}</b> 段对话、${convs.reduce((s, c) => s + c.count, 0)} 条消息${totalImages ? `、<b style="color:#e6c78a;">${totalImages}</b> 张图片` : ''}。
+                            共解析出 <b style="color:#e6c78a;">${convs.length}</b> 段对话、${convs.reduce((s, c) => s + c.count, 0)} 条消息${totalImages ? `、<b style="color:#e6c78a;">${totalImages}</b> 张图片` : ''}${totalBranch ? `、<b style="color:#e6c78a;">${totalBranch}</b> 个旧版本分支` : ''}。
                             每段对话会变成一条独立的对话记录；用户的提问记成「我」，回答记成角色。
+                            被重新生成 / 改掉的旧版本不会塞进主线，而是各自拆成一条<b>分支</b>（名字带原对话标题），免得 AI 把旧版本也当成上下文。
                             导出包里的账号信息（邮箱等）不会被读取。
                             ${fileStats.missing || fileStats.skipped ? `<br>有 ${fileStats.missing + fileStats.skipped} 个图片/附件在导出包里没有文件本体，只能保留文件名。` : ''}
                         </p>
                         <div class="tci-row" style="margin-top:0;margin-bottom:8px;flex-wrap:wrap;gap:14px;">
                             <label><input type="checkbox" id="dsi-all" checked> 全选</label>
                             <label><input type="checkbox" id="dsi-think" checked> 保留思考过程（「已深度思考」内容，显示在回复上方）</label>
-                            <label title="重新生成会留下多版回答，修改提问也会留下旧提问。勾上就把它们一并导入，标成【另一版本】插在原位。"><input type="checkbox" id="dsi-branch" checked> 保留被重新生成 / 改掉的旧版本${totalBranch ? `（共 ${totalBranch} 条）` : ''}</label>
+                            <label title="重新生成会留下多版回答，修改提问也会留下旧提问。勾上就把它们各自存成一条分支（名字是「原对话标题 · 修改前的提问 / 重新生成前的回答」，前缀复制到分叉点），主线里不会混进旧版本。不勾就只导主线。"><input type="checkbox" id="dsi-branch" checked> 把被重新生成 / 改掉的旧版本另存为分支${totalBranch ? `（共 ${totalBranch} 个）` : ''}</label>
                         </div>
                         <div class="tci-prev" id="dsi-list" style="max-height:38vh;">
                             ${convs.map((c, i) => `
@@ -24896,7 +24995,7 @@ ${stickerListText}
                                     <input type="checkbox" data-dsi-conv="${i}" checked style="width:15px;height:15px;accent-color:#e6c78a;flex:0 0 auto;">
                                     <span style="flex:1;min-width:0;">
                                         <span style="display:block;color:#dcdce0;font-size:.82rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.title)}</span>
-                                        <span style="display:block;color:#8b90a0;font-size:.72rem;margin-top:2px;">${escapeHtml(new Date(c.updatedAt || Date.now()).toLocaleString())} · ${c.count} 条${c.imageCount ? ` · ${c.imageCount} 张图片` : ''}${c.branchCount ? ` · 含 ${c.branchCount} 条旧版本` : ''}</span>
+                                        <span style="display:block;color:#8b90a0;font-size:.72rem;margin-top:2px;">${escapeHtml(new Date(c.updatedAt || Date.now()).toLocaleString())} · ${c.count} 条${c.imageCount ? ` · ${c.imageCount} 张图片` : ''}${c.branchCount ? ` · 含 ${c.branchCount} 个旧版本分支` : ''}</span>
                                     </span>
                                 </label>`).join('')}
                         </div>
@@ -24942,7 +25041,7 @@ ${stickerListText}
                 try {
                     const result = writeDeepSeekConversations(picked, target, { keepThink, includeBranches });
                     close();
-                    showToast(`已导入 ${result.convs} 段对话 / ${result.msgs} 条消息${result.images ? ` / ${result.images} 张图片` : ''}`, 'ri-check-line');
+                    showToast(`已导入 ${result.convs} 段对话 / ${result.msgs} 条消息${result.branches ? ` / ${result.branches} 个旧版本分支` : ''}${result.images ? ` / ${result.images} 张图片` : ''}`, 'ri-check-line');
                     if (result.friendId && result.friendId !== currentFriendId) {
                         try { switchFriend(result.friendId); } catch (e) { }
                     }
@@ -24984,27 +25083,30 @@ ${stickerListText}
 
             const existingNames = new Set(fd.threads.map(t => String(t.name || '')));
             let nextThreadId = Math.max(0, ...fd.threads.map(t => Number(t.id) || 0)) + 1;
-            let totalMsgs = 0, totalConvs = 0, totalImages = 0;
+            let totalMsgs = 0, totalConvs = 0, totalImages = 0, totalBranches = 0;
+            let lastMainThreadId = null;
 
-            convs.forEach(conv => {
-                const { messages } = dsConversationToMessages(conv.conv || conv.raw || conv, o.keepThink, o.includeBranches);
-                if (!messages.length) return;
-                let name = conv.title || 'DeepSeek 对话';
+            // 重名就加 (2)(3)…；主线、分支共用一张占位表，分支名不会撞上别的对话
+            const uniqueName = (raw) => {
+                let name = String(raw || 'DeepSeek 对话').trim() || 'DeepSeek 对话';
                 if (existingNames.has(name)) {
                     let n = 2;
                     while (existingNames.has(`${name} (${n})`)) n++;
                     name = `${name} (${n})`;
                 }
                 existingNames.add(name);
+                return name;
+            };
 
+            // 原始消息 → 站内消息（分配新 id；时间戳保持单调，倒序会让列表跳来跳去）
+            const toStored = (rawList, startTs) => {
                 const used = new Set();
-                let prevTs = 0;
-                const out = messages.map(m => {
+                let prevTs = startTs || 0;
+                return rawList.map(m => {
                     let id = getNextMessageId();
                     let guard = 0;
                     while (used.has(String(id)) && guard++ < 800) id = getNextMessageId();
                     used.add(String(id));
-                    // 时间戳保持单调：分支合并后顺序可能与原时间交错，倒序会让列表跳来跳去
                     let ts = Number(m.ts) || 0;
                     if (!ts || ts <= prevTs) ts = prevTs + 1000;
                     prevTs = ts;
@@ -25020,21 +25122,64 @@ ${stickerListText}
                     if (!isImage && m.reasoning) msg.reasoning = m.reasoning;
                     return msg;
                 }).filter(m => m.type === 'image' ? !!m.content : !!String(m.content || '').trim());
-                if (!out.length) return;
-                totalImages += out.filter(m => m.type === 'image').length;
-                const lastTs = out.length ? out[out.length - 1].timestamp : Date.now();
-                fd.threads.push({ id: nextThreadId++, name: name.slice(0, 60), messages: out, lastActive: lastTs });
-                totalMsgs += out.length;
-                totalConvs++;
+            };
+
+            convs.forEach(conv => {
+                const raw = conv.conv || conv.raw || conv;
+                const title = String(conv.title || raw?.title || 'DeepSeek 对话').trim() || 'DeepSeek 对话';
+                const built = dsBuildThreads(raw?.nodes || [], raw?.currentId || null, {
+                    keepThink: o.keepThink,
+                    includeBranches: o.includeBranches
+                });
+                // 与 dsBuildThreads 的 threads 下标一一对应；没内容的线程记 null，子分支跟着跳过
+                const made = [];
+                built.threads.forEach((t, i) => {
+                    const parent = t.parentIndex >= 0 ? made[t.parentIndex] : null;
+                    if (t.parentIndex >= 0 && !parent) { made.push(null); return; }
+                    // 分支前缀沿用母分支已经落库的那几条（同一批 id / 时间戳），
+                    // 分支管理面板靠它认出「分叉于第 N 条」
+                    const prefix = parent ? parent.messages.slice(0, t.forkIndex).map(m => ({ ...m })) : [];
+                    const own = toStored(t.messages.slice(t.forkIndex), prefix.length ? prefix[prefix.length - 1].timestamp : 0);
+                    if (!own.length) { made.push(null); return; }
+                    const messages = prefix.concat(own);
+                    const isBranch = t.parentIndex >= 0;
+                    // 分支名带上原对话标题：一眼看出它是从哪段对话分出来的。
+                    // 标题太长时先截标题、保住后面的「· 修改前的提问」，别把关键信息切没了。
+                    const suffix = t.kind === 'edit' ? '修改前的提问' : (t.kind === 'regen' ? '重新生成前的回答' : '分支');
+                    const rawName = isBranch
+                        ? `${title.slice(0, Math.max(8, 60 - suffix.length - 3))} · ${suffix}`
+                        : title.slice(0, 60);
+                    const thread = {
+                        id: nextThreadId++,
+                        name: uniqueName(rawName),
+                        messages,
+                        lastActive: messages[messages.length - 1].timestamp,
+                        importedFrom: 'deepseek'
+                    };
+                    if (isBranch) {
+                        thread.parentThreadId = parent.id;
+                        thread.parentMessageId = prefix.length ? prefix[prefix.length - 1].id : null;
+                        thread.branchOf = title;          // 来自哪段对话（分支管理 / 导出时用得上）
+                        thread.branchKind = t.kind;       // edit = 改过提问，regen = 重新生成
+                        totalBranches++;
+                    } else {
+                        lastMainThreadId = thread.id;
+                        totalConvs++;
+                    }
+                    fd.threads.push(thread);
+                    made.push(thread);
+                    totalMsgs += messages.length;
+                    totalImages += messages.filter(m => m.type === 'image').length;
+                });
             });
 
             if (!fd.threads.length) throw new Error('没有可写入的对话');
-            // 指向最后导入的那条，用户点进来直接看到内容
-            fd.currentThreadId = fd.threads[fd.threads.length - 1].id;
+            // 指向最后导入的那条主线：分支排在主线后面，别让用户一进来落在某个旧版本上
+            fd.currentThreadId = lastMainThreadId != null ? lastMainThreadId : fd.threads[fd.threads.length - 1].id;
             try { saveThreadManager(); } catch (e) { }
             try { if (fid === currentFriendId) renderMessages(fid); } catch (e) { }
             try { renderFriendList(); } catch (e) { }
-            return { convs: totalConvs, msgs: totalMsgs, images: totalImages, friendId: fid };
+            return { convs: totalConvs, msgs: totalMsgs, images: totalImages, branches: totalBranches, friendId: fid };
         }
 
         // 导入单个角色聊天记录功能
