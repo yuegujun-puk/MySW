@@ -128,14 +128,19 @@
     })();
     </script>
 
+    <!-- 自定义主题仓库（多套）：主站 / 论坛 / Code 工作台 / 图片工作室共用，必须先于 mysw-core.js 加载 -->
+    <script src="theme-store.js"></script>
     <link rel="stylesheet" href="mysw-core.css">
     <!-- 星铁主题（星穹列车风格，视觉规范取自 sr-message-maker）：
          必须排在 mysw-core.css 之后，同特异性下后者胜出。
          themeMode='sr' 时 body 同时挂 light-theme + sr-theme。 -->
     <link rel="stylesheet" href="sr-theme.css">
     <!-- 绝区零主题（新艾利都 · 绳网风格，只有深色版）：
-         同样排在 mysw-core.css 之后；themeMode='zzz' 时 body 挂 zzz-theme。 -->
+         同样排在 mysw-core.css 之后；themeMode='zzz' 时 body 挂 zzz-theme。
+         zzz-old-theme.css 是改版前的旧版皮肤，themeMode='zzz-old' 时挂 zzz-old-theme；
+         两份样式互不干扰，设置里可以随时切回旧观感。 -->
     <link rel="stylesheet" href="zzz-theme.css">
+    <link rel="stylesheet" href="zzz-old-theme.css">
     <link rel="stylesheet" href="wuwa-theme.css">
     <!-- DeepSeek 网页版主题（配色与几何取自官方开源的 chat-demo）：
          浅色 themeMode='ds' → body.ds-theme；深色 themeMode='ds-dark' → body.ds-theme.ds-dark-theme。
@@ -440,9 +445,14 @@
                     <h2>今天想聊点什么？</h2>
                     <p>直接提问，或告诉 AI 你希望它扮演谁。</p>
                 </div>
+                <div id="fc-stickers" class="fc-stickers" role="dialog" aria-label="表情包" hidden></div>
                 <form id="fc-form">
+                    <div id="fc-pending" class="fc-pending" hidden></div>
                     <textarea id="fc-input" rows="2" aria-label="输入消息" placeholder="输入消息…" enterkeyhint="send"></textarea>
                     <div class="fc-actions">
+                        <button id="fc-emoji" type="button" aria-label="表情包" title="表情包"><i class="ri-emotion-happy-line" aria-hidden="true"></i> <span>表情</span></button>
+                        <button id="fc-upload" type="button" aria-label="上传图片或文件" title="上传图片或文件"><i class="ri-attachment-2" aria-hidden="true"></i> <span>上传</span></button>
+                        <input type="file" id="fc-file" multiple hidden accept="image/*,.txt,.md,.markdown,.json,.csv,.log,.js,.ts,.jsx,.tsx,.py,.html,.css,.xml,.yaml,.yml,.ini,.conf">
                         <button id="fc-persona" type="button"><i class="ri-quill-pen-line" aria-hidden="true"></i> <span id="fc-prompt-label">对话设定</span></button>
                         <button id="fc-delete" type="button" aria-label="删除本次对话" title="删除本次对话" hidden><i class="ri-delete-bin-line" aria-hidden="true"></i></button>
                         <button id="fc-send" class="fc-primary" type="submit" disabled><i class="ri-arrow-up-line" aria-hidden="true"></i> 发送</button>
@@ -615,8 +625,12 @@
                     </div>
                     <div class="form-group">
                         <label for="api-url">API 调用地址</label>
-                        <p style="font-size: 0.8em; color: #888; margin-bottom: 5px;">系统将自动补全 <code>/v1/chat/completions</code> 后缀。修改后点「保存设置」会写回当前站点。<br>💡 本地部署模型（Ollama / LM Studio / llama.cpp 等）地址填 <code>http://127.0.0.1:端口/v1</code>，<b>API Key 可留空</b>，系统会自动跳过 Key 校验。</p>
+                        <p style="font-size: 0.8em; color: #888; margin-bottom: 5px;">系统会按协议自动补全请求路径，但<b>不会改写你填的地址</b>。修改后点「保存设置」会写回当前站点。<br>💡 本地部署模型（Ollama / LM Studio / llama.cpp 等）地址填 <code>http://127.0.0.1:端口/v1</code>，<b>API Key 可留空</b>，系统会自动跳过 Key 校验。</p>
                         <input type="text" id="api-url" placeholder="https://api.openai.com 或 http://127.0.0.1:11434/v1（本地模型）">
+                        <div id="api-url-preview" class="api-url-preview" hidden>
+                            <span class="api-url-preview-label" data-i18n="api.previewLabel">实际请求</span>
+                            <code id="api-url-preview-code"></code>
+                        </div>
                         <div style="margin-top: 10px;">
                             <label for="api-protocol" style="font-size: 0.85em;">接口协议</label>
                             <select id="api-protocol" aria-describedby="api-protocol-hint">
@@ -644,6 +658,29 @@
                             <button class="btn btn-outline btn-sm" type="button" id="local-model-ollama-btn" title="一键填入 Ollama 本地服务地址（默认端口 11434）"><i class="ri-cpu-line"></i> Ollama (11434)</button>
                             <button class="btn btn-outline btn-sm" type="button" id="local-model-lmstudio-btn" title="一键填入 LM Studio 本地服务地址（默认端口 1234）"><i class="ri-cpu-line"></i> LM Studio (1234)</button>
                             <button class="btn btn-outline btn-sm" type="button" id="local-model-llamacpp-btn" title="一键填入 llama.cpp server 地址（默认端口 8080）"><i class="ri-cpu-line"></i> llama.cpp (8080)</button>
+                        </div>
+                        <div id="local-net-card" class="local-net-card" hidden>
+                            <div class="local-net-head">
+                                <i class="ri-lan-connection-line" aria-hidden="true"></i>
+                                <b data-i18n="api.local.title">本地模型接入</b>
+                                <span id="local-net-badge" class="local-net-badge" hidden></span>
+                            </div>
+                            <p id="local-net-text" class="local-net-text"></p>
+                            <div class="local-net-actions">
+                                <button class="btn btn-outline btn-sm" type="button" id="local-net-check-btn"><i class="ri-shield-check-line"></i> <span data-i18n="api.local.checkBtn">检查权限并探测</span></button>
+                                <span id="local-net-status" class="local-net-status" role="status"></span>
+                            </div>
+                            <details class="local-net-steps">
+                                <summary>Chrome 提示连不上 127.0.0.1 怎么办？</summary>
+                                <ol>
+                                    <li>点地址栏左侧的图标（锁或调节图标）→「网站设置」。</li>
+                                    <li>找到「本地网络访问」（Local network access）→ 选「允许」。</li>
+                                    <li>回到本页刷新，再点上面的「检查权限并探测」。</li>
+                                    <li>Chrome 138–141 默认不拦，开了 <code>chrome://flags/#local-network-access-check</code> 才会拦；Chrome 142 起默认就会先问一次。</li>
+                                    <li>在响应里补 <code>Access-Control-Allow-Private-Network: true</code> 没用：旧的 PNA 已经停摆，现在只认用户授权。</li>
+                                    <li>不想授权也行：把本站用 HTTP 打开（<code>http://localhost</code> 或局域网地址），本机页面不需要这个权限。</li>
+                                </ol>
+                            </details>
                         </div>
                     </div>
                     <div class="form-group">
@@ -1082,7 +1119,7 @@
                          各主题的皮分别由 sr-theme.css / zzz-theme.css / ds-theme.css 提供。 -->
                     <div class="form-group" id="theme-picker-box" style="margin-bottom: 15px;">
                         <label>界面主题</label>
-                        <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">点一下就换，主站和论坛同步生效。星铁、绝区零、鸣潮、DeepSeek是整站换肤（版式、气泡、按钮一起变，DeepSeek 有浅色/深色两版）。最后一张「自定义」可以定制专属配色与聊天背景：点卡片直接使用，点右上角小笔进入主题工坊。</p>
+                        <p style="font-size: 0.8em; color: #888; margin-bottom: 10px;">点一下就换，主站和论坛同步生效。星铁、绝区零（含旧版）、鸣潮、DeepSeek是整站换肤（版式、气泡、按钮一起变，DeepSeek 有浅色/深色两版）。最后一张「自定义」可以定制专属配色、聊天背景和界面贴纸：点卡片使用当前自定义主题，点右上角小笔进入主题工坊；下面还能存好几套自定义主题随时切换。</p>
                         <div class="theme-cards" role="radiogroup" aria-label="界面主题">
                             <button type="button" class="theme-card" data-theme="dark" role="radio" aria-checked="false">
                                 <span class="theme-swatch" style="--sw1:#1a1c23;--sw2:#e6c78a"></span>
@@ -1101,8 +1138,12 @@
                                 <b>星铁·深</b><small>星空 + 深窗</small>
                             </button>
                             <button type="button" class="theme-card" data-theme="zzz" role="radio" aria-checked="false">
+                                <span class="theme-swatch" style="--sw1:#0e0e0e;--sw2:#ffea00"></span>
+                                <b>绝区零</b><small>绳网·荧光黄</small>
+                            </button>
+                            <button type="button" class="theme-card" data-theme="zzz-old" role="radio" aria-checked="false">
                                 <span class="theme-swatch" style="--sw1:#0e0e10;--sw2:#aed437"></span>
-                                <b>绝区零</b><small>绳网·深色</small>
+                                <b>绝区零·旧</b><small>初版·荧光绿</small>
                             </button>
                             <button type="button" class="theme-card" data-theme="wuwa" role="radio" aria-checked="false">
                                 <span class="theme-swatch" style="--sw1:#393c4b;--sw2:#eddaa1"></span>
@@ -1122,6 +1163,8 @@
                                 <span class="theme-card-edit" id="custom-theme-edit" title="打开主题工坊" role="button" aria-label="打开主题工坊"><i class="ri-edit-line"></i></span>
                             </button>
                         </div>
+                        <!-- 我的自定义主题：由 mysw-core.js 的 renderCustomThemeStrip() 动态渲染（多套可切换） -->
+                        <div id="custom-theme-strip"></div>
                     </div>
                     <div class="form-group">
                         <label for="accent-color-picker">自定义主题色</label>

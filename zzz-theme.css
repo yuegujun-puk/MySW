@@ -1,18 +1,64 @@
 /**
  * zzz-theme.css — 绝区零主题（新艾利都 · 短信 / 绳网），仅深色
  *
- * 配色按游戏内截图逐像素取样：
- *   · 底：#000~#303030 中性灰阶梯，不掺色相
- *   · 我方气泡 #2050d8 —— 蓝只用于气泡与懒人选项框；按钮 / 输入框 / 发送键
- *     都是黑底 + 深灰细边 + 白字，主操作按钮用白底黑字药丸
- *   · 选中 #aed437 描边（仅选中与 hover 出现绿，默认一律灰）；提醒 #e8e008；
- *     关闭 / 未读 #e03b2a
- *   · 形状：联系人行 = 胶囊、气泡 22px、聊天区 = 22px 独立面板（四边留 10px 缝）、
- *     窗口 26px、卡片 22px
+ * 视觉语言整体对齐 zenless-ui（https://github.com/ChrisChan13/zenless-ui）：
+ *   · 底色：#000 ~ #323232 的中性灰阶梯，不掺色相；文字 #fff / #c2c2c2 / #808080 / #666
+ *   · 强调：荧光黄 #ffea00 ↔ 绿 #91bc00，激活态 / 选中态 / 聚焦态呼吸渐变（1s alternate）
+ *   · 描边：黑底按钮一律「1px 黑边 + 3px 内描边 + 顶部内高光」，即
+ *     box-shadow: inset 0 1px 2px rgba(255,255,255,.2), inset 0 0 0 3px <color>, inset 0 0 0 4px #000
+ *   · 纹理：6px 棋盘格（按钮 / 弹窗 / 页签容器）、40° 斜纹（遮罩 / 页面底）、
+ *     65° 菱形网格（聊天区 / 侧栏，替代原版织纹）
+ *   · 形态：输入框胶囊 999px；按钮 6px；面板 20px；卡片 20px 20px 0 20px 不对称圆角；
+ *     设置页签 = 胶囊容器 + 斜切（skew -20deg）激活块
+ *   · 动效：激活块呼吸（颜色 1s + 尺寸 0.33s cubic-bezier(1,0,.5,1)）、弹窗滑入 + 闪白
+ *   · 语义色：主蓝 #008bff（我方气泡 / 主操作）、危险 #c01c00、成功 #00cc0d、警告 #ffc300；
+ *     属性色 ether/fire/electric/ice/physical 备用
  *
  * 挂 body.zzz-theme，须在 mysw-core.css 之后加载。
- * 覆盖主站 / 论坛 / 角色市场；插件市场是独立单文件页，不接管。
+ * 覆盖主站 / 论坛 / 角色市场 / Code 工作台 / 图片工作室 / 冰火人市场 / VN 模式。
  */
+
+/* ==================================================================
+   0. 动效关键帧（对应 zenless-ui theme/animation.scss）
+ */
+@keyframes zzz-breath-bg {
+    from { background-color: #ffea00; }
+    to { background-color: #91bc00; }
+}
+
+@keyframes zzz-breath-border {
+    from { border-color: #ffea00; }
+    to { border-color: #91bc00; }
+}
+
+@keyframes zzz-breath-color {
+    from { color: #ffea00; }
+    to { color: #91bc00; }
+}
+
+/* 激活块放大：0.33s cubic-bezier(1,0,.5,1) infinite alternate。
+   缩到 1.14 而不是原版的 1.3 —— 我们的页签 / 菜单项周围有 overflow 容器，
+   1.3 会被裁掉一圈，1.14 既保留「呼吸弹跳」又不会被裁。 */
+@keyframes zzz-pop {
+    20% { transform: scale(1); }
+    to { transform: scale(1.14); }
+}
+
+@keyframes zzz-skew-pop {
+    20% { transform: skew(-20deg) scale(1); }
+    to { transform: skew(-20deg) scale(1.14); }
+}
+
+/* 弹窗：从右滑入 + 闪白（zenless-ui modal 的 0.14s + 0.21s） */
+@keyframes zzz-modal-in {
+    from { transform: translateX(48px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes zzz-flash {
+    from { opacity: 1; }
+    to { opacity: 0; }
+}
 
 /* ==================================================================
    1. 设计令牌
@@ -20,59 +66,77 @@
 body.zzz-theme {
     /* 中性灰阶梯：整套界面只用这一组灰，不掺色相 */
     --zzz-black: #000000;
-    --zzz-bg: #0a0a0b;
-    --zzz-shell: #0e0e10;
-    --zzz-panel: #121214;
-    --zzz-panel-2: #17171a;
-    --zzz-pill: #1d1d20;
-    --zzz-pill-hover: #26262a;
+    --zzz-bg: #0a0a0a;
+    --zzz-shell: #0e0e0e;
+    --zzz-panel: #141414;
+    --zzz-panel-2: #1c1c1c;
+    --zzz-pill: #1c1c1c;
+    --zzz-pill-hover: #2a2a2a;
     --zzz-line: rgba(255, 255, 255, 0.12);
     --zzz-line-2: rgba(255, 255, 255, 0.22);
     --zzz-line-3: rgba(255, 255, 255, 0.38);
 
-    --zzz-ink: #f5f5f7;
-    --zzz-ink-2: #c8c8ce;
-    --zzz-muted: #8a8a92;
+    --zzz-ink: #f5f5f5;
+    --zzz-ink-2: #c2c2c2;
+    --zzz-muted: #808080;
+    --zzz-dim: #666666;
 
-    /* 语义色：蓝=我方/主操作，绿=选中，黄=提醒，红=关闭/未读 */
-    /* 蓝只用于两处：我方气泡、懒人模式选项框（图 1/图 2 实测）。
-       按钮、输入框、发送键都不是蓝的 —— 它们是黑底 + 深灰细边 + 白字。 */
-    --zzz-blue: #2050d8;
-    --zzz-lime: #aed437;
-    --zzz-lime-dim: rgba(174, 212, 55, 0.14);
-    --zzz-yellow: #e8e008;
-    --zzz-red: #e03b2a;
+    /* 荧光黄绿：zenless-ui 的 $--gradient-yellow / $--gradient-green */
+    --zzz-yellow: #ffea00;
+    --zzz-green: #91bc00;
+    --zzz-lime: #d9e600;              /* 静态强调（图标 / 链接 / 小标签） */
+    --zzz-lime-dim: rgba(255, 234, 0, 0.14);
 
-    /* 织物肌理：截图里聊天区那层「磨砂感」其实是 45°/-45° 两组细线交叉出的
-       菱形帆布纹（周期约 4px、亮度差 4%），不是毛玻璃。这里用两层渐变还原，
-       再叠一层 120px 的 SVG 颗粒（一次性栅格化后平铺，不走 GPU 滤波）。 */
+    /* 语义色（zenless-ui var.scss） */
+    --zzz-blue: #008bff;              /* primary：我方气泡 / 主操作 */
+    --zzz-blue-dim: rgba(0, 139, 255, 0.16);
+    --zzz-red: #c01c00;               /* danger：关闭 / 未读 / 删除 */
+    --zzz-red-hi: #ff3b1f;
+    --zzz-ok: #00cc0d;
+    --zzz-warn: #ffc300;
+    /* 属性色：给论坛标签 / 状态点用 */
+    --zzz-ether: #fe427e;
+    --zzz-fire: #ff5522;
+    --zzz-electric: #2eb6ff;
+    --zzz-ice: #98eff0;
+    --zzz-physical: #f0d12a;
+
+    /* 纹理：6px 棋盘格 / 40° 斜纹 / 65° 菱形网格（替代原版织纹） */
+    --zzz-chess-img:
+        linear-gradient(45deg, rgba(255, 255, 255, 0.055) 25%, transparent 0 75%, rgba(255, 255, 255, 0.055) 0),
+        linear-gradient(45deg, rgba(255, 255, 255, 0.055) 25%, transparent 0 75%, rgba(255, 255, 255, 0.055) 0);
+    --zzz-chess-pos: 0 0, 3px 3px;
+    --zzz-stripes-img: repeating-linear-gradient(40deg, transparent 0 5px, rgba(255, 255, 255, 0.05) 5px 10px);
     --zzz-weave:
-        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.030) 0 1px, transparent 1px 4px),
-        repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.030) 0 1px, transparent 1px 4px);
+        linear-gradient(65deg, rgba(255, 255, 255, 0.042) 12%, transparent 0 88%, rgba(255, 255, 255, 0.042) 0),
+        linear-gradient(65deg, rgba(255, 255, 255, 0.042) 12%, transparent 0 88%, rgba(255, 255, 255, 0.042) 0),
+        linear-gradient(115deg, rgba(255, 255, 255, 0.042) 12%, transparent 0 88%, rgba(255, 255, 255, 0.042) 0),
+        linear-gradient(115deg, rgba(255, 255, 255, 0.042) 12%, transparent 0 88%, rgba(255, 255, 255, 0.042) 0);
     --zzz-weave-soft:
-        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.017) 0 1px, transparent 1px 4px),
-        repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.017) 0 1px, transparent 1px 4px);
-    --zzz-grain: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.055'/%3E%3C/svg%3E");
+        linear-gradient(65deg, rgba(255, 255, 255, 0.024) 12%, transparent 0 88%, rgba(255, 255, 255, 0.024) 0),
+        linear-gradient(65deg, rgba(255, 255, 255, 0.024) 12%, transparent 0 88%, rgba(255, 255, 255, 0.024) 0),
+        linear-gradient(115deg, rgba(255, 255, 255, 0.024) 12%, transparent 0 88%, rgba(255, 255, 255, 0.024) 0),
+        linear-gradient(115deg, rgba(255, 255, 255, 0.024) 12%, transparent 0 88%, rgba(255, 255, 255, 0.024) 0);
 
-    /* 圆角：原版「什么都圆」—— 行与按钮是整颗胶囊，气泡单行时也接近胶囊，
-       窗口/面板 22-26px。上一版按 18/20/12 给，整体偏方。 */
+    /* 圆角：输入框 / 药丸 999px，按钮 6px，面板 20px，卡片 20 20 0 20 不对称 */
+    --zzz-r-btn: 6px;
     --zzz-r-pill: 999px;
-    --zzz-r-card: 26px;
-    --zzz-r-panel: 22px;
-    --zzz-r-bubble: 22px;
+    --zzz-r-card: 22px;
+    --zzz-r-panel: 20px;
+    --zzz-r-bubble: 20px;
 
     /* 覆盖主站全局变量：本主题只有深色，值给死 */
     --bg-primary: var(--zzz-bg);
     --bg-secondary: var(--zzz-shell);
     --bg-tertiary: var(--zzz-panel);
-    --bg-sidebar: #0f0f11;
+    --bg-sidebar: #0c0c0c;
     --text-primary: var(--zzz-ink);
     --text-secondary: var(--zzz-ink-2);
     --text-muted: var(--zzz-muted);
-    /* 全局强调色给中性白：这条变量被聊天头部、系统提示、插件徽标等一堆组件继承，
-       设成彩色就等于「到处染色」。绝区零界面上没有这种全局强调色。 */
-    --accent-gold: #e8e8ec;
-    --accent-gold-rgb: 232, 232, 236;
+    /* 全局强调色保持中性白：这条变量被聊天头部、系统提示、插件徽标等一堆组件继承，
+       设成彩色就等于「到处染色」。黄绿只显式用在激活 / 选中 / 聚焦上。 */
+    --accent-gold: #e8e8e8;
+    --accent-gold-rgb: 232, 232, 232;
     --border-color: var(--zzz-line);
     --border-light: rgba(255, 255, 255, 0.07);
     --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.8);
@@ -86,37 +150,51 @@ body.zzz-theme {
 
 body.zzz-theme.mysw-custom-font-on { --my-custom-font: 'MySWCustomUIFont'; }
 
-/* 整页底：纯黑，只在四角留一点极弱的提亮，模拟游戏里窗口后面的暗景 */
+/* 整页底：纯黑 + 斜纹 + 三团模糊光斑（zenless-ui 文档站背景：蓝 / 绿 / 红）
+   光斑只在外壳缝隙、论坛 / 市场 / 独立页的空白处露出来，主站外壳本身是纯黑面板。 */
 body.zzz-theme.light-theme,
 body.zzz-theme {
-    background-color: var(--zzz-black);
-    background-image: radial-gradient(ellipse 120% 80% at 50% 0%, #141416 0%, #050506 55%, #000 100%);
+    background-color: #050505;
+    background-image:
+        radial-gradient(ellipse 46% 40% at 84% 12%, rgba(0, 139, 255, 0.20), transparent 68%),
+        radial-gradient(ellipse 40% 44% at 12% 84%, rgba(145, 188, 0, 0.15), transparent 70%),
+        radial-gradient(ellipse 34% 34% at 60% 92%, rgba(254, 66, 126, 0.10), transparent 70%),
+        var(--zzz-stripes-img);
     background-attachment: fixed;
     color: var(--zzz-ink);
 }
 
 body.zzz-theme ::-webkit-scrollbar { width: 8px; height: 8px; }
 body.zzz-theme ::-webkit-scrollbar-track { background: transparent; }
-body.zzz-theme ::-webkit-scrollbar-thumb { background: #333338; border-radius: 999px; }
-body.zzz-theme ::-webkit-scrollbar-thumb:hover { background: #4a4a52; }
-body.zzz-theme ::selection { background: var(--zzz-lime); color: #10120a; }
+body.zzz-theme ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.28);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+}
+body.zzz-theme ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.5); background-clip: content-box; }
+body.zzz-theme ::selection { background: var(--zzz-yellow); color: #0a0a0a; }
 
 /* ==================================================================
    2. 外壳与侧栏
-   游戏里的窗口是「黑底 + 一圈很细的亮边 + 大圆角」，浮在更黑的背景上。
-   侧栏不再做绿色标题块，只保留一条细分隔线。
+   外壳 = zenless-ui 菜单容器：黑底 + 粗黑边里缩一圈白细线 + 大圆角。
  */
 body.zzz-theme .app-container {
     background: var(--zzz-shell);
-    border: 2px solid var(--zzz-line);
+    border: 3px solid #000;
     border-radius: var(--zzz-r-card);
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.85), 0 0 0 1px rgba(0, 0, 0, 0.9);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+        0 0 0 1px rgba(255, 255, 255, 0.08),
+        0 30px 80px rgba(0, 0, 0, 0.85);
     overflow: hidden;
 }
 
 body.zzz-theme .sidebar {
-    background-color: #141416 !important;
-    background-image: var(--zzz-weave) !important;
+    background-color: #0c0c0c !important;
+    background-image: var(--zzz-weave-soft) !important;
+    background-size: 8px 14px !important;
+    background-position: 0 0, 4px 7px !important;
     border: none;
     border-right: 1px solid var(--zzz-line);
     border-radius: 0;
@@ -124,7 +202,7 @@ body.zzz-theme .sidebar {
     padding: 14px 12px 12px;
 }
 
-/* 标题：白字 + 左侧一枚小小的绿点（不铺底色） */
+/* 标题：白字粗体 + 荧光黄图标（不铺底色） */
 body.zzz-theme .sidebar-header {
     background: transparent;
     color: var(--zzz-ink);
@@ -147,17 +225,18 @@ body.zzz-theme .sidebar-title {
 
 body.zzz-theme .sidebar-header::before { display: none; }
 
-/* 标题里的小入口 / 主题按钮：圆形描边小键，hover 才点亮 */
+/* 标题里的小入口 / 主题按钮：双层描边胶囊小键，hover 才点亮 */
 body.zzz-theme .sidebar-header .forum-entry,
 body.zzz-theme .sidebar-header .icon-btn,
 body.zzz-theme .sidebar-header .small-icon-btn {
-    background: transparent;
-    border: 1px solid var(--zzz-line-2);
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-pill);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.16), inset 0 0 0 2px #323232;
     color: var(--zzz-ink-2);
     padding: 3px 10px;
     font-weight: 600;
-    transition: background .15s, color .15s, border-color .15s;
+    transition: background-color .15s, color .15s, box-shadow .15s;
 }
 
 body.zzz-theme .sidebar-header .icon-btn,
@@ -166,88 +245,127 @@ body.zzz-theme .sidebar-header .small-icon-btn { padding: 0; width: 30px; height
 body.zzz-theme .sidebar-header .forum-entry:hover,
 body.zzz-theme .sidebar-header .icon-btn:hover,
 body.zzz-theme .sidebar-header .small-icon-btn:hover {
-    background: var(--zzz-lime);
-    border-color: var(--zzz-lime);
-    color: #10120a !important;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.4), inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a !important;
 }
 
 body.zzz-theme .sidebar-footer { border-top: 1px solid var(--zzz-line); background: transparent; }
 body.zzz-theme .sidebar-tools { border-top: 1px solid var(--zzz-line); padding-top: 10px; }
 
-/* 侧栏里的图标键：圆形，默认灰描边 */
+/* 侧栏里的图标键：圆形，黑底 + 内描边 */
 body.zzz-theme .icon-btn,
 body.zzz-theme .small-icon-btn {
-    background: transparent;
-    border: 1px solid var(--zzz-line-2);
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-pill);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.16), inset 0 0 0 2px #323232;
     color: var(--zzz-ink-2);
-    transition: background .15s, color .15s, border-color .15s;
+    transition: background-color .15s, color .15s, box-shadow .15s;
 }
 
 body.zzz-theme .icon-btn:hover,
 body.zzz-theme .small-icon-btn:hover {
-    background: var(--zzz-lime);
-    border-color: var(--zzz-lime);
-    color: #10120a;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.4), inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
 }
 
 body.zzz-theme #theme-toggle-btn { color: var(--zzz-ink-2); }
-body.zzz-theme #theme-toggle-btn:hover { color: #10120a; }
+body.zzz-theme #theme-toggle-btn:hover { color: #0a0a0a; }
 
-/* 侧栏搜索框（.search-box）的最终样式写在第 6 节，
-   那里要跟「图标留位」的 padding 一起定义，避免两处互相打架。 */
+/* 侧栏搜索框：胶囊输入（zenless-ui z-input：黑底 + 3px 内描边 + 聚焦呼吸） */
+body.zzz-theme input.search-box,
+body.zzz-theme .search-box {
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-pill);
+    box-shadow: inset 0 0 0 2px #323232;
+    color: var(--zzz-ink);
+    padding: 8px 14px 8px 36px;
+    transition: box-shadow .15s;
+}
+
+body.zzz-theme input.search-box:focus,
+body.zzz-theme .search-box:focus {
+    border-color: var(--zzz-yellow);
+    box-shadow: inset 0 0 0 2px rgba(255, 234, 0, 0.35);
+    animation: zzz-breath-border 1s ease-in-out infinite alternate;
+    outline: none;
+}
+
+body.zzz-theme .search-box::placeholder { color: var(--zzz-dim); }
+
+body.zzz-theme .search-icon {
+    left: 13px;
+    color: var(--zzz-muted);
+    z-index: 2;
+}
 
 /* ==================================================================
-   3. 会话列表：整行药丸 + 选中绿描边（游戏里最标志性的一条）
+   3. 会话列表：zenless-ui 菜单项语言
+   默认透明行；hover 黑底 + 内描边；选中 = 黄绿渐变块 + 黑字 + 呼吸。
+   这比旧版的「绿描边」更接近组件库的激活块，也更有绝区零味。
  */
 body.zzz-theme .friend-item,
 body.zzz-theme .character-item,
 body.zzz-theme .chat-list-item,
 body.zzz-theme .sidebar .list-item {
-    background: #232326 !important;
-    border: 3px solid transparent !important;
-    border-radius: var(--zzz-r-pill) !important;
+    background: transparent !important;
+    border: 1px solid transparent !important;
+    border-radius: 10px !important;
     color: var(--zzz-ink-2);
-    padding: 7px 14px 7px 8px;
-    margin-bottom: 7px;
-    transition: border-color .15s, background .15s;
+    padding: 7px 12px 7px 8px;
+    margin-bottom: 5px;
+    transition: background-color .15s, box-shadow .15s, color .15s;
 }
 
 body.zzz-theme .friend-item:hover,
 body.zzz-theme .character-item:hover,
 body.zzz-theme .chat-list-item:hover,
 body.zzz-theme .sidebar .list-item:hover {
-    background: #2a2a2e !important;
-    border-color: rgba(255, 255, 255, 0.12) !important;
+    background: var(--zzz-panel-2) !important;
+    border-color: #000 !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14) !important;
 }
 
-/* 选中：保留深底，只把描边和名字换成黄绿 */
+/* 选中：黄绿渐变块 + 黑字，和 zenless-ui 菜单 / 页签的激活块同一套 */
 body.zzz-theme .friend-item.active,
 body.zzz-theme .character-item.active,
 body.zzz-theme .chat-list-item.active,
 body.zzz-theme .sidebar .list-item.active {
-    background: #1c1c1e !important;
-    border-color: var(--zzz-lime) !important;
-    color: var(--zzz-ink) !important;
-    box-shadow: none;
+    background: var(--zzz-yellow) !important;
+    border-color: #000 !important;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.55) !important;
+    color: #0a0a0a !important;
+    animation: zzz-breath-bg 1s ease-in-out infinite alternate;
 }
 
 body.zzz-theme .friend-item.active .friend-name,
+body.zzz-theme .friend-item.active span,
+body.zzz-theme .friend-item.active small,
 body.zzz-theme .character-item.active span,
 body.zzz-theme .chat-list-item.active span,
-body.zzz-theme .sidebar .list-item.active span { color: var(--zzz-lime) !important; }
+body.zzz-theme .sidebar .list-item.active span { color: #0a0a0a !important; }
 
-body.zzz-theme .friend-item.active i { color: var(--zzz-lime) !important; }
+body.zzz-theme .friend-item.active i,
+body.zzz-theme .friend-item.active .friend-preview,
+body.zzz-theme .friend-item.active .friend-time { color: rgba(10, 10, 10, 0.72) !important; }
 
-/* 头像：正圆 + 细环，选中时环也变绿 */
+body.zzz-theme .friend-item.active .friend-name { font-weight: 800; }
+
+/* 头像：正圆 + 细环，选中时环变黑 */
 body.zzz-theme .friend-item .friend-avatar,
 body.zzz-theme .friend-avatar {
     border-radius: 50%;
     border: 1px solid var(--zzz-line-3);
-    background: #2a2a2e;
+    background: #2a2a2a;
 }
 
-body.zzz-theme .friend-item.active .friend-avatar { border-color: var(--zzz-lime); }
+body.zzz-theme .friend-item.active .friend-avatar {
+    border-color: rgba(10, 10, 10, 0.85);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35);
+}
 
 /* 分组头：小号灰字 + 数字胶囊 */
 body.zzz-theme .friend-group-header { color: var(--zzz-muted); }
@@ -262,8 +380,9 @@ body.zzz-theme .friend-group-header .group-title {
 body.zzz-theme .friend-group-header .group-title i { color: var(--zzz-muted); }
 
 body.zzz-theme .friend-group-header .group-count {
-    background: var(--zzz-pill);
-    border: 1px solid var(--zzz-line);
+    background: var(--zzz-panel-2);
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px #333;
     border-radius: var(--zzz-r-pill);
     color: var(--zzz-ink-2);
     padding: 0 7px;
@@ -277,7 +396,7 @@ body.zzz-theme .friend-group-header .group-menu-btn:hover { color: var(--zzz-ink
 /* 侧栏里的「论坛 / 市场」等入口文字 */
 body.zzz-theme .sidebar-header a,
 body.zzz-theme .forum-entry { color: var(--zzz-ink-2); }
-body.zzz-theme .forum-entry:hover { color: #10120a; }
+body.zzz-theme .forum-entry:hover { color: #0a0a0a; }
 
 body.zzz-theme .sidebar-tools .tool-btn,
 body.zzz-theme .sidebar-tools button { color: var(--zzz-ink-2); }
@@ -293,41 +412,39 @@ body.zzz-theme .sidebar .count-label { color: var(--zzz-muted); font-size: 0.78e
    反制 JS 内联样式（applyBubbleTextStyle 会写白字 + 黑描边），
    所以气泡颜色一律 !important。
  */
-/* 聊天区不是铺满的：它是一块独立的圆角面板，和左侧联系人栏之间留缝，
-   四条边都收圆 —— 这是原版「很圆」观感的主要来源之一。 */
+/* 聊天区是一块独立圆角面板：和左侧联系人栏之间留缝，四边收圆 */
 body.zzz-theme .chat-area:not(.has-custom-bg) {
-    background: #0b0b0c !important;
+    background: #080808 !important;
 }
 
-/* 有自定义背景图时底色让位（同星铁主题的修复） */
-/* 几何（留缝 + 圆角）是「所有」聊天区共用的，不能只挂在 has-custom-bg 上：
-   这几条声明原先悬在规则外面（少了个 {），等于整段没生效，
-   绝区零「独立圆角面板」的观感一直是丢的。 */
 body.zzz-theme .chat-area {
     margin: 10px;
-    border: 1px solid var(--zzz-line);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-panel);
-    box-shadow: none;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
 }
 
 body.zzz-theme .chat-area.has-custom-bg {
-    background-color: #0b0b0c;
+    background-color: #080808;
     background-image: var(--chat-bg-image, none) !important;
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
 }
 
+/* 无背景图时铺 zenless-ui 的菱形网格（原版织纹的升级版） */
 body.zzz-theme .chat-area:not(.has-custom-bg)::before {
-    background-color: #0b0b0c !important;
-    background-image: var(--zzz-weave), var(--zzz-grain) !important;
-    background-repeat: repeat, repeat;
+    background-color: #0a0a0a !important;
+    background-image: var(--zzz-weave) !important;
+    background-size: 8px 14px !important;
+    background-position: 0 0, 4px 7px !important;
+    background-repeat: repeat !important;
     opacity: 1 !important;
 }
 
-/* 有自定义背景图：遮罩改用用户可调的透明度，织纹让位 */
+/* 有自定义背景图：遮罩改用用户可调的透明度，网格让位 */
 body.zzz-theme .chat-area.has-custom-bg::before {
-    background-color: #0b0b0c !important;
+    background-color: #080808 !important;
     background-image: none !important;
     opacity: var(--chat-bg-overlay-opacity, 0.35) !important;
 }
@@ -351,20 +468,20 @@ body.zzz-theme #current-friend-name {
 }
 
 body.zzz-theme .chat-search-bar {
-    background: #0b0b0c;
+    background: #080808;
     border-bottom: 1px solid var(--zzz-line);
 }
 
 body.zzz-theme .chat-messages { background: transparent; background-image: none; }
 
-/* 角色气泡：白底黑字（游戏里 NPC 就是白气泡） */
+/* 角色气泡：白底黑字（游戏里 NPC 就是白气泡），不对称圆角沿用卡片语言 */
 body.zzz-theme .message .bubble {
-    background-color: #f1f1f3 !important;
+    background-color: #f2f2f2 !important;
     background-image: none !important;
-    border: none !important;
-    border-radius: var(--zzz-r-bubble) !important;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45) !important;
-    color: #101012 !important;
+    border: 1px solid #000 !important;
+    border-radius: var(--zzz-r-bubble) var(--zzz-r-bubble) var(--zzz-r-bubble) 6px !important;
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), inset 0 -2px 0 rgba(0, 0, 0, 0.10) !important;
+    color: #0a0a0a !important;
     text-shadow: none !important;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -372,26 +489,29 @@ body.zzz-theme .message .bubble {
     padding: 10px 15px;
 }
 
-/* 我方气泡：蓝色 + 白字 + 右上角收一个小角 */
+/* 我方气泡：主蓝 + 白字 + 双层内描边 + 右下小角 */
 body.zzz-theme .message.mine .bubble {
     background-color: var(--zzz-blue) !important;
-    border-radius: var(--zzz-r-bubble) !important;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
+    border-radius: var(--zzz-r-bubble) var(--zzz-r-bubble) 6px var(--zzz-r-bubble) !important;
+    box-shadow:
+        0 6px 18px rgba(0, 0, 0, 0.5),
+        inset 0 1px 2px rgba(255, 255, 255, 0.28),
+        inset 0 0 0 2px rgba(255, 255, 255, 0.14) !important;
     color: #ffffff !important;
 }
 
 /* 气泡里的富文本：白泡用深色代码块，蓝泡用更深的蓝 */
 body.zzz-theme .message .bubble pre {
-    background: #101012;
+    background: #101010;
     border: 1px solid rgba(255, 255, 255, 0.12);
     border-radius: 10px;
-    color: #e8e8ec;
+    color: #e8e8e8;
     text-shadow: none !important;
 }
 
 body.zzz-theme .bubble code {
     background: rgba(0, 0, 0, 0.08);
-    color: #1a1a1e;
+    color: #1a1a1a;
     border-radius: 4px;
     text-shadow: none !important;
 }
@@ -406,7 +526,7 @@ body.zzz-theme .bubble blockquote {
     text-shadow: none !important;
 }
 
-body.zzz-theme .bubble a { color: #1a1a1e; text-decoration: underline; text-shadow: none !important; }
+body.zzz-theme .bubble a { color: #1a1a1a; text-decoration: underline; text-shadow: none !important; }
 body.zzz-theme .message.mine .bubble a { color: #e8ecff; }
 
 /* 昵称：小号灰字（游戏里名字比正文小、比正文淡） */
@@ -422,19 +542,19 @@ body.zzz-theme .message.mine .nickname { color: var(--zzz-muted) !important; }
 
 body.zzz-theme .message-meta,
 body.zzz-theme .message .meta,
-body.zzz-theme .message-time { color: #6f6f77 !important; text-shadow: none; }
+body.zzz-theme .message-time { color: var(--zzz-dim) !important; text-shadow: none; }
 
-/* 头像：正圆 + 细环；我方头像的环是蓝的（knock knock 里就是这样） */
+/* 头像：正圆 + 细环；我方头像的环是白的 */
 body.zzz-theme .avatar {
     border: 2px solid var(--zzz-line-3);
     border-radius: 50%;
-    background: #26262a;
+    background: #262626;
 }
 
-body.zzz-theme .message.mine .avatar { border-color: #f2f2f5; }
+body.zzz-theme .message.mine .avatar { border-color: #f2f2f2; }
 body.zzz-theme .avatar:hover { border-color: var(--zzz-ink); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08); }
 
-/* 消息工具条：一排小圆键，平时灰描边 */
+/* 消息工具条：一排小圆键，双层描边，hover 点亮 */
 body.zzz-theme .message-actions,
 body.zzz-theme .bubble-actions {
     background: transparent;
@@ -448,19 +568,20 @@ body.zzz-theme .bubble-actions {
 body.zzz-theme .message-actions .regenerate-btn,
 body.zzz-theme .message-actions .ccp-msg-btn,
 body.zzz-theme .message-actions .ct-msg-btn {
-    background: transparent;
-    border: 1px solid var(--zzz-line);
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-pill);
+    box-shadow: inset 0 0 0 1px #333;
     color: var(--zzz-muted);
-    transition: background .15s, color .15s, border-color .15s;
+    transition: background-color .15s, color .15s, box-shadow .15s;
 }
 
 body.zzz-theme .message-actions .regenerate-btn:hover,
 body.zzz-theme .message-actions .ccp-msg-btn:hover,
 body.zzz-theme .message-actions .ct-msg-btn:hover {
-    background: var(--zzz-lime);
-    border-color: var(--zzz-lime);
-    color: #10120a;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
 }
 
 /* 系统提示：不套气泡，居中一行灰字（和游戏里的系统播报一致） */
@@ -480,47 +601,53 @@ body.zzz-theme .message.system .bubble i { color: var(--zzz-muted); }
 body.zzz-theme .typing-indicator,
 body.zzz-theme .typing-dot { background: var(--zzz-pill); color: var(--zzz-ink-2); }
 
-/* ---------- 输入区：蓝色描边圆角框（图 1 底部那条） ---------- */
+/* ---------- 输入区：黑底棋盘格 + 胶囊输入框（聚焦呼吸） ---------- */
 body.zzz-theme .chat-input-area {
-    background-color: #0b0b0c;
-    background-image: var(--zzz-weave);
+    background-color: #0a0a0a;
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
     border-top: 1px solid var(--zzz-line);
 }
 
-/* 输入框：纯黑胶囊、几乎不描边（截图实测内部 #010101），聚焦才浮出一圈浅边 */
+/* 输入框：黑底胶囊 + 3px 内描边（zenless-ui z-input），聚焦时边框呼吸黄绿 */
 body.zzz-theme .chat-input-area textarea,
 body.zzz-theme .chat-input-area input:not([type='range']):not([type='checkbox']):not([type='radio']) {
-    background: #050506 !important;
-    border: 1px solid rgba(255, 255, 255, 0.07) !important;
+    background-color: var(--zzz-panel-2) !important;
+    border: 1px solid #000 !important;
     border-radius: var(--zzz-r-pill);
     color: var(--zzz-ink) !important;
-    box-shadow: none;
+    box-shadow: inset 0 0 0 3px #323232, inset 0 1px 2px rgba(255, 255, 255, 0.12) !important;
     padding-left: 18px;
     padding-right: 18px;
 }
 
 body.zzz-theme .chat-input-area textarea:hover,
-body.zzz-theme .chat-input-area input:hover { border-color: rgba(255, 255, 255, 0.14) !important; }
+body.zzz-theme .chat-input-area input:hover { box-shadow: inset 0 0 0 3px #3d3d3d, inset 0 1px 2px rgba(255, 255, 255, 0.12) !important; }
 
 body.zzz-theme .chat-input-area textarea:focus,
 body.zzz-theme .chat-input-area input:focus {
-    border-color: #6e6e78 !important;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.06);
+    border-color: var(--zzz-yellow) !important;
+    box-shadow: inset 0 0 0 3px rgba(255, 234, 0, 0.30), 0 0 0 1px rgba(255, 234, 0, 0.25) !important;
+    animation: zzz-breath-border 1s ease-in-out infinite alternate;
     outline: none;
 }
 
 body.zzz-theme .chat-input-area textarea::placeholder,
-body.zzz-theme .chat-input-area input::placeholder { color: #6f6f77; }
+body.zzz-theme .chat-input-area input::placeholder { color: var(--zzz-dim); }
 
-/* 发送键：深色圆键 + 细描边（截图里就是个黑药丸），hover 才点亮。
+/* 发送键：双层描边圆键 + 棋盘格，hover 点亮黄绿。
    图标颜色必须 !important —— 主站的 applyAccentColor() 会把用户自定义主题色
    直接写成 #send-btn 的行内 color，不压住的话箭头永远是那抹金色。 */
 body.zzz-theme #send-btn {
-    background: #050506;
-    border: 2px solid rgba(255, 255, 255, 0.55);
+    background-color: var(--zzz-panel-2);
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-pill);
     color: var(--zzz-ink) !important;
-    box-shadow: none;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.20), inset 0 0 0 3px #333;
     /* 输入框加了左右内边距后，这一排变挤，发送键会被 flex 压扁成 28px；
        钉住尺寸并禁止收缩，才是原版那颗圆键。 */
     flex: 0 0 auto;
@@ -542,32 +669,33 @@ body.zzz-theme #send-btn {
 }
 
 body.zzz-theme #send-btn:hover {
-    background: var(--zzz-lime);
-    border-color: var(--zzz-lime);
-    color: #10120a !important;
-    box-shadow: none;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 3px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a !important;
 }
 
 body.zzz-theme .chat-input-area .icon-btn {
-    background: transparent;
-    border: 1px solid var(--zzz-line);
+    background-color: transparent;
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px var(--zzz-line-2);
     color: var(--zzz-ink-2);
 }
 
 body.zzz-theme .chat-input-area .icon-btn:hover {
-    background: var(--zzz-lime);
-    border-color: var(--zzz-lime);
-    color: #10120a;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
 }
 
 /* ==================================================================
-   5. 懒人模式快捷回复：蓝框 + 白药丸（照 knock knock 的选项块）
+   5. 懒人模式快捷回复：蓝框 + 双层描边选项块（照 knock knock 的选项块）
  */
 body.zzz-theme .quick-replies {
-    border: 2px solid var(--zzz-blue);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-panel);
     padding: 9px;
-    background: rgba(32, 80, 216, 0.08);
+    background: rgba(0, 139, 255, 0.07);
+    box-shadow: inset 0 0 0 2px rgba(0, 139, 255, 0.55);
     gap: 7px;
     flex-direction: column;
     margin-top: 12px;
@@ -580,41 +708,42 @@ body.zzz-theme .quick-reply-btn {
     width: 100%;
     max-width: 100%;
     text-align: left;
-    background: #f4f4f6;
-    border: none;
-    border-radius: 14px;
-    color: #101012;
+    background-color: #f2f2f2;
+    border: 1px solid #000;
+    border-radius: 10px;
+    color: #0a0a0a;
     font-weight: 600;
     font-size: 0.88em;
     padding: 9px 14px;
-    box-shadow: none;
-    transition: background .15s, color .15s;
+    box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.12);
+    transition: background-color .15s, color .15s, box-shadow .15s;
 }
 
 body.zzz-theme .quick-reply-btn:hover {
-    background: var(--zzz-lime);
-    color: #10120a;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+    color: #0a0a0a;
     transform: none;
-    box-shadow: none;
 }
 
 /* ==================================================================
-   6. 通用控件
-   默认一律「透明底 + 灰描边」，绿色只留给 hover —— 这是游戏里的做法，
-   也是上一版被吐槽「绿太多」的地方。
+   6. 通用控件：zenless-ui 双层描边按钮 / 胶囊输入 / 金属开关
  */
 body.zzz-theme .btn,
 body.zzz-theme button.primary-btn,
 body.zzz-theme .command-item,
 body.zzz-theme .option-btn {
-    background: transparent;
-    border: 1px solid var(--zzz-line-2);
-    border-radius: var(--zzz-r-pill);
-    color: var(--zzz-ink);
+    background-color: var(--zzz-panel-2);
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-btn);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.20), inset 0 0 0 3px #333;
+    color: #ffffff;
     font-weight: 600;
-    padding: 8px 18px;
-    box-shadow: none;
-    transition: background .15s, color .15s, border-color .15s;
+    padding: 8px 20px;
+    transition: background-color .15s, color .15s, box-shadow .15s;
 }
 
 body.zzz-theme .btn:hover,
@@ -622,113 +751,159 @@ body.zzz-theme button.primary-btn:hover,
 body.zzz-theme .command-item:hover,
 body.zzz-theme .option-btn:hover,
 body.zzz-theme .btn.btn-outline:hover {
-    background: var(--zzz-lime);
-    border-color: var(--zzz-lime);
-    color: #10120a;
-    box-shadow: none;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 3px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
 }
 
-/* 主按钮：白底黑字（游戏里确认/发送类都是白药丸），hover 才转绿 */
+/* 主按钮：荧光黄绿 + 黑字（把 zenless-ui 的激活色提为主操作色，
+   与菜单 / 页签激活块统一），hover 稍提亮 */
 body.zzz-theme .btn.btn-primary,
 body.zzz-theme .btn.btn-success,
 body.zzz-theme .btn.btn-test {
-    background: #f2f2f5;
-    border-color: #f2f2f5;
-    color: #101012;
-    font-weight: 700;
+    background-color: var(--zzz-yellow);
+    border-color: #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 3px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
+    font-weight: 800;
 }
 
 body.zzz-theme .btn.btn-primary:hover,
 body.zzz-theme .btn.btn-success:hover,
 body.zzz-theme .btn.btn-test:hover {
-    background: var(--zzz-lime);
-    border-color: var(--zzz-lime);
-    color: #10120a;
+    background-color: #fff45c;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.6), inset 0 0 0 3px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
 }
 
 body.zzz-theme .btn.btn-danger {
-    background: transparent;
-    border-color: rgba(224, 59, 42, 0.7);
-    color: #ff8578;
+    background-color: var(--zzz-red);
+    border-color: #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.28), inset 0 0 0 3px rgba(0, 0, 0, 0.35);
+    color: #fff;
 }
 
 body.zzz-theme .btn.btn-danger:hover {
-    background: var(--zzz-red);
-    border-color: var(--zzz-red);
+    background-color: var(--zzz-red-hi);
     color: #fff;
 }
 
 body.zzz-theme .btn.btn-secondary {
-    background: var(--zzz-pill);
-    border-color: var(--zzz-line-2);
+    background-color: var(--zzz-panel-2);
+    border-color: #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.20), inset 0 0 0 3px #333;
     color: var(--zzz-ink);
 }
 
-body.zzz-theme .btn.btn-secondary:hover { background: var(--zzz-lime); color: #10120a; border-color: var(--zzz-lime); }
+body.zzz-theme .btn.btn-secondary:hover { background-color: var(--zzz-lime); color: #0a0a0a; }
 
-body.zzz-theme .btn.btn-outline { background: transparent; border-color: var(--zzz-line-2); color: var(--zzz-ink-2); }
+body.zzz-theme .btn.btn-outline {
+    background-color: #000;
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
+    border-color: #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.20), inset 0 0 0 3px #333;
+    color: var(--zzz-ink-2);
+}
 
-/* 输入控件 */
-/* 注意：这里刻意不写 padding。
-   这条选择器带 :not() 链，特异性比 .search-box / .settings-search-wrap input
-   这类「左侧留出图标位」的规则高，一旦给它加 padding 就会把 35px 的左内边距
-   压成 12px —— 放大镜图标会盖在占位文字上（v2 初版就是这个毛病）。 */
-body.zzz-theme input:not([type='range']):not([type='checkbox']):not([type='radio']),
-body.zzz-theme textarea,
+/* 输入控件：胶囊 + 黑底 + 3px 内描边（zenless-ui z-input）
+   注意：刻意不写 padding —— 全局规则特异性高，一旦给 padding 会压掉
+   .search-box / .settings-search-wrap input 这类「左侧留出图标位」的规则。 */
+body.zzz-theme input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='color']):not([type='file']),
 body.zzz-theme select {
-    background: var(--zzz-panel-2);
-    border: 1px solid var(--zzz-line-2);
-    border-radius: 10px;
-    color: var(--zzz-ink);
-}
-
-/* 侧栏搜索：药丸 + 给放大镜留位 */
-body.zzz-theme .search-box {
-    padding: 8px 14px 8px 36px;
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-pill);
-    background: var(--zzz-pill);
-    border-color: var(--zzz-line);
+    box-shadow: inset 0 0 0 2px #323232;
+    color: var(--zzz-ink);
+    transition: border-color .15s, box-shadow .15s;
 }
 
-body.zzz-theme .search-box:focus { border-color: #6e6e78; }
-
-body.zzz-theme .search-box::placeholder { color: var(--zzz-muted); }
-
-body.zzz-theme .search-icon {
-    left: 13px;
-    color: var(--zzz-muted);
-    z-index: 2;
+body.zzz-theme textarea {
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
+    border-radius: 16px;
+    box-shadow: inset 0 0 0 2px #323232;
+    color: var(--zzz-ink);
+    transition: border-color .15s, box-shadow .15s;
 }
 
 body.zzz-theme input::placeholder,
-body.zzz-theme textarea::placeholder { color: #6f6f77; }
+body.zzz-theme textarea::placeholder { color: var(--zzz-dim); }
 
-body.zzz-theme input:focus,
+body.zzz-theme select option { background-color: #1c1c1c; color: var(--zzz-ink); }
+
+body.zzz-theme input:not([type='range']):not([type='checkbox']):not([type='radio']):not([type='color']):not([type='file']):focus,
 body.zzz-theme textarea:focus,
 body.zzz-theme select:focus {
-    border-color: #6e6e78;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.06);
+    border-color: var(--zzz-yellow);
+    box-shadow: inset 0 0 0 2px rgba(255, 234, 0, 0.35);
+    animation: zzz-breath-border 1s ease-in-out infinite alternate;
     outline: none;
 }
 
 body.zzz-theme input[type='checkbox'],
 body.zzz-theme input[type='radio'],
-body.zzz-theme input[type='range'] { accent-color: var(--zzz-lime); }
+body.zzz-theme input[type='range'] { accent-color: var(--zzz-yellow); }
 
+/* 开关（若页面出现 .toggle-switch / .switch）：zenless-ui 金属旋钮 */
 body.zzz-theme .toggle-switch,
-body.zzz-theme .switch { background: #3a3a40; }
+body.zzz-theme .switch {
+    background: #323232;
+    border: 1px solid #000;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 0 0 2px #3a3a3a;
+}
+
+body.zzz-theme .toggle-switch::after,
+body.zzz-theme .switch::after {
+    background: #585858 conic-gradient(transparent 0 10deg, rgba(0, 0, 0, 0.7) 90deg, transparent 200deg, rgba(0, 0, 0, 0.3) 230deg, transparent 260deg, rgba(255, 255, 255, 0.5) 320deg, transparent);
+    border: 1px solid #000;
+    box-shadow: 1px 1px 1px rgba(0, 0, 0, 0.25);
+}
+
 body.zzz-theme .toggle-switch.checked,
 body.zzz-theme .switch.checked,
 body.zzz-theme .toggle-switch.on,
-body.zzz-theme .switch.on { background: var(--zzz-lime); }
+body.zzz-theme .switch.on {
+    background: var(--zzz-ok);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+}
 
-/* 标签 / 徽标：药丸描边；提醒类用黄色 */
+/* 功能开关（script-loader.js 注入的 .feat-sw）与世界书开关（.wb-switch）：
+   套用 zenless-ui 的金属旋钮 —— 开启态用 success 绿，旋钮带 conic-gradient 高光 */
+body.zzz-theme .feat-sw i,
+body.zzz-theme .wb-switch-track {
+    background: #323232;
+    border: 1px solid #000;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6), inset 0 0 0 2px #3a3a3a;
+}
+
+body.zzz-theme .feat-sw i::after,
+body.zzz-theme .wb-switch-track i {
+    background: #585858 conic-gradient(transparent 0 10deg, rgba(0, 0, 0, 0.7) 90deg, transparent 200deg, rgba(0, 0, 0, 0.3) 230deg, transparent 260deg, rgba(255, 255, 255, 0.5) 320deg, transparent);
+    border: 1px solid #000;
+    box-shadow: 1px 1px 1px rgba(0, 0, 0, 0.25);
+}
+
+body.zzz-theme .feat-sw input:checked + i,
+body.zzz-theme .wb-switch input:checked + .wb-switch-track {
+    background: var(--zzz-ok);
+    border-color: #000;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+}
+
+body.zzz-theme .wb-switch input:checked + .wb-switch-track i {
+    background: #585858 conic-gradient(transparent 0 10deg, rgba(0, 0, 0, 0.7) 90deg, transparent 200deg, rgba(0, 0, 0, 0.3) 230deg, transparent 260deg, rgba(255, 255, 255, 0.5) 320deg, transparent);
+}
+
+/* 标签 / 徽标：zenless-ui z-tag（5px 圆角 + 黑底 + 深灰边），提醒类用黄 */
 body.zzz-theme .tag,
 body.zzz-theme .badge,
 body.zzz-theme .chip {
-    background: transparent;
-    border: 1px solid var(--zzz-line-2);
-    border-radius: var(--zzz-r-pill);
+    background: var(--zzz-panel-2);
+    border: 2px solid #222;
+    border-radius: 5px;
     color: var(--zzz-ink-2);
     padding: 1px 9px;
 }
@@ -737,13 +912,14 @@ body.zzz-theme details summary,
 body.zzz-theme .fold-panel-title,
 body.zzz-theme .settings-group-title { color: var(--zzz-ink); font-weight: 700; }
 
-body.zzz-theme .loading-spinner { border-color: #333338; border-top-color: var(--zzz-ink); }
+body.zzz-theme .loading-spinner { border-color: #333333; border-top-color: var(--zzz-yellow); }
 
 body.zzz-theme .panel,
 body.zzz-theme .card,
 body.zzz-theme .settings-panel {
     background: var(--zzz-panel);
-    border: 1px solid var(--zzz-line);
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
     border-radius: var(--zzz-r-panel);
     color: var(--zzz-ink);
 }
@@ -754,22 +930,38 @@ body.zzz-theme .si-key,
 body.zzz-theme .si-card span { color: var(--zzz-muted); }
 
 /* ==================================================================
-   7. 弹窗与浮层：黑面板 + 细亮边 + 红色关闭键
+   7. 弹窗与浮层：棋盘格黑面板 + 双层描边 + 滑入
  */
+body.zzz-theme .modal-overlay {
+    background-color: rgba(0, 0, 0, 0.78);
+    background-image: var(--zzz-stripes-img);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+}
+
 body.zzz-theme .modal-content,
 body.zzz-theme .modal,
 body.zzz-theme .popup-window {
-    background-color: #101012;
-    background-image: var(--zzz-weave);
-    border: 2px solid var(--zzz-line-2);
+    background-color: #111111;
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
+    border: 3px solid #000;
     border-radius: var(--zzz-r-card);
+    box-shadow:
+        inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+        0 0 0 1px rgba(255, 255, 255, 0.08),
+        0 30px 80px rgba(0, 0, 0, 0.9);
     color: var(--zzz-ink);
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.9);
     overflow: hidden;
 }
 
+body.zzz-theme .modal-overlay.show .modal-content {
+    animation: zzz-modal-in .18s cubic-bezier(.2, .85, .25, 1);
+}
+
 body.zzz-theme .modal-header {
-    background: transparent;
+    background: #0a0a0a;
     border-bottom: 1px solid var(--zzz-line);
     color: var(--zzz-ink);
 }
@@ -785,11 +977,12 @@ body.zzz-theme .modal-content h3 {
     letter-spacing: 0.01em;
 }
 
-/* 关闭键：红色圆角方键（标题栏右上那颗） */
+/* 关闭键：危险红方键（zenless-ui danger 色）+ 内高光 */
 body.zzz-theme .close-modal {
     background: var(--zzz-red);
-    border: none;
+    border: 1px solid #000;
     border-radius: 10px;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.30), inset 0 0 0 2px rgba(0, 0, 0, 0.35);
     color: #fff;
     width: 30px;
     height: 30px;
@@ -800,38 +993,81 @@ body.zzz-theme .close-modal {
     transition: background .15s;
 }
 
-body.zzz-theme .close-modal:hover { background: #ff5340; color: #fff; }
+body.zzz-theme .close-modal:hover { background: var(--zzz-red-hi); color: #fff; }
 
 body.zzz-theme .modal-body { color: var(--zzz-ink-2); }
-body.zzz-theme .modal-footer { border-top: 1px solid var(--zzz-line); background: #0d0d0f; }
+body.zzz-theme .modal-footer { border-top: 1px solid var(--zzz-line); background: #0c0c0c; }
 
-/* 设置页签：默认灰字，选中白字 + 绿下划线 */
-body.zzz-theme .settings-tabs { border-bottom: 1px solid var(--zzz-line); }
-
-body.zzz-theme .tab-button { color: var(--zzz-muted); font-weight: 600; }
-body.zzz-theme .tab-button:hover { color: var(--zzz-ink-2); }
-body.zzz-theme .tab-button.active { color: var(--zzz-ink); }
-
-body.zzz-theme .tab-button.active::after {
-    height: 3px;
-    border-radius: 3px 3px 0 0;
-    background: var(--zzz-lime);
+/* 设置页签：zenless-ui Tabs —— 胶囊容器（棋盘格 + 双层描边）+ 激活项斜切黄绿块 */
+body.zzz-theme .settings-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 5px;
+    margin-bottom: 22px;
+    background-color: #000;
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
+    border: 1px solid #000;
+    border-radius: 26px;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.20), inset 0 0 0 3px #333;
+    /* 桌面端像 zenless-ui 的 Tabs 一样允许换行（12 个页签一屏放得下，不用横滑）；
+       移动端在 640px 媒体查询里改回单行横向滚动。 */
+    flex-wrap: wrap;
+    overflow: visible;
 }
+
+body.zzz-theme .settings-tabs::-webkit-scrollbar { display: none; }
+
+body.zzz-theme .tab-button {
+    position: relative;
+    z-index: 0;
+    background: none;
+    border: none;
+    border-radius: 10px;
+    color: #b4b4b4;
+    font-weight: 600;
+    padding: 8px 16px;
+    transition: color .15s;
+}
+
+body.zzz-theme .tab-button:hover { color: #fff; }
+
+body.zzz-theme .tab-button.active {
+    color: #0a0a0a;
+    font-weight: 800;
+    padding: 8px 18px;
+}
+
+/* 激活块：斜切（skew -20deg）+ 黄绿呼吸 + 呼吸放大（zenless-ui z_ani_skew_size） */
+body.zzz-theme .tab-button.active::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 10px;
+    background-color: var(--zzz-yellow);
+    transform: skew(-20deg);
+    animation: zzz-breath-bg 1s ease-in-out infinite alternate,
+               zzz-skew-pop 0.33s cubic-bezier(1, 0, 0.5, 1) infinite alternate;
+}
+
+body.zzz-theme .tab-button.active::after { display: none; }
 
 /* 设置项里写死的金色小标题（如「缓存命中率」）压回白/灰，别再到处发光 */
 body.zzz-theme .modal-content h3[style*='e6c78a'],
 body.zzz-theme .modal-body h3[style*='e6c78a'] { color: var(--zzz-ink) !important; }
 
-/* 浮层菜单 */
+/* 浮层菜单：黑面板 + 20px 圆角 + 双层描边（zenless-ui 菜单 / 下拉） */
 body.zzz-theme .context-menu,
 body.zzz-theme .dropdown-menu,
 body.zzz-theme .mention-menu,
 body.zzz-theme .global-search-results,
 body.zzz-theme .avatar-context-menu {
-    background: #131316;
-    border: 1px solid var(--zzz-line-2);
-    border-radius: 14px;
-    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.85);
+    background-color: #141414;
+    border: 1px solid #000;
+    border-radius: 16px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 18px 46px rgba(0, 0, 0, 0.85);
     color: var(--zzz-ink);
     padding: 5px;
 }
@@ -842,8 +1078,9 @@ body.zzz-theme .mention-menu-item,
 body.zzz-theme .avatar-menu-item,
 body.zzz-theme .search-result-item {
     color: var(--zzz-ink-2);
-    border-radius: 9px;
+    border-radius: 8px;
     padding: 7px 10px;
+    transition: background-color .12s, color .12s;
 }
 
 body.zzz-theme .context-menu-item:hover,
@@ -852,8 +1089,8 @@ body.zzz-theme .mention-menu-item:hover,
 body.zzz-theme .mention-menu-item.active,
 body.zzz-theme .avatar-menu-item:hover,
 body.zzz-theme .search-result-item:hover {
-    background: var(--zzz-lime);
-    color: #10120a;
+    background-color: var(--zzz-lime);
+    color: #0a0a0a;
 }
 
 body.zzz-theme .search-result-group-title { color: var(--zzz-muted); font-size: 0.78em; letter-spacing: 0.06em; }
@@ -861,47 +1098,92 @@ body.zzz-theme .mention-menu-text small { color: var(--zzz-muted); }
 
 body.zzz-theme .toast,
 body.zzz-theme .notification {
-    background: #131316;
-    border: 1px solid var(--zzz-line-2);
-    border-left: 3px solid var(--zzz-ink-2);
+    background-color: #141414;
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
+    border: 1px solid #000;
+    border-left: 3px solid var(--zzz-yellow);
     border-radius: 12px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 18px 46px rgba(0, 0, 0, 0.85);
     color: var(--zzz-ink);
-    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.85);
+}
+
+/* 主题选择卡（设置 → 界面外观）：不对称圆角 + 双层描边，选中黄绿描边呼吸 */
+body.zzz-theme .theme-card {
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
+    border-radius: 14px 14px 2px 14px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    color: var(--zzz-ink-2);
+}
+
+body.zzz-theme .theme-card:hover {
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+    color: var(--zzz-ink);
+    transform: none;
+}
+
+body.zzz-theme .theme-card.active {
+    border-color: var(--zzz-yellow);
+    box-shadow: inset 0 0 0 2px rgba(255, 234, 0, 0.30);
+    color: var(--zzz-ink);
+    animation: zzz-breath-border 1s ease-in-out infinite alternate;
+}
+
+body.zzz-theme .theme-card.active::after { color: var(--zzz-yellow); }
+body.zzz-theme .theme-swatch { border-color: rgba(255, 255, 255, 0.22); }
+
+/* ==================================================================
+   7.1 毛玻璃开关（html.glass-off）：本主题弹窗遮罩本来就带斜纹，关掉模糊即可
+ */
+html.glass-off body.zzz-theme .modal-overlay,
+html.glass-off body.zzz-theme .context-menu { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+html.glass-off body.zzz-theme .chat-area::before {
+    background-image: var(--zzz-weave) !important;
+    background-size: 8px 14px !important;
+    background-position: 0 0, 4px 7px !important;
 }
 
 /* ==================================================================
    8. 论坛（forum.html）：绳网式卡片流
-   绳网在游戏里是「卡片信息流」：黑底、卡片带细边、标题白粗、
-   只有当前项 / hover 才有彩色描边。
+   zenless-ui 语言：黑底 + 斜纹光斑，导航激活项 = 黄绿渐变块，
+   帖子卡片 = 20 20 0 20 不对称圆角 + 双层描边。
  */
 body.forum-page.zzz-theme,
 body.forum-page.zzz-theme.light-theme {
-    --forum-bg: #0a0a0b;
-    --forum-panel: #0f0f11;
-    --forum-panel2: #141416;
-    --forum-text: #f5f5f7;
+    --forum-bg: #0a0a0a;
+    --forum-panel: #0f0f0f;
+    --forum-panel2: #141414;
+    --forum-text: #f5f5f5;
     --forum-muted: var(--zzz-muted);
     --forum-gold: var(--zzz-lime);
     --forum-line: rgba(255, 255, 255, 0.14);
     --forum-font-family: var(--my-custom-font, 'Noto Sans SC'), 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif;
 
-    background-color: #0a0a0b;
-    background-image: var(--zzz-weave-soft), radial-gradient(ellipse 120% 60% at 50% 0%, #171719 0%, #08080a 60%, #000 100%);
-    background-attachment: scroll;
+    background-color: #050505;
+    background-image:
+        radial-gradient(ellipse 46% 40% at 84% 10%, rgba(0, 139, 255, 0.16), transparent 68%),
+        radial-gradient(ellipse 40% 44% at 10% 86%, rgba(145, 188, 0, 0.13), transparent 70%),
+        var(--zzz-stripes-img);
+    background-attachment: fixed;
     color: var(--zzz-ink);
 }
 
 body.forum-page.zzz-theme .forum-side,
 body.forum-page.zzz-theme .forum-right {
-    background-color: #0f0f11;
+    background-color: #0c0c0c;
     background-image: var(--zzz-weave-soft);
+    background-size: 8px 14px;
+    background-position: 0 0, 4px 7px;
     border-color: var(--zzz-line);
 }
 
 body.forum-page.zzz-theme .forum-side { border-right: 1px solid var(--zzz-line); }
 body.forum-page.zzz-theme .forum-right { border-left: 1px solid var(--zzz-line); }
 
-/* 品牌区：白字 + 一枚小绿点，不做粗底线 */
+/* 品牌区：白字粗体 + 荧光黄图标 */
 body.forum-page.zzz-theme .forum-brand {
     color: var(--zzz-ink);
     font-weight: 800;
@@ -916,41 +1198,49 @@ body.forum-page.zzz-theme .forum-brand i { color: var(--zzz-lime); }
 
 body.forum-page.zzz-theme .forum-brand a {
     color: var(--zzz-ink-2);
-    border: 1px solid var(--zzz-line-2);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-pill);
-    background: transparent;
+    background-color: var(--zzz-panel-2);
+    box-shadow: inset 0 0 0 2px #323232;
     padding: 4px 10px;
 }
 
-body.forum-page.zzz-theme .forum-brand a:hover { color: #10120a; background: var(--zzz-lime); border-color: var(--zzz-lime); }
+body.forum-page.zzz-theme .forum-brand a:hover {
+    color: #0a0a0a;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+}
 
-/* 左侧导航：药丸行，选中只描绿边 */
+/* 左侧导航：zenless-ui 菜单项，选中 = 黄绿渐变块 + 黑字 + 呼吸 */
 body.forum-page.zzz-theme .forum-nav,
 body.forum-page.zzz-theme .forum-side-bottom button {
     background: transparent;
-    border: 2px solid transparent;
-    border-radius: var(--zzz-r-pill);
+    border: 1px solid transparent;
+    border-radius: 10px;
     color: var(--zzz-ink-2);
     font-weight: 600;
     padding: 9px 14px;
-    transition: background .15s, border-color .15s, color .15s;
+    transition: background-color .15s, box-shadow .15s, color .15s;
 }
 
 body.forum-page.zzz-theme .forum-nav:hover,
 body.forum-page.zzz-theme .forum-side-bottom button:hover {
-    background: var(--zzz-pill);
-    border-color: #3a3a40;
+    background: var(--zzz-panel-2);
+    border-color: #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
     color: var(--zzz-ink);
 }
 
 body.forum-page.zzz-theme .forum-nav.active {
-    background: #1a1c16;
-    border-color: var(--zzz-lime);
-    color: var(--zzz-lime);
-    font-weight: 700;
+    background: var(--zzz-yellow);
+    border-color: #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
+    font-weight: 800;
+    animation: zzz-breath-bg 1s ease-in-out infinite alternate;
 }
 
-body.forum-page.zzz-theme .forum-nav.active i { color: var(--zzz-lime); }
+body.forum-page.zzz-theme .forum-nav.active i { color: #0a0a0a; }
 body.forum-page.zzz-theme .forum-side-bottom { border-top: 1px solid var(--zzz-line); }
 
 /* 主区标题 */
@@ -965,53 +1255,58 @@ body.forum-page.zzz-theme .forum-main header h1 {
 body.forum-page.zzz-theme .forum-main header h1::before { display: none; }
 body.forum-page.zzz-theme .forum-main header p { color: var(--zzz-muted); }
 
-/* 主按钮 = 白底黑字药丸（和游戏里的确认键一致），hover 转绿 */
+/* 主按钮 = 荧光黄绿 + 黑字 + 双层描边（与主站主按钮一致） */
 body.forum-page.zzz-theme .forum-primary {
-    background: #f2f2f5;
-    border: none;
-    border-radius: var(--zzz-r-pill);
-    color: #101012;
-    font-weight: 700;
+    background-color: var(--zzz-yellow);
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-btn);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 3px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
+    font-weight: 800;
     padding: 10px 20px;
-    box-shadow: none;
 }
 
-body.forum-page.zzz-theme .forum-primary:hover { background: var(--zzz-lime); }
+body.forum-page.zzz-theme .forum-primary:hover { background-color: #fff45c; }
 
 body.forum-page.zzz-theme .forum-secondary {
-    background: transparent;
-    border: 1px solid var(--zzz-line-2);
-    border-radius: var(--zzz-r-pill);
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-btn);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.20), inset 0 0 0 3px #333;
     color: var(--zzz-ink-2);
 }
 
 body.forum-page.zzz-theme .forum-secondary:hover {
-    background: var(--zzz-lime);
-    border-color: var(--zzz-lime);
-    color: #10120a;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 3px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
 }
 
-/* 工具栏控件：药丸 */
+/* 工具栏控件：胶囊输入 + 双层描边幽灵键 */
 body.forum-page.zzz-theme .forum-search input,
 body.forum-page.zzz-theme .forum-toolbar select,
 body.forum-page.zzz-theme .forum-ghost-btn {
-    background: var(--zzz-pill);
-    border: 1px solid var(--zzz-line);
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-pill);
+    box-shadow: inset 0 0 0 2px #323232;
     color: var(--zzz-ink);
 }
 
 body.forum-page.zzz-theme .forum-search input:focus,
 body.forum-page.zzz-theme .forum-toolbar select:focus {
-    border-color: #6e6e78;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.06);
+    border-color: var(--zzz-yellow);
+    box-shadow: inset 0 0 0 2px rgba(255, 234, 0, 0.35);
+    animation: zzz-breath-border 1s ease-in-out infinite alternate;
+    outline: none;
 }
 
 body.forum-page.zzz-theme .forum-ghost-btn:hover,
 body.forum-page.zzz-theme .forum-ghost-btn.on {
-    border-color: var(--zzz-lime);
-    color: var(--zzz-lime);
-    background: var(--zzz-lime-dim);
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+    border-color: #000;
+    color: #0a0a0a;
 }
 
 body.forum-page.zzz-theme .forum-filter-tip {
@@ -1021,21 +1316,22 @@ body.forum-page.zzz-theme .forum-filter-tip {
     color: var(--zzz-muted);
 }
 
-/* 帖子卡片：黑卡 + 细边，hover 只提亮描边 */
+/* 帖子卡片：不对称圆角 + 双层描边，hover 只提亮描边 */
 body.forum-page.zzz-theme .post-card,
 body.forum-page.zzz-theme .post-preview {
     background: var(--zzz-panel);
-    border: 1px solid var(--zzz-line);
-    border-radius: var(--zzz-r-panel);
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    border-radius: 20px 20px 4px 20px;
     color: var(--zzz-ink-2);
-    transition: border-color .15s, background .15s;
+    transition: box-shadow .15s, background-color .15s;
 }
 
 body.forum-page.zzz-theme .post-card:hover,
 body.forum-page.zzz-theme .post-preview:hover {
-    border-color: var(--zzz-line-3);
-    background: #17171a;
-    box-shadow: none;
+    background: #181818;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.30);
+    border-color: #000;
     transform: none;
 }
 
@@ -1050,32 +1346,71 @@ body.forum-page.zzz-theme .post-meta-line { color: var(--zzz-muted); }
 body.forum-page.zzz-theme .post-author img { border-radius: 50%; border: 1px solid var(--zzz-line-3); }
 body.forum-page.zzz-theme .post-image { border-radius: 14px; border: 1px solid var(--zzz-line); }
 
-body.forum-page.zzz-theme .post-actions button { color: var(--zzz-muted); }
-body.forum-page.zzz-theme .post-actions button:hover { color: var(--zzz-ink); }
-body.forum-page.zzz-theme .post-actions button.liked { color: var(--zzz-ink); }
-body.forum-page.zzz-theme .post-actions button.bookmarked { color: var(--zzz-yellow); }
-
-/* 小标签：药丸描边；分区标签用绿，其余保持中性 */
-body.forum-page.zzz-theme .forum-tag {
-    border: 1px solid var(--zzz-line-2);
-    border-radius: var(--zzz-r-pill);
-    color: var(--zzz-ink-2);
+body.forum-page.zzz-theme .post-actions button {
+    color: var(--zzz-muted);
     background: transparent;
+    border-color: transparent;
+}
+body.forum-page.zzz-theme .post-actions button:hover {
+    color: var(--zzz-lime);
+    background: var(--zzz-lime-dim);
+    border-color: rgba(255, 234, 0, 0.35);
+}
+body.forum-page.zzz-theme .post-actions button.liked {
+    color: var(--zzz-yellow);
+    background: rgba(255, 234, 0, 0.10);
+    border-color: rgba(255, 234, 0, 0.35);
+}
+body.forum-page.zzz-theme .post-actions button.bookmarked {
+    color: var(--zzz-warn);
+    background: rgba(255, 195, 0, 0.10);
+    border-color: rgba(255, 195, 0, 0.32);
+}
+body.forum-page.zzz-theme .post-actions button.post-delete:hover {
+    color: var(--zzz-red-hi);
+    background: rgba(192, 28, 0, 0.16);
+    border-color: rgba(192, 28, 0, 0.45);
+}
+
+/* 浏览 / 评论 / 时间图标：默认是暖金色，这里换成中性灰 */
+body.forum-page.zzz-theme .post-meta-line i { color: var(--zzz-muted); }
+
+/* 阅读进度条：黄 → 绿渐变 + 荧光黄辉光 */
+body.forum-page.zzz-theme #forum-progress i {
+    background: linear-gradient(90deg, var(--zzz-yellow), var(--zzz-green));
+    box-shadow: 0 0 12px rgba(255, 234, 0, 0.55);
+}
+
+/* 热门榜第 1 名的序号徽章：黑字黄绿渐变（与激活态同一语言） */
+body.forum-page.zzz-theme .hot-item:nth-of-type(1) em,
+body.forum-page.zzz-theme .active-item:nth-of-type(1) em {
+    background: linear-gradient(135deg, var(--zzz-yellow), var(--zzz-green));
+    color: #0a0a0a;
+    box-shadow: 0 0 12px rgba(255, 234, 0, 0.35);
+}
+
+/* 小标签：zenless-ui z-tag（5px 圆角 + 黑底 + 深灰边） */
+body.forum-page.zzz-theme .forum-tag {
+    border: 2px solid #222;
+    border-radius: 5px;
+    color: var(--zzz-ink-2);
+    background: var(--zzz-panel-2);
 }
 
 /* 分区标签保持中性：帖子卡片上每张都有它，一旦上绿，
-   整个信息流就又被绿色铺满了（绿只留给「当前选中」）。 */
-body.forum-page.zzz-theme .board-tag { border-color: var(--zzz-line-3); color: var(--zzz-ink-2); }
-body.forum-page.zzz-theme .owner-tag { border-color: rgba(84, 140, 255, 0.55); color: #7ea6ff; }
-body.forum-page.zzz-theme .pin-tag { border-color: rgba(224, 59, 42, 0.55); color: #ff8d80; }
-body.forum-page.zzz-theme .lock-tag { border-color: var(--zzz-line-2); color: var(--zzz-muted); }
+   整个信息流就又被绿色铺满了（黄绿只留给「当前选中」）。 */
+body.forum-page.zzz-theme .board-tag { border-color: #333; color: var(--zzz-ink-2); }
+body.forum-page.zzz-theme .owner-tag { border-color: var(--zzz-electric); color: var(--zzz-electric); }
+body.forum-page.zzz-theme .pin-tag { border-color: var(--zzz-fire); color: var(--zzz-fire); }
+body.forum-page.zzz-theme .lock-tag { border-color: #333; color: var(--zzz-muted); }
 
 /* 评论区 */
 body.forum-page.zzz-theme .comments { border-top: 1px solid var(--zzz-line); }
 
 body.forum-page.zzz-theme .comment-composer {
     background: var(--zzz-panel);
-    border: 1px solid var(--zzz-line);
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
     border-radius: var(--zzz-r-panel);
 }
 
@@ -1084,40 +1419,44 @@ body.forum-page.zzz-theme .forum-settings-section textarea,
 body.forum-page.zzz-theme .forum-dialog input,
 body.forum-page.zzz-theme .forum-dialog textarea,
 body.forum-page.zzz-theme .forum-dialog select {
-    background: #0b0b0c;
-    border: 1px solid var(--zzz-line-2);
-    border-radius: 10px;
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
+    border-radius: 16px;
+    box-shadow: inset 0 0 0 2px #323232;
     color: var(--zzz-ink);
 }
 
 body.forum-page.zzz-theme .comment-composer textarea:focus,
 body.forum-page.zzz-theme .forum-dialog input:focus,
 body.forum-page.zzz-theme .forum-dialog textarea:focus {
-    border-color: #6e6e78;
-    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.06);
+    border-color: var(--zzz-yellow);
+    box-shadow: inset 0 0 0 2px rgba(255, 234, 0, 0.35);
+    animation: zzz-breath-border 1s ease-in-out infinite alternate;
+    outline: none;
 }
 
-body.forum-page.zzz-theme .comment { color: var(--zzz-ink-2); }
+body.forum-page.zzz-theme .comment { color: var(--zzz-ink-2); background: var(--zzz-panel); }
 body.forum-page.zzz-theme .comment b { color: var(--zzz-ink); }
 body.forum-page.zzz-theme .comment-text { color: var(--zzz-ink-2); }
 body.forum-page.zzz-theme .comment > img { border-radius: 50%; border: 1px solid var(--zzz-line-3); }
 body.forum-page.zzz-theme .comment-children { border-left: 1px solid var(--zzz-line-2); }
-body.forum-page.zzz-theme .comment-nested { background: #101012; }
+body.forum-page.zzz-theme .comment-nested { background: #101010; }
 
 body.forum-page.zzz-theme .floor-tag {
     background: transparent;
     border: 1px solid var(--zzz-line-2);
-    border-radius: var(--zzz-r-pill);
+    border-radius: 5px;
     color: var(--zzz-muted);
 }
 
-body.forum-page.zzz-theme .comment-actions button:hover { color: var(--zzz-ink); }
-body.forum-page.zzz-theme .comment-actions button.liked { color: var(--zzz-ink); }
+body.forum-page.zzz-theme .comment-actions button:hover { color: var(--zzz-lime); }
+body.forum-page.zzz-theme .comment-actions button.liked { color: var(--zzz-lime); }
 
 /* 右侧栏 */
 body.forum-page.zzz-theme .forum-right section {
     background: var(--zzz-panel);
-    border: 1px solid var(--zzz-line);
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
     border-radius: var(--zzz-r-panel);
     padding: 14px;
     margin-bottom: 12px;
@@ -1133,6 +1472,8 @@ body.forum-page.zzz-theme .forum-right h3 {
 
 body.forum-page.zzz-theme .forum-right h3 i { color: var(--zzz-muted); }
 body.forum-page.zzz-theme .forum-tip { color: var(--zzz-muted); }
+body.forum-page.zzz-theme .empty { color: var(--zzz-muted); }
+body.forum-page.zzz-theme .empty i { color: var(--zzz-dim); }
 
 body.forum-page.zzz-theme .hot-item,
 body.forum-page.zzz-theme .active-item {
@@ -1141,43 +1482,54 @@ body.forum-page.zzz-theme .active-item {
 }
 
 body.forum-page.zzz-theme .hot-item:hover,
-body.forum-page.zzz-theme .active-item:hover { color: var(--zzz-ink); background: transparent; }
+body.forum-page.zzz-theme .active-item:hover { color: var(--zzz-lime); background: transparent; }
 body.forum-page.zzz-theme .hot-item em,
 body.forum-page.zzz-theme .active-item em { color: var(--zzz-muted); font-weight: 800; }
 body.forum-page.zzz-theme .active-item img { border-radius: 50%; border: 1px solid var(--zzz-line-3); }
 
-/* 私信：我方蓝泡 */
-body.forum-page.zzz-theme .dm-contacts { background: #0d0d0f; border-right: 1px solid var(--zzz-line); }
+/* 私信：我方蓝泡 + 对方白泡（同主站气泡语言） */
+body.forum-page.zzz-theme .dm-contacts { background: #0d0d0d; border-right: 1px solid var(--zzz-line); }
 
 body.forum-page.zzz-theme .dm-contact {
     border: 1px solid transparent;
-    border-radius: 14px;
+    border-radius: 10px;
 }
 
-body.forum-page.zzz-theme .dm-contact:hover { background: var(--zzz-pill); border-color: #3a3a40; }
-body.forum-page.zzz-theme .dm-contact.active { background: #1a1c16; border-color: var(--zzz-lime); color: var(--zzz-lime); }
+body.forum-page.zzz-theme .dm-contact:hover { background: var(--zzz-panel-2); border-color: #000; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
+body.forum-page.zzz-theme .dm-contact.active {
+    background: var(--zzz-yellow);
+    border-color: #000;
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
+    animation: zzz-breath-bg 1s ease-in-out infinite alternate;
+}
 
 body.forum-page.zzz-theme .dm-contact img,
 body.forum-page.zzz-theme .dm-head img { border-radius: 50%; border: 1px solid var(--zzz-line-3); }
 
 body.forum-page.zzz-theme .dm-bubble {
-    background: #f1f1f3;
-    border: none;
-    border-radius: var(--zzz-r-bubble);
-    color: #101012;
+    background-color: #f2f2f2;
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-bubble) var(--zzz-r-bubble) var(--zzz-r-bubble) 6px;
+    color: #0a0a0a;
 }
 
 body.forum-page.zzz-theme .dm-bubble.mine {
-    background: var(--zzz-blue);
-    border-radius: var(--zzz-r-bubble);
+    background-color: var(--zzz-blue);
+    border-radius: var(--zzz-r-bubble) var(--zzz-r-bubble) 6px var(--zzz-r-bubble);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.28), inset 0 0 0 2px rgba(255, 255, 255, 0.14);
     color: #fff;
 }
 
-body.forum-page.zzz-theme .dm-composer { background: transparent; border-top: 1px solid var(--zzz-line); }
+body.forum-page.zzz-theme .dm-bubble.other { background-color: #f2f2f2; color: #0a0a0a; }
+body.forum-page.zzz-theme .dm-layout { background: var(--zzz-shell); border-color: var(--zzz-line); }
+body.forum-page.zzz-theme .dm-messages { background: var(--zzz-bg); }
+body.forum-page.zzz-theme .dm-composer { background: var(--zzz-shell); border-top: 1px solid var(--zzz-line); }
 body.forum-page.zzz-theme .dm-composer textarea {
-    background: #050506;
-    border: 1px solid rgba(255, 255, 255, 0.07);
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-pill);
+    box-shadow: inset 0 0 0 2px #323232;
     color: var(--zzz-ink);
 }
 
@@ -1188,19 +1540,30 @@ body.forum-page.zzz-theme .profile-stats button { color: var(--zzz-ink-2); }
 body.forum-page.zzz-theme .profile-stats button:hover { color: var(--zzz-lime); }
 body.forum-page.zzz-theme .profile-tabs { border-bottom: 1px solid var(--zzz-line); }
 body.forum-page.zzz-theme .profile-tabs button { color: var(--zzz-muted); }
-body.forum-page.zzz-theme .profile-tabs button.active { color: var(--zzz-ink); border-color: var(--zzz-lime); }
+body.forum-page.zzz-theme .profile-tabs button.active { color: var(--zzz-ink); border-color: var(--zzz-yellow); }
 body.forum-page.zzz-theme .profile-user-row { border-radius: 12px; }
 body.forum-page.zzz-theme .profile-user-row:hover { background: var(--zzz-pill); }
 body.forum-page.zzz-theme .profile-user-row img { border-radius: 50%; border: 1px solid var(--zzz-line-3); }
 
-/* 论坛弹窗：黑面板 + 红关闭键 */
+/* 论坛弹窗：棋盘格黑面板 + 红关闭键（与主站弹窗一致） */
 body.forum-page.zzz-theme .forum-dialog {
-    background: #101012;
-    border: 2px solid var(--zzz-line-2);
+    background-color: #111111;
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
+    border: 3px solid #000;
     border-radius: var(--zzz-r-card);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 30px 80px rgba(0, 0, 0, 0.9);
     color: var(--zzz-ink);
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.9);
+    /* 纵向允许滚动：弹窗限高 90vh，发帖表单在矮屏上会被裁掉底部按钮；
+       横向仍隐藏，避免圆角被横向滚动条切掉。 */
+    overflow-x: hidden;
+    overflow-y: auto;
+    animation: zzz-modal-in .18s cubic-bezier(.2, .85, .25, 1);
 }
+
+body.forum-page.zzz-theme .forum-dialog::-webkit-scrollbar { width: 6px; }
+body.forum-page.zzz-theme .forum-dialog::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 999px; }
 
 body.forum-page.zzz-theme .forum-dialog h2 {
     color: var(--zzz-ink);
@@ -1211,26 +1574,33 @@ body.forum-page.zzz-theme .forum-dialog h2 {
 
 body.forum-page.zzz-theme .forum-dialog label { color: var(--zzz-ink-2); }
 body.forum-page.zzz-theme .forum-close { color: var(--zzz-muted); }
-body.forum-page.zzz-theme .forum-close:hover { color: var(--zzz-red); }
-body.forum-page.zzz-theme .forum-dialog .modal-actions button { border-radius: var(--zzz-r-pill); }
+body.forum-page.zzz-theme .forum-close:hover { color: var(--zzz-red-hi); }
+body.forum-page.zzz-theme .forum-dialog .modal-actions button { border-radius: var(--zzz-r-btn); }
+body.forum-page.zzz-theme .forum-modal { background: rgba(0, 0, 0, 0.78); }
 
 /* 回到顶部 / toast */
 body.forum-page.zzz-theme .forum-fab {
-    background: #131316;
-    border: 1px solid var(--zzz-line-2);
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
     border-radius: 50%;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.18), inset 0 0 0 2px #323232, 0 10px 26px rgba(0, 0, 0, 0.7);
     color: var(--zzz-ink-2);
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7);
 }
 
-body.forum-page.zzz-theme .forum-fab:hover { background: var(--zzz-lime); border-color: var(--zzz-lime); color: #10120a; }
+body.forum-page.zzz-theme .forum-fab:hover {
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.55), 0 10px 26px rgba(0, 0, 0, 0.7);
+    color: #0a0a0a;
+}
 
+body.forum-page.zzz-theme #forum-toast,
 body.forum-page.zzz-theme #forum-toast > *,
 body.forum-page.zzz-theme .show-toast {
-    background: #131316;
-    border: 1px solid var(--zzz-line-2);
-    border-left: 3px solid var(--zzz-ink-2);
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
+    border-left: 3px solid var(--zzz-yellow);
     border-radius: 12px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
     color: var(--zzz-ink);
 }
 
@@ -1239,168 +1609,178 @@ body.forum-page.zzz-theme #hot-mini::-webkit-scrollbar-track,
 body.forum-page.zzz-theme #active-mini::-webkit-scrollbar-track { background: transparent; }
 body.forum-page.zzz-theme .forum-right::-webkit-scrollbar-thumb,
 body.forum-page.zzz-theme #hot-mini::-webkit-scrollbar-thumb,
-body.forum-page.zzz-theme #active-mini::-webkit-scrollbar-thumb { background: #333338; border-radius: 999px; }
+body.forum-page.zzz-theme #active-mini::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 999px; }
 
 /* ==================================================================
-   9. 角色卡市场（character.html）
+   9. 角色卡市场（character.html）：与主站 / 论坛同一套组件语言
  */
 body.market-page.zzz-theme {
-    --mk-bg: #0a0a0b;
-    --mk-panel: #0f0f11;
-    --mk-panel2: #141416;
+    --mk-bg: #0a0a0a;
+    --mk-panel: #0f0f0f;
+    --mk-panel2: #141414;
     --mk-line: rgba(255, 255, 255, 0.12);
-    --mk-text: #f5f5f7;
-    --mk-muted: #8a8a92;
-    /* 市场页的「强调色」：中性浅色，别让它整屏染色（绿色只留在页签选中态） */
-    --mk-gold: #c8c8ce;
+    --mk-text: #f5f5f5;
+    --mk-muted: #808080;
+    /* 市场页的「强调色」：中性浅色，别让它整屏染色（黄绿只留在选中态） */
+    --mk-gold: #c2c2c2;
 
-    background-color: #0a0a0b;
-    background-image: var(--zzz-weave-soft), radial-gradient(ellipse 120% 50% at 50% 0%, #171719 0%, #08080a 60%, #000 100%);
+    background-color: #050505;
+    background-image:
+        radial-gradient(ellipse 46% 40% at 84% 10%, rgba(0, 139, 255, 0.16), transparent 68%),
+        radial-gradient(ellipse 40% 44% at 10% 86%, rgba(145, 188, 0, 0.13), transparent 70%),
+        var(--zzz-stripes-img);
+    background-attachment: fixed;
     color: var(--mk-text);
 }
 
-body.market-page.zzz-theme .market-topbar { background: rgba(10, 10, 11, 0.94); border-bottom: 1px solid var(--mk-line); }
-body.market-page.zzz-theme .market-brand { color: #f5f5f7; }
-body.market-page.zzz-theme .market-brand span { color: #8a8a92; }
-body.market-page.zzz-theme .market-brand i { color: #aed437; }
-body.market-page.zzz-theme .market-nav a { color: #c8c8ce; }
-body.market-page.zzz-theme .market-nav a:hover { color: #aed437; }
+body.market-page.zzz-theme .market-topbar { background: rgba(10, 10, 10, 0.94); border-bottom: 1px solid var(--mk-line); }
+body.market-page.zzz-theme .market-brand { color: #f5f5f5; }
+body.market-page.zzz-theme .market-brand span { color: #808080; }
+body.market-page.zzz-theme .market-brand i { color: var(--zzz-lime); }
+body.market-page.zzz-theme .market-nav a {
+    color: #c2c2c2;
+    border-color: rgba(255, 255, 255, 0.14);
+}
+body.market-page.zzz-theme .market-nav a:hover {
+    color: var(--zzz-yellow);
+    border-color: rgba(255, 234, 0, 0.45);
+    background: var(--zzz-lime-dim);
+}
 
-/* 页签：药丸，选中只描绿边 */
+/* 页签：药丸，选中 = 黄绿渐变块 + 黑字 + 呼吸（同主站页签） */
 body.market-page.zzz-theme .market-tab {
     background: transparent;
-    border: 2px solid transparent;
-    border-radius: 999px;
-    color: #c8c8ce;
+    border: 1px solid transparent;
+    border-radius: var(--zzz-r-pill);
+    color: #c2c2c2;
     font-weight: 600;
 }
 
-body.market-page.zzz-theme .market-tab:hover { background: #1d1d20; border-color: #3a3a40; }
+body.market-page.zzz-theme .market-tab:hover { background: #1c1c1c; border-color: #000; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14); }
 
 body.market-page.zzz-theme .market-tab.active {
-    background: #1a1c16;
-    border-color: #aed437;
-    color: #aed437;
+    background: var(--zzz-yellow);
+    border-color: #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
+    font-weight: 800;
+    animation: zzz-breath-bg 1s ease-in-out infinite alternate;
 }
 
-body.market-page.zzz-theme .market-tab.active em { color: #aed437; }
+body.market-page.zzz-theme .market-tab.active em { color: #0a0a0a; }
 
 body.market-page.zzz-theme .market-card,
 body.market-page.zzz-theme .market-group-row,
 body.market-page.zzz-theme .market-dialog {
-    background: #121214;
-    border: 1px solid var(--mk-line);
-    border-radius: var(--zzz-r-panel);
-    color: #f5f5f7;
+    background: #141414;
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    border-radius: 20px 20px 4px 20px;
+    color: #f5f5f5;
 }
 
-body.market-page.zzz-theme .market-card:hover { border-color: rgba(255, 255, 255, 0.38); box-shadow: none; }
+body.market-page.zzz-theme .market-dialog {
+    background-color: #111111;
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
+    border-width: 3px;
+    border-radius: var(--zzz-r-card);
+    animation: zzz-modal-in .18s cubic-bezier(.2, .85, .25, 1);
+}
+
+body.market-page.zzz-theme .market-card:hover {
+    border-color: #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.30);
+}
 
 /* 角色名用白字（原来是 --mk-gold，会整屏泛绿） */
-body.market-page.zzz-theme .market-card .mk-name { color: #f5f5f7; }
-body.market-page.zzz-theme .market-card .mk-sub { color: #8a8a92; }
+body.market-page.zzz-theme .market-card .mk-name { color: #f5f5f5; }
+body.market-page.zzz-theme .market-card .mk-sub { color: #808080; }
 
-/* 卡片内的小标签也走中性描边 */
+/* 卡片内的小标签也走 zenless-ui z-tag 中性描边 */
 body.market-page.zzz-theme .market-card .mk-tag,
 body.market-page.zzz-theme .market-card .mk-badge {
-    background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    border-radius: 999px;
-    color: #c8c8ce;
+    background: #1c1c1c;
+    border: 2px solid #222;
+    border-radius: 5px;
+    color: #c2c2c2;
 }
 
 /* 选中（批量勾选）才点亮一档 */
 body.market-page.zzz-theme .market-card.selected {
-    border-color: #aed437;
-    background: rgba(174, 212, 55, 0.06);
+    border-color: var(--zzz-yellow);
+    box-shadow: inset 0 0 0 2px rgba(255, 234, 0, 0.30);
 }
 
 body.market-page.zzz-theme .market-search input,
 body.market-page.zzz-theme .market-toolbar select,
 body.market-page.zzz-theme .market-ghost {
-    background: #1d1d20;
-    border: 1px solid var(--mk-line);
-    border-radius: 999px;
-    color: #f5f5f7;
+    background-color: #1c1c1c;
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-pill);
+    box-shadow: inset 0 0 0 2px #323232;
+    color: #f5f5f5;
 }
 
-body.market-page.zzz-theme .market-ghost:hover { border-color: #aed437; color: #aed437; background: rgba(174, 212, 55, 0.1); }
+body.market-page.zzz-theme .market-search input:focus,
+body.market-page.zzz-theme .market-toolbar select:focus {
+    border-color: var(--zzz-yellow);
+    box-shadow: inset 0 0 0 2px rgba(255, 234, 0, 0.35);
+    animation: zzz-breath-border 1s ease-in-out infinite alternate;
+    outline: none;
+}
+
+body.market-page.zzz-theme .market-ghost:hover {
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+    border-color: #000;
+    color: #0a0a0a;
+}
 
 body.market-page.zzz-theme .market-tip {
-    background: #121214;
-    border: 1px solid var(--mk-line);
+    background: #141414;
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
     border-radius: 12px;
-    color: #8a8a92;
+    color: #808080;
 }
 
-body.market-page.zzz-theme .market-tip i { color: #aed437; }
+body.market-page.zzz-theme .market-tip i { color: var(--zzz-lime); }
 
 body.market-page.zzz-theme #market-toast > * {
-    background: #131316;
-    border: 1px solid var(--mk-line);
-    border-left: 3px solid #c8c8ce;
-    color: #f5f5f7;
+    background-color: #1c1c1c;
+    border: 1px solid #000;
+    border-left: 3px solid var(--zzz-yellow);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+    color: #f5f5f5;
 }
 
 /* ==================================================================
-   10. 主题选择卡（设置 → 界面外观）
+   10. 细节：把游戏里那几处小东西补齐
  */
-body.zzz-theme .theme-card {
-    background: transparent;
-    border: 1px solid var(--zzz-line-2);
-    border-radius: 16px;
-    color: var(--zzz-ink-2);
-}
-
-body.zzz-theme .theme-card:hover { border-color: var(--zzz-line-3); color: var(--zzz-ink); }
-
-body.zzz-theme .theme-card.active {
-    border-color: var(--zzz-lime);
-    background: #1a1c16;
-    color: var(--zzz-ink);
-    box-shadow: none;
-}
-
-body.zzz-theme .theme-card.active::after { color: var(--zzz-lime); }
-body.zzz-theme .theme-swatch { border-color: var(--zzz-line-2); }
-
-/* ==================================================================
-   11. 毛玻璃开关（html.glass-off）：本主题本来就没有磨砂，统一关掉
- */
-html.glass-off body.zzz-theme .modal-overlay,
-html.glass-off body.zzz-theme .context-menu { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
-
-/* 关掉「毛玻璃效果」时顺手把磨砂颗粒层去掉（只留帆布织纹）。
-   颗粒是唯一需要额外栅格化的一层，关掉它是最便宜的性能退路。 */
-html.glass-off body.zzz-theme .chat-area::before {
-    background-image: var(--zzz-weave) !important;
-}
-
-/* ==================================================================
-   12. 细节：把游戏里那几处小东西补齐
- */
-/* 「回到最新消息」：截图里那条是蓝框黑底带 ▼ 的横条，
-   这里保留原有圆形按钮（不改结构，免得和输入区高度计算打架），只借它的蓝框语言。 */
+/* 「回到最新消息」：双层描边圆键（主蓝内圈），保持原有结构不改高度计算 */
 body.zzz-theme .scroll-to-bottom-btn {
-    background-color: #0b0b0c;
-    border: 2px solid var(--zzz-blue);
+    background-color: #0a0a0a;
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-pill);
+    box-shadow: inset 0 0 0 2px var(--zzz-blue), 0 6px 18px rgba(0, 0, 0, 0.6);
     color: var(--zzz-ink);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
 }
 
 body.zzz-theme .scroll-to-bottom-btn:hover {
-    background-color: #14161c;
-    border-color: var(--zzz-blue);
+    background-color: #10161f;
+    box-shadow: inset 0 0 0 2px var(--zzz-blue), 0 6px 18px rgba(0, 0, 0, 0.6);
     color: #fff;
 }
 
 body.zzz-theme .scroll-to-bottom-btn .stb-badge {
     background: var(--zzz-blue);
     color: #fff;
-    border: none;
+    border: 1px solid #000;
 }
 
-/* 贴纸 / 图片消息：白框圆角（游戏里图片气泡是一圈粗白边） */
+/* 贴纸 / 图片消息：粗白框圆角（游戏里图片气泡是一圈粗白边） */
 body.zzz-theme .bubble img,
 body.zzz-theme .message-image {
     border: 3px solid #ffffff;
@@ -1409,7 +1789,7 @@ body.zzz-theme .message-image {
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
 }
 
-/* 文件卡片（本项目自带的消息类型）：深色小卡 + 细边 */
+/* 文件卡片（本项目自带的消息类型）：深色小卡 + 内描边 */
 body.zzz-theme .bubble .file-card,
 body.zzz-theme .bubble .msg-file-card,
 body.zzz-theme .bubble [class*='file-card'] {
@@ -1427,20 +1807,21 @@ body.zzz-theme .pending-attachments {
 
 body.zzz-theme .pending-attachment-item {
     background: var(--zzz-pill);
-    border: 1px solid var(--zzz-line-2);
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px #333;
     border-radius: 12px;
     color: var(--zzz-ink-2);
 }
 
 body.zzz-theme .pending-attachment-icon { color: var(--zzz-ink-2); }
 
-/* 未读红点 / 计数：红底白字小胶囊 */
+/* 未读红点 / 计数：危险红小胶囊 + 黑描边（zenless-ui badge 语言） */
 body.zzz-theme .unread-badge,
 body.zzz-theme .unread-count,
 body.zzz-theme .badge-danger,
 body.zzz-theme .friend-unread {
     background: var(--zzz-red);
-    border: none;
+    border: 2px solid #000;
     border-radius: var(--zzz-r-pill);
     color: #fff;
     font-weight: 700;
@@ -1451,20 +1832,22 @@ body.zzz-theme .context-token-bar,
 body.zzz-theme .vars-bar,
 body.zzz-theme #chat-vars-bar {
     background: var(--zzz-panel);
-    border: 1px solid var(--zzz-line);
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
     border-radius: var(--zzz-r-pill);
     color: var(--zzz-muted);
 }
 
-/* 角色卡 / 插件卡片（设置 → 插件 等） */
+/* 角色卡 / 插件卡片（设置 → 插件 等）：不对称圆角 + 双层描边 */
 body.zzz-theme .plugin-card,
 body.zzz-theme .plugin-settings-item,
 body.zzz-theme .cm-card,
 body.zzz-theme .character-card,
 body.zzz-theme .market-card {
     background: var(--zzz-panel) !important;
-    border: 1px solid var(--zzz-line) !important;
-    border-radius: 14px;
+    border: 1px solid #000 !important;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+    border-radius: 20px 20px 4px 20px;
     color: var(--zzz-ink);
 }
 
@@ -1472,16 +1855,18 @@ body.zzz-theme .plugin-card:hover,
 body.zzz-theme .plugin-settings-item:hover,
 body.zzz-theme .cm-card:hover,
 body.zzz-theme .character-card:hover {
-    border-color: var(--zzz-line-3) !important;
-    box-shadow: none;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.30) !important;
 }
 
 /* 空状态 / 欢迎页 */
 body.zzz-theme .empty-state,
 body.zzz-theme .welcome-screen { color: var(--zzz-muted); }
 
+/* ==================================================================
+   11. 响应式与全屏
+ */
 /* 窄屏（论坛三栏塌成一栏：左侧导航变成顶部横向图标条）：
-   桌面那套 2px 描边药丸在横排、贴边的情况下，第一枚的描边会被视口裁掉半圈，
+   桌面那套 2px 描边在横排、贴边的情况下，第一枚的描边会被视口裁掉半圈，
    这里把描边收成 1px 并给容器补一点内边距。 */
 @media (max-width: 900px) {
     body.forum-page.zzz-theme .forum-side {
@@ -1519,156 +1904,575 @@ body.zzz-theme .welcome-screen { color: var(--zzz-muted); }
     }
 
     body.zzz-theme #send-btn { width: 36px; height: 36px; min-width: 36px; }
+
+    /* 设置页签在手机上保持胶囊容器，但间距收一点，并改回单行横向滚动 */
+    body.zzz-theme .settings-tabs {
+        padding: 4px;
+        gap: 3px;
+        margin-bottom: 16px;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        overflow-y: hidden;
+        border-radius: 999px;
+        scrollbar-width: none;
+    }
+    body.zzz-theme .tab-button { padding: 7px 12px; font-size: 0.92em; }
+    body.zzz-theme .tab-button.active { padding: 7px 14px; }
 }
 
-/* 全屏模式：外壳铺满窗口，这时再留缝就成了"画中画"，全部贴边 */
+/* 全屏模式：外壳铺满窗口，这时再留缝就成了「画中画」，全部贴边 */
 body.zzz-theme.fullscreen-mode .app-container { border: none; border-radius: 0; }
 body.zzz-theme.fullscreen-mode .chat-area { margin: 0; border: none; border-radius: 0; }
 body.zzz-theme.fullscreen-mode .sidebar { border-radius: 0; }
 
 /* ==================================================================
-   视觉小说模式（VN）
+   12. 视觉小说模式（VN）
    ------------------------------------------------------------------
-   底子那套 VN 样式是给深蓝夜空（#11131b）配的，套到绝区零会变成
-   「深蓝对话盒 + 金色名牌」，跟纯黑 + 荧光绿完全两条路。
-   这里按绝区零语言重铺：黑面板、灰描边、绿只留给「当前/可点」。
-
-   覆盖范围：舞台底、对话盒、名牌、情绪徽标、顶部工具条、
-   底部翻页条、选项列表、日志面板。
+   按 zenless-ui 语言重铺：黑面板 + 棋盘格 + 双层描边，黄绿只留给
+   「当前 / 可点 / 选中」，其余一律黑白灰。
    ================================================================== */
 
-body.zzz-theme .vn-stage { background: #0a0a0b; }
+body.zzz-theme .vn-stage { background: #050505; }
 
-/* 对话盒：窗内黑面板 + 织纹 + 22px 圆角（与聊天区同一套） */
+/* 对话盒：棋盘格黑面板 + 双层描边 + 20px 圆角 */
 body.zzz-theme .vn-dialogue-box {
-    background-color: rgba(18, 18, 20, .94);
-    background-image: var(--zzz-weave);
-    border: 1px solid var(--zzz-line);
+    background-color: rgba(17, 17, 17, 0.96);
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
+    border: 1px solid #000;
     border-radius: var(--zzz-r-panel);
-    color: #f5f5f7;
-    box-shadow: 0 18px 52px rgba(0, 0, 0, .62);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), 0 18px 52px rgba(0, 0, 0, 0.62);
+    color: #f5f5f5;
     backdrop-filter: blur(10px);
     -webkit-backdrop-filter: blur(10px);
 }
 
-/* 停在最新一句：细绿边（默认一律灰，绿只表示「等你说话」） */
-body.zzz-theme .vn-dialogue-box.is-latest { border-color: rgba(174, 212, 55, .5); }
+/* 停在最新一句：黄绿描边呼吸（zenless-ui 激活态） */
+body.zzz-theme .vn-dialogue-box.is-latest {
+    border-color: var(--zzz-yellow);
+    box-shadow: inset 0 0 0 1px rgba(255, 234, 0, 0.28), 0 18px 52px rgba(0, 0, 0, 0.62);
+    animation: zzz-breath-border 1s ease-in-out infinite alternate;
+}
 body.zzz-theme .vn-dialogue-box.is-latest::before {
-    background: linear-gradient(90deg, transparent, rgba(174, 212, 55, .55), transparent);
+    background: linear-gradient(90deg, transparent, rgba(255, 234, 0, 0.6), transparent);
 }
 body.zzz-theme .vn-dialogue-box::after {
-    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .16), transparent);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.16), transparent);
 }
 
-body.zzz-theme .vn-text { color: #f5f5f7; text-shadow: none; }
-body.zzz-theme .vn-name { color: #f5f5f7; text-shadow: none; letter-spacing: .03em; }
-body.zzz-theme .vn-name.vn-name--tinted { color: var(--vn-name-c, #f5f5f7); }
-body.zzz-theme .vn-name--mine { color: #aed437; }
-body.zzz-theme .vn-name--sys { color: #8a8a92; }
-body.zzz-theme .vn-name-avatar { border-color: rgba(255, 255, 255, .28); background: #1d1d20; }
+body.zzz-theme .vn-text { color: #f5f5f5; text-shadow: none; }
+body.zzz-theme .vn-name { color: #f5f5f5; text-shadow: none; letter-spacing: .03em; }
+body.zzz-theme .vn-name.vn-name--tinted { color: var(--vn-name-c, #f5f5f5); }
+body.zzz-theme .vn-name--mine { color: var(--zzz-lime); }
+body.zzz-theme .vn-name--sys { color: #808080; }
+body.zzz-theme .vn-name-avatar { border-color: rgba(255, 255, 255, 0.28); background: #1c1c1c; }
 
-/* 情绪徽标：荧光绿描边小胶囊 */
+/* 情绪徽标：黄绿描边小标签（zenless-ui tag 语言） */
 body.zzz-theme .vn-badge {
-    --vn-emo-color: #aed437;
-    background: rgba(174, 212, 55, .12);
-    border-color: rgba(174, 212, 55, .45);
-    color: #c8ec1a;
+    --vn-emo-color: var(--zzz-yellow);
+    background: rgba(255, 234, 0, 0.10);
+    border-color: rgba(255, 234, 0, 0.45);
+    border-radius: 5px;
+    color: #f4f05a;
 }
 
-/* 顶部工具条：黑底灰边胶囊，hover 才转绿 */
+/* 顶部工具条：胶囊双层描边，hover 才点亮 */
 body.zzz-theme .vn-chip {
-    background: rgba(20, 20, 22, .82);
-    border: 1px solid rgba(255, 255, 255, .22);
-    border-radius: 999px;
-    color: #f5f5f7;
+    background-color: rgba(28, 28, 28, 0.86);
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-pill);
+    box-shadow: inset 0 0 0 2px #323232;
+    color: #f5f5f5;
     backdrop-filter: blur(6px);
     -webkit-backdrop-filter: blur(6px);
 }
 body.zzz-theme .vn-chip:hover,
 body.zzz-theme .vn-chip.active {
-    background: #aed437;
-    border-color: #aed437;
-    color: #10120a;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+    border-color: #000;
+    color: #0a0a0a;
     transform: none;
 }
-body.zzz-theme .vn-chip.vn-exit { border-color: rgba(224, 59, 42, .55); color: #ff8d80; }
-body.zzz-theme .vn-chip.vn-exit:hover { background: #e03b2a; border-color: #e03b2a; color: #fff; }
+body.zzz-theme .vn-chip.vn-exit { border-color: #000; box-shadow: inset 0 0 0 2px rgba(192, 28, 0, 0.8); color: #ff8d80; }
+body.zzz-theme .vn-chip.vn-exit:hover { background-color: var(--zzz-red-hi); box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.35); border-color: #000; color: #fff; }
 
 /* 底部翻页条 / 页码 */
 body.zzz-theme .vn-controls button {
-    background: rgba(255, 255, 255, .06);
-    border: 1px solid var(--zzz-line-2);
-    border-radius: 999px;
-    color: #f5f5f7;
+    background-color: rgba(28, 28, 28, 0.86);
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-pill);
+    box-shadow: inset 0 0 0 1px var(--zzz-line-2);
+    color: #f5f5f5;
 }
 body.zzz-theme .vn-controls button:hover {
-    background: rgba(174, 212, 55, .16);
-    border-color: rgba(174, 212, 55, .6);
-    color: #c8ec1a;
+    background-color: var(--zzz-lime);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
 }
 body.zzz-theme .vn-page-ind {
-    background: rgba(255, 255, 255, .05);
+    background: rgba(255, 255, 255, 0.05);
     border: 1px dashed var(--zzz-line-3);
-    border-radius: 999px;
-    color: #c8c8ce;
+    border-radius: var(--zzz-r-pill);
+    color: #c2c2c2;
 }
 
-/* 选项：黑条 + 灰边，hover/选中才亮绿（与懒人模式选项一致） */
+/* 选项：黑条 + 双层描边，hover 点亮黄绿（与懒人模式选项一致） */
 body.zzz-theme .vn-choice-item {
-    background: #17171a;
-    border: 1px solid var(--zzz-line-2);
-    border-radius: 12px;
-    color: #f5f5f7;
+    background-color: #1c1c1c;
+    border: 1px solid #000;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 2px #323232;
+    color: #f5f5f5;
 }
 body.zzz-theme .vn-choice-item:hover,
 body.zzz-theme .vn-choice-item:focus-visible {
-    background: #1f2412;
-    border-color: rgba(174, 212, 55, .65);
-    color: #f5f5f7;
+    background-color: var(--zzz-lime);
+    border-color: #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
 }
 body.zzz-theme .vn-choice-key {
-    background: rgba(255, 255, 255, .08);
+    background: rgba(255, 255, 255, 0.08);
     border: 1px solid var(--zzz-line-2);
-    color: #c8c8ce;
+    color: #c2c2c2;
 }
-body.zzz-theme .vn-choice-tip { color: #8a8a92; }
+body.zzz-theme .vn-choice-item:hover .vn-choice-key { background: rgba(0, 0, 0, 0.18); border-color: rgba(0, 0, 0, 0.45); color: #0a0a0a; }
+body.zzz-theme .vn-choice-tip { color: #808080; }
 
 /* 提示条 / 记录面板 / 表情弹层 */
-body.zzz-theme .vn-hint { background: rgba(18, 18, 20, .92); color: #c8c8ce; border-color: var(--zzz-line); }
+body.zzz-theme .vn-hint { background: rgba(17, 17, 17, 0.94); color: #c2c2c2; border-color: var(--zzz-line); }
 body.zzz-theme .vn-log-panel,
-body.zzz-theme .vn-em-pop { background: rgba(18, 18, 20, .97); color: #c8c8ce; border-color: var(--zzz-line); }
-body.zzz-theme .vn-log-item { color: #c8c8ce; }
-body.zzz-theme .vn-log-text { color: #8a8a92; }
-body.zzz-theme .vn-em-item { background: rgba(255, 255, 255, .05); border-color: var(--zzz-line); color: #c8c8ce; }
+body.zzz-theme .vn-em-pop { background: rgba(17, 17, 17, 0.97); color: #c2c2c2; border-color: var(--zzz-line); }
+body.zzz-theme .vn-log-item { color: #c2c2c2; }
+body.zzz-theme .vn-log-text { color: #808080; }
+body.zzz-theme .vn-em-item { background: rgba(255, 255, 255, 0.05); border-color: var(--zzz-line); color: #c2c2c2; }
 
-/* 内容广告：黑卡 + 灰虚线 + 荧光绿角标（与列表项同一套配色） */
+/* 内容广告：黑卡 + 灰虚线 + 荧光黄角标 */
 body.zzz-theme .adlab-inline {
-    background: #17171a;
+    background: #1c1c1c;
     border-color: var(--zzz-line-2);
-    color: #f5f5f7;
+    color: #f5f5f5;
 }
-body.zzz-theme .adlab-inline-tag { background: #aed437; color: #10120a; }
-body.zzz-theme .adlab-inline-text { color: #c8c8ce; }
+body.zzz-theme .adlab-inline-tag { background: var(--zzz-yellow); color: #0a0a0a; }
+body.zzz-theme .adlab-inline-text { color: #c2c2c2; }
 
-/* ===== 主题跟随补丁：绝区零是纯黑界面，遮罩统一加深，避免弹窗和背景糊在一起 ===== */
-body.zzz-theme .modal-overlay { background: rgba(0, 0, 0, 0.74); }
-body.forum-page.zzz-theme .forum-modal { background: rgba(0, 0, 0, 0.74); }
+/* ==================================================================
+   13. 无障碍：用户系统开启「减少动态效果」时，关掉呼吸 / 弹入动画
+ */
+@media (prefers-reduced-motion: reduce) {
+    body.zzz-theme .friend-item.active,
+    body.zzz-theme .character-item.active,
+    body.zzz-theme .chat-list-item.active,
+    body.zzz-theme .sidebar .list-item.active,
+    body.zzz-theme .tab-button.active::before,
+    body.zzz-theme .theme-card.active,
+    body.zzz-theme .vn-dialogue-box.is-latest,
+    body.forum-page.zzz-theme .forum-nav.active,
+    body.forum-page.zzz-theme .dm-contact.active,
+    body.market-page.zzz-theme .market-tab.active,
+    body.zzz-theme .modal-overlay.show .modal-content,
+    body.forum-page.zzz-theme .forum-dialog,
+    body.market-page.zzz-theme .market-dialog,
+    body.zzz-theme input:focus,
+    body.zzz-theme textarea:focus,
+    body.zzz-theme select:focus {
+        animation: none !important;
+    }
+}
 
-/* ===== 论坛：绝区零皮肤补齐（帖子卡片 / 评论 / 私信 / 搜索框仍写死深色） ===== */
-body.forum-page.zzz-theme .post-card { border-color: var(--zzz-line); }
-body.forum-page.zzz-theme .comment { background: var(--zzz-panel); }
-body.forum-page.zzz-theme .forum-search input,
-body.forum-page.zzz-theme .forum-toolbar select,
-body.forum-page.zzz-theme .forum-ghost-btn,
-body.forum-page.zzz-theme .forum-filter-tip {
-    background: #0b0b0c;
-    border-color: var(--zzz-line-2);
+/* ==================================================================
+   14. 独立页面补丁：Code 工作台 / 冰火人市场 / 图片工作室
+   这三个页面的样式各自写死了暖金色（#c9a86b / rgba(230,199,138)），
+   在绝区零下统一换成荧光黄绿 + 双层描边。
+ */
+
+/* ---------- Code 工作台（code-lab.js 注入样式，用 #cl-root 提高特异性压过） ---------- */
+body.zzz-theme #cl-root .cl-brand .mk,
+body.zzz-theme #cl-root .cl-empty .g {
+    background: linear-gradient(135deg, #ffea00, #91bc00);
+    color: #0a0a0a;
+    border: 1px solid #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45), 0 4px 14px rgba(145, 188, 0, 0.25);
+}
+
+body.zzz-theme #cl-root .cl-send {
+    background: linear-gradient(135deg, #ffea00, #91bc00);
+    border: 1px solid #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+    color: #0a0a0a;
+    font-weight: 800;
+}
+body.zzz-theme #cl-root .cl-send:hover { filter: brightness(1.08); }
+
+body.zzz-theme #cl-root .cl-sess.on {
+    background: var(--zzz-yellow);
+    border-color: #000;
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+    color: #0a0a0a;
+    animation: zzz-breath-bg 1s ease-in-out infinite alternate;
+}
+body.zzz-theme #cl-root .cl-sess.on .tt,
+body.zzz-theme #cl-root .cl-sess.on .mt { color: #0a0a0a; }
+
+body.zzz-theme #cl-root .cl-mini:hover,
+body.zzz-theme #cl-root .cl-newbtn:hover,
+body.zzz-theme #cl-root .cl-chips button:hover,
+body.zzz-theme #cl-root .cl-sfbtn:hover,
+body.zzz-theme #cl-root .cl-proj:hover { color: var(--zzz-lime); border-color: var(--zzz-lime); }
+
+body.zzz-theme #cl-root .cl-tab.on {
+    background: var(--zzz-lime-dim);
+    color: var(--zzz-yellow);
+}
+body.zzz-theme #cl-root .cl-tab.on .n { background: var(--zzz-red); color: #fff; }
+
+body.zzz-theme #cl-root .cl-ai-hud {
+    background: rgba(20, 20, 20, 0.94);
+    border-color: rgba(255, 234, 0, 0.45);
+    color: #ffea00;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+
+body.zzz-theme #cl-root .cl-mini.hot {
+    color: var(--zzz-lime);
+    border-color: rgba(255, 234, 0, 0.35);
+    background: rgba(255, 234, 0, 0.08);
+}
+
+body.zzz-theme #cl-root #cl-input:focus {
+    border-color: var(--zzz-yellow);
+    box-shadow: 0 0 0 2px rgba(255, 234, 0, 0.22);
+    animation: zzz-breath-border 1s ease-in-out infinite alternate;
+}
+
+/* ---------- 冰火人市场 ---------- */
+body.market-page.zzz-theme .ifm-primary-btn,
+body.market-page.zzz-theme .ifm-modal-actions button.primary {
+    background: linear-gradient(135deg, #ffea00, #91bc00);
+    border: 1px solid #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+    color: #0a0a0a;
+    font-weight: 800;
+}
+
+body.market-page.zzz-theme .ifm-primary-btn:hover { filter: brightness(1.08); transform: none; }
+
+/* 详情页底部的「一键导入 / 开始」主按钮：同样是黄绿渐变块 */
+body.market-page.zzz-theme .ifm-actions button.primary {
+    background: linear-gradient(135deg, #ffea00, #91bc00);
+    border: 1px solid #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+    color: #0a0a0a;
+    font-weight: 800;
+}
+body.market-page.zzz-theme .ifm-actions button.primary:hover { filter: brightness(1.08); }
+
+body.market-page.zzz-theme .ifm-primary-btn.done,
+body.market-page.zzz-theme .ifm-primary-btn[disabled] {
+    background: rgba(0, 204, 13, 0.14);
+    border-color: rgba(0, 204, 13, 0.45);
+    box-shadow: none;
+    color: #5fe36a;
+}
+
+body.market-page.zzz-theme .ifm-ghost-btn,
+body.market-page.zzz-theme .ifm-modal-actions button {
+    background-color: var(--zzz-panel-2);
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-btn);
+    box-shadow: inset 0 0 0 2px #323232;
+    color: var(--zzz-ink-2);
+}
+
+body.market-page.zzz-theme .ifm-ghost-btn:hover,
+body.market-page.zzz-theme .ifm-modal-actions button:hover {
+    background-color: var(--zzz-lime);
+    border-color: #000;
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.55);
+    color: #0a0a0a;
+}
+
+body.market-page.zzz-theme .ifm-modal-actions button.primary { color: #0a0a0a; }
+
+/* ---------- 图片工作室 ---------- */
+body.zzz-theme .studio-panel,
+body.zzz-theme .studio-stage {
+    background: var(--zzz-panel);
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    border-radius: 20px 20px 4px 20px;
+}
+
+body.zzz-theme .studio-primary {
+    background: linear-gradient(135deg, #ffea00, #91bc00);
+    border: 1px solid #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+    color: #0a0a0a;
+    font-weight: 800;
+}
+
+body.zzz-theme .studio-primary:hover { filter: brightness(1.08); }
+
+/* ==================================================================
+   15. 收尾：主站里写死暖金色的零散控件
+   主站有一部分控件把 #e6c78a / rgba(230,199,138,…) 直接写进 CSS 或
+   行内 style（语言选择弹层、统计面板、表情面板、更多链接、插件权限、
+   VN 日志、气泡样式选项等）。这里统一换成绝区零令牌：
+   面板一律中性灰，暖金只保留给「当前 / 可点 / 聚焦」。
+ */
+
+/* 顶栏「视觉小说模式」开关：JS 会往按钮写内联 color:#e6c78a，这里用 !important 压掉 */
+body.zzz-theme #vn-toggle-btn {
+    color: var(--zzz-ink-2) !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+}
+body.zzz-theme #vn-toggle-btn:hover {
+    color: var(--zzz-yellow) !important;
+    border-color: rgba(255, 234, 0, 0.45) !important;
+    background: var(--zzz-lime-dim);
+}
+body.zzz-theme #vn-toggle-btn.active {
+    color: #0a0a0a !important;
+    background: var(--zzz-yellow);
+    border-color: #000 !important;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+}
+
+/* 行内 style 写死的暖金文字（设置项标题、世界书分组标题、提示文案等） */
+body.zzz-theme [style*="color:#e6c78a"],
+body.zzz-theme [style*="color: #e6c78a"] {
+    color: var(--zzz-ink) !important;
+}
+
+/* 语言选择弹层（i18n.js 运行时注入的样式，需要更高特异性压过） */
+body.zzz-theme #si18n-picker .si18n-card {
+    background-color: #121212;
+    background-image: var(--zzz-chess-img);
+    background-size: 6px 6px;
+    background-position: var(--zzz-chess-pos);
+    border: 3px solid #000;
+    border-radius: var(--zzz-r-card);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), 0 26px 70px rgba(0, 0, 0, 0.8);
     color: var(--zzz-ink);
 }
-body.forum-page.zzz-theme .forum-ghost-btn:hover { border-color: var(--zzz-lime); color: var(--zzz-lime); }
-body.forum-page.zzz-theme .dm-layout { background: var(--zzz-shell); border-color: var(--zzz-line); }
-body.forum-page.zzz-theme .dm-messages { background: var(--zzz-bg); }
-body.forum-page.zzz-theme .dm-composer { background: var(--zzz-shell); border-top-color: var(--zzz-line); }
-body.forum-page.zzz-theme .dm-composer textarea { background: #0b0b0c; border-color: var(--zzz-line-2); color: var(--zzz-ink); }
-body.forum-page.zzz-theme .dm-bubble.other { background: var(--zzz-pill); color: var(--zzz-ink); }
-body.forum-page.zzz-theme #forum-toast { background: var(--zzz-panel-2); color: var(--zzz-ink); border-color: var(--zzz-lime); }
+body.zzz-theme #si18n-picker h2 { color: var(--zzz-ink); font-weight: 800; }
+body.zzz-theme #si18n-picker p { color: var(--zzz-ink-2); }
+body.zzz-theme #si18n-picker .si18n-en-line { color: var(--zzz-muted); }
+body.zzz-theme #si18n-picker .si18n-note {
+    background: rgba(255, 234, 0, 0.08);
+    border-color: rgba(255, 234, 0, 0.25);
+}
+body.zzz-theme #si18n-picker .si18n-choices button {
+    background: linear-gradient(135deg, var(--zzz-yellow), var(--zzz-green));
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-btn);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+    color: #0a0a0a;
+    font-weight: 800;
+}
+body.zzz-theme #si18n-picker .si18n-choices button:hover { filter: brightness(1.08); }
+body.zzz-theme .si18n-en-wrap {
+    border: 1px dashed var(--zzz-line-2);
+    background: rgba(255, 255, 255, 0.03);
+}
+body.zzz-theme .si18n-en-title { color: var(--zzz-ink); }
+body.zzz-theme .si18n-en-block h4 { color: var(--zzz-ink-2); }
+body.zzz-theme .si18n-btn {
+    background: var(--zzz-yellow);
+    border: 1px solid #000;
+    border-radius: var(--zzz-r-btn);
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+    color: #0a0a0a;
+    font-weight: 800;
+}
+body.zzz-theme .si18n-btn.ghost {
+    background: transparent;
+    border: 1px solid rgba(255, 234, 0, 0.5);
+    box-shadow: none;
+    color: var(--zzz-yellow);
+}
+body.zzz-theme .si18n-status { color: var(--zzz-yellow); }
+
+/* 统计面板（advanced-features.js / mysw-extensions.js 注入） */
+body.zzz-theme .stat-card {
+    background: var(--zzz-panel);
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+    border-radius: var(--zzz-r-panel);
+}
+body.zzz-theme .stat-value { color: var(--zzz-ink); }
+
+/* 表情面板 */
+body.zzz-theme .ep-tab.active {
+    color: var(--zzz-yellow);
+    background: var(--zzz-lime-dim);
+}
+body.zzz-theme .ep-chip.active {
+    color: #0a0a0a;
+    background: var(--zzz-yellow);
+    border-color: #000;
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.45);
+}
+body.zzz-theme .ep-badge--active {
+    color: var(--zzz-yellow);
+    border-color: rgba(255, 234, 0, 0.55);
+    background: var(--zzz-lime-dim);
+}
+body.zzz-theme .ep-hint i { color: var(--zzz-yellow); }
+
+/* 设置 → AI 配置：地址预览行 + 本地模型接入卡（暖金换成中性灰 + 荧光黄） */
+body.zzz-theme .api-url-preview {
+    border-color: var(--zzz-line);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--zzz-muted);
+}
+body.zzz-theme .api-url-preview code { color: var(--zzz-ink); }
+body.zzz-theme .local-net-card {
+    border-color: rgba(255, 234, 0, 0.32);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--zzz-ink-2);
+}
+body.zzz-theme .local-net-head { color: var(--zzz-ink); }
+body.zzz-theme .local-net-head i { color: var(--zzz-yellow); }
+body.zzz-theme .local-net-steps summary { color: var(--zzz-ink-2); }
+body.zzz-theme .local-net-steps code { color: var(--zzz-ink); }
+body.zzz-theme .local-net-status { color: var(--zzz-muted); }
+body.zzz-theme .local-net-status.is-ok { color: #7bd84a; }
+body.zzz-theme .local-net-status.is-err { color: var(--zzz-red-hi); }
+body.zzz-theme .local-net-badge { border-color: var(--zzz-line-2); color: var(--zzz-ink-2); }
+body.zzz-theme .local-net-badge[data-state="granted"] { border-color: rgba(0, 204, 13, 0.5); color: var(--zzz-ok); }
+body.zzz-theme .local-net-badge[data-state="denied"] { border-color: rgba(192, 28, 0, 0.65); color: var(--zzz-red-hi); }
+body.zzz-theme .local-net-badge[data-state="prompt"] { border-color: rgba(255, 195, 0, 0.55); color: var(--zzz-warn); }
+
+/* 设置 → 更多：链接卡片 */
+body.zzz-theme .more-link {
+    background: rgba(255, 255, 255, 0.03);
+    border-color: rgba(255, 255, 255, 0.14);
+    border-radius: var(--zzz-r-panel);
+}
+body.zzz-theme .more-link:hover {
+    background: var(--zzz-lime-dim);
+    border-color: rgba(255, 234, 0, 0.45);
+}
+body.zzz-theme .more-link > i { color: var(--zzz-yellow); }
+body.zzz-theme .more-link strong { color: var(--zzz-ink); }
+body.zzz-theme .more-link small { color: var(--zzz-muted); }
+body.zzz-theme .more-link em { color: var(--zzz-lime); }
+
+/* 设置 → 插件：权限折叠块 */
+body.zzz-theme .plugin-permissions {
+    background: var(--zzz-panel);
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.10);
+    border-radius: var(--zzz-r-panel);
+}
+body.zzz-theme .plugin-perm-head {
+    background: transparent;
+    border-color: transparent;
+    color: var(--zzz-ink-2);
+}
+body.zzz-theme .plugin-perm-head:hover {
+    background: var(--zzz-lime-dim);
+    border-color: rgba(255, 234, 0, 0.32);
+}
+body.zzz-theme .plugin-perm-head > i:first-child,
+body.zzz-theme .plugin-perm-caret { color: var(--zzz-yellow); }
+body.zzz-theme .plugin-perm-head-text b { color: var(--zzz-ink); }
+body.zzz-theme .plugin-perm-head-text small { color: var(--zzz-muted); }
+
+/* 好感度面板的小按钮 */
+body.zzz-theme .affinity-mini {
+    border-color: rgba(255, 255, 255, 0.22);
+    border-radius: var(--zzz-r-btn);
+    color: var(--zzz-ink-2);
+}
+body.zzz-theme .affinity-mini:hover {
+    background: var(--zzz-lime-dim);
+    border-color: rgba(255, 234, 0, 0.45);
+    color: var(--zzz-yellow);
+}
+
+/* 提示块 / 待发送回复预览 / 折叠栏 / 场景勾选 / 计数徽标 */
+body.zzz-theme .gm-hint {
+    background: var(--zzz-panel);
+    border-color: var(--zzz-line-2);
+    color: var(--zzz-ink-2);
+}
+body.zzz-theme .pending-reply-preview {
+    background: rgba(255, 234, 0, 0.06);
+    border-color: rgba(255, 234, 0, 0.35);
+    color: var(--zzz-ink-2);
+}
+body.zzz-theme .plugin-scene-chk.on {
+    background: var(--zzz-lime-dim);
+    border-color: rgba(255, 234, 0, 0.45);
+    color: var(--zzz-yellow);
+}
+body.zzz-theme .attr-hint-count,
+body.zzz-theme .feature-fold-sum {
+    background: var(--zzz-lime-dim);
+    border-color: rgba(255, 234, 0, 0.35);
+    color: var(--zzz-yellow);
+}
+body.zzz-theme .set-fold-head:hover {
+    background: var(--zzz-lime-dim);
+    border-color: rgba(255, 234, 0, 0.35);
+}
+body.zzz-theme .set-fold-icon {
+    background: var(--zzz-lime-dim);
+    color: var(--zzz-yellow);
+}
+body.zzz-theme .set-fold-text { color: var(--zzz-ink-2); }
+body.zzz-theme .buffet-trace,
+body.zzz-theme .prompt-doctor-block {
+    background: var(--zzz-panel);
+    border-color: var(--zzz-line);
+}
+body.zzz-theme .more-refresh h4,
+body.zzz-theme .bg-chat-pane header,
+body.zzz-theme .bg-side h3,
+body.zzz-theme .bg-line b { color: var(--zzz-ink); }
+body.zzz-theme .bg-side .bg-size-row button.on {
+    background: var(--zzz-lime-dim);
+    border-color: rgba(255, 234, 0, 0.5);
+    color: var(--zzz-yellow);
+}
+
+/* 气泡样式选项：JS 用行内样式标选中态，需要按行内值匹配 */
+body.zzz-theme .bubble-style-option[style*="230, 199, 138"] {
+    border-color: var(--zzz-yellow) !important;
+    background: var(--zzz-lime-dim) !important;
+}
+
+/* 滑杆数值 / 输出标签 */
+body.zzz-theme #bg-overlay-value,
+body.zzz-theme #bubble-radius-value,
+body.zzz-theme #af-scale-out,
+body.zzz-theme #af-x-out,
+body.zzz-theme #af-y-out,
+body.zzz-theme #vl-face-who,
+body.zzz-theme .vl-lab-title { color: var(--zzz-yellow); }
+body.zzz-theme label.group-error-continue-check { color: var(--zzz-ink-2); }
+
+/* VN：继续提示 / 回到最新 / 记录面板 */
+body.zzz-theme .vn-continue { color: var(--zzz-yellow); }
+body.zzz-theme #vn-jump-latest {
+    color: var(--zzz-yellow);
+    border-color: rgba(255, 234, 0, 0.4);
+    background: rgba(28, 28, 28, 0.86);
+}
+body.zzz-theme #vn-jump-latest:hover { background: var(--zzz-lime-dim); }
+body.zzz-theme .vn-log-head {
+    color: var(--zzz-ink);
+    border-bottom-color: var(--zzz-line);
+}
+body.zzz-theme .vn-log-item:hover { background: rgba(255, 255, 255, 0.06); }
+body.zzz-theme .vn-log-item.on {
+    background: var(--zzz-lime-dim);
+    border-left-color: var(--zzz-yellow);
+}
+body.zzz-theme .vn-log-text { color: var(--zzz-ink-2); }

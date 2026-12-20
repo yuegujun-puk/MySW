@@ -671,3 +671,38 @@ body.market-page.sr-theme.sr-dark-theme .market-ghost {
     border-color: rgba(255, 255, 255, 0.18);
     color: #eef0f4;
 }
+
+/* 自定义主题：把市场页自己的 --mk-* 槽位接到全局主题变量上，
+   否则页面只认默认深/浅两套写死色，自定义配色不会生效。 */
+body.custom-theme,
+body.custom-theme.light-theme {
+    --mk-bg: var(--bg-primary);
+    --mk-panel: var(--bg-secondary);
+    --mk-panel2: var(--bg-tertiary);
+    --mk-line: var(--border-color);
+    --mk-text: var(--text-primary);
+    --mk-muted: var(--text-secondary);
+    --mk-gold: var(--accent-gold);
+}
+body.custom-theme.market-page,
+body.custom-theme.light-theme.market-page {
+    background: var(--bg-primary);
+    color: var(--text-primary);
+}
+
+
+/* 绝区零：角色市场里的「角色卡工坊」横幅与金色标签，换成黄绿语言 */
+body.market-page.zzz-theme .market-maker-banner {
+    background: linear-gradient(100deg, rgba(255, 234, 0, 0.08), rgba(20, 20, 20, 0.5));
+    border-color: rgba(255, 234, 0, 0.28);
+}
+body.market-page.zzz-theme .market-maker-banner:hover { border-color: rgba(255, 234, 0, 0.55); }
+body.market-page.zzz-theme .market-maker-banner .mb-ic {
+    background: rgba(255, 234, 0, 0.14);
+    color: #ffea00;
+}
+body.market-page.zzz-theme .market-maker-banner .mb-go { color: #ffea00; }
+body.market-page.zzz-theme .market-tag.gold {
+    border-color: rgba(255, 234, 0, 0.5);
+    color: #ffea00;
+}

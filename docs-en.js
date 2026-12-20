@@ -273,12 +273,12 @@ window.DOCS_EN = {
   "想被广告烦一下（真的有人好这口）": "Getting annoyed by ads on purpose (some people do)",
   "实验室 → 广告跳跳乐 + 流氓设置里的迷惑 × 和越点越推": "Laboratory → Ad-hop lab + the rogue switches (fake ×, “show me more like this”)",
   "一条经验": "One rule of thumb",
-  "先只改一个变量，再看效果。一次开五个功能，出问题就不知道是谁的锅了 —— 尤其是「记不住」和「人设崩」这两类，九成是上下文或提示词写太满，而不是功能没开。": "Change one thing at a time, then look. Turn on five features at once and you won't know which one broke it — especially for “it forgets things” and “the character acts out of character”, which nine times out of ten come down to context or an overstuffed prompt, not a feature being off.",
+  "先只改一个变量，再看效果。一次开五个功能，出问题就不知道是谁的锅了 —— 尤其是「记不住」和「人设崩」这两类，九成是上下文或提示词写太满，而不是功能没开。": "Change one thing at a time, then look. Turn on five features at once and you won't know which one broke it — especially for “it forgets things” and “the character acts out of character”, which nine times out of ten come down to context or an overstuffed prompt, not a feature being off."
 };
 
 /* ---- 批次 2：初次配置 / 三种协议 / API Key / 平台 / 提示词编辑 / 功能开关 ---- */
 window.DOCS_EN = Object.assign(window.DOCS_EN || {}, {
-  "这是你的 AI 服务提供商的接口根地址。本应用支持三种接口协议：OpenAI 兼容、Claude（Anthropic Messages）、Gemini（Google generateContent）。填到域名部分即可，路径由系统按协议自动补全。": "This is the base URL of your AI provider. Three protocols are supported: OpenAI-compatible, Claude (Anthropic Messages) and Gemini (Google generateContent). Enter just the domain — the rest of the path is filled in automatically for the chosen protocol.",
+  "这是你的 AI 服务提供商的接口根地址。本应用支持三种接口协议：OpenAI 兼容、Claude（Anthropic Messages）、Gemini（Google generateContent）。填到域名部分即可，路径由系统按协议自动补全（输入框里保留你填的原样，下面会显示实际请求地址）。": "This is the base URL of your AI provider. Three protocols are supported: OpenAI-compatible, Claude (Anthropic Messages) and Gemini (Google generateContent). Enter just the domain — the path is filled in for the protocol (the field keeps exactly what you typed; the actual request URL is shown underneath).",
   "三种协议分别怎么填": "How to fill in each protocol",
   "协议": "Protocol",
   "地址填法": "What you enter",
@@ -947,7 +947,7 @@ Object.assign(window.DOCS_EN, {
 /* ---- 批次：主题工坊 / AI 生图 / 缓存命中率位置（2026-12-05） ---- */
 Object.assign(window.DOCS_EN, {
   "换界面主题": "Switch theme",
-  "⚙ 设置 → 界面外观 → 界面主题（深色 / 浅色 / 星铁·浅 / 星铁·深 / 绝区零 / 鸣潮 / DeepSeek / DeepSeek·深 / 自定义；也可以点侧边栏顶部的 ☀ 循环切换）": "⚙ Settings → Appearance → Interface theme (dark / light / Star Rail light / Star Rail dark / Zenless / Wuthering Waves / DeepSeek / DeepSeek dark / Custom; or tap ☀ in the sidebar to cycle)",
+  "⚙ 设置 → 界面外观 → 界面主题（深色 / 浅色 / 星铁·浅 / 星铁·深 / 绝区零 / 绝区零·旧 / 鸣潮 / DeepSeek / DeepSeek·深 / 自定义；也可以点侧边栏顶部的 ☀ 循环切换）": "⚙ Settings → Appearance → Interface theme (dark / light / Star Rail light / Star Rail dark / Zenless / Zenless Legacy / Wuthering Waves / DeepSeek / DeepSeek dark / Custom; or tap ☀ in the sidebar to cycle)",
   "主题工坊（自己搓一套配色）": "Theme workshop (build your own palette)",
   "⚙ 设置 → 界面外观 → 主题卡片「自定义」右上角的 ✎ 小笔": "⚙ Settings → Appearance → the ✎ pencil at the top right of the “Custom” theme card",
   "缓存优化 / 缓存命中率": "Cache optimisation / cache hit rate",
@@ -1173,4 +1173,67 @@ Object.assign(window.DOCS_EN, {
   "做成角色卡：把口头禅和动作分别塞进「你怎么说话」和「关于你的几件事」；开场白只用四拍里的两拍，先写她正在做什么，再让她开口，别急着自我介绍。" : "<strong>Make a character card:</strong> put the catchphrases and actions into “How you talk” and “A few things about you” respectively; in the greeting use only two of the four beats — show what she is doing first, then let her speak. Don’t rush into a self-introduction.",
   "最后自检一遍：把台词里的「喵」全删掉，如果这个角色还站得住，说明你写的是性格；如果立刻变成路人对白，那就说明之前撑场面的只是口音。" : "A final self-check: delete every “nya” from the lines. If the character still stands, you wrote a personality; if it instantly collapses into background-character dialogue, the accent was doing all the work.",
   "先说清楚：这是角色扮演教程" : "First things first: this is a role-play tutorial"
+});
+
+/* ---- 自由对话模式 / PPT 自定义排版 / 插件生效场景 ---- */
+Object.assign(window.DOCS_EN, {
+  /* 自由对话 */
+  "🗨️ 自由对话模式": "🗨️ Free chat mode",
+  "自由对话模式": "Free chat mode",
+  "表情包": "Stickers",
+  "上传图片和文件": "Uploading images and files",
+  "在「设置 → 更多 → 聊天模式」里选「2 · 自由对话」，关闭设置即可进入。自由对话和角色聊天的记录分开保存，默认不带角色提示词；点「对话设定」才会给它加系统提示词。它复用「AI 配置」里的地址、Key 和模型。": "Pick <b>Settings → More → Chat mode → 2 · Free chat</b> and close Settings. Free chat keeps its own history separate from role chat and has no character prompt by default; click <b>Instructions</b> to add a system prompt. It reuses the API URL, key and model from AI settings.",
+  "点输入框左下角的「表情」打开表情面板，和主站角色聊天共用同一批表情：我的表情（你在设置里添加的图片表情与自定义分组）和崩铁表情（内置表情包，可按分组筛选或搜索）。": "Click <b>Stickers</b> at the bottom-left of the input box to open the sticker panel. It shares the same stickers as role chat: <b>My stickers</b> (the image stickers and groups you added in Settings) and <b>Star Rail</b> (the built-in pack, filterable by group or search).",
+  "点一下表情会放进输入框上方的待发送区，可以继续打字或再选几张，点「发送」一起发出去；点缩略图上的 × 可以移除。": "Clicking a sticker puts it in the pending area above the input; you can keep typing or pick more, then press <b>Send</b> to send them together. Click the × on a thumbnail to remove it.",
+  "表情会作为图片发给模型；想让模型看懂图片，需要在「设置 → AI 配置」里使用支持视觉的模型。": "Stickers are sent to the model as images. For the model to actually understand them, use a vision-capable model in <b>Settings → AI</b>.",
+  "点「上传」可以添加图片和文本文件（也可以把文件拖进输入框，或直接粘贴截图）；一次最多附带 6 个，发送前可以在待发送区逐个移除。": "Click <b>Upload</b> to add images or text files (you can also drop files onto the input or paste a screenshot). Up to 6 attachments at a time; remove any of them before sending.",
+  "图片：常见图片格式会先压缩到 1024 像素以内再发送，同样需要支持视觉的模型才能识别内容。": "<b>Images</b>: common image formats are compressed to 1024 px before sending; a vision-capable model is still required to read them.",
+  "文本文件：.txt、.md、.json、.csv 以及常见代码文件（.js、.py、.html 等）会读成文字发给模型，单个文件最多保留前 20000 个字符；消息里会显示成可展开的文件卡片。": "<b>Text files</b>: <code>.txt</code>, <code>.md</code>, <code>.json</code>, <code>.csv</code> and common code files (<code>.js</code>, <code>.py</code>, <code>.html</code>, etc.) are read as text and sent to the model, keeping the first 20,000 characters per file; the message shows them as an expandable file card.",
+  "附件和消息一起保存在本机（localStorage['mysw.freeChat.v1']）；图片较多较大时可能占满本机存储，页面会提示「本机存储不可用或已满」。": "Attachments are saved with the messages on this device (<code>localStorage['mysw.freeChat.v1']</code>). Many large images can fill local storage; the page will warn “local storage unavailable or full”.",
+
+  /* PPT 自定义排版 */
+  "自定义排版样式": "Custom layout styles",
+  "内置版式不够用时可以自己做一套：在左侧「排页面」卡片点「自定义排版样式」，或者在新建页面的弹窗里点「管理自定义排版」。": "When the built-in layouts are not enough, build your own: click <b>Custom layout styles</b> in the Arrange slides card on the left, or <b>Manage custom layouts</b> in the New slide dialog.",
+  "拖动摆位置：在预览里直接拖动眉标、标题、副标题、装饰线、要点、引言、出处、页脚或页码，拖动右下角小方块改宽度；下方还能精确填 X / Y / 宽 / 高、字号，并选择对齐方式和颜色（正文 / 次要 / 强调色）。每一项都有「显示」开关，不需要的组件取消勾选即可隐藏。": "<b>Drag to place</b>: drag the kicker, title, subtitle, rule, bullets, quote, source, footer or page number directly in the preview, and drag the small square at the bottom-right to resize. Below you can also type exact X / Y / width / height and font size, and pick alignment and colour (text / muted / accent). Every item has a <b>Show</b> checkbox — untick the ones you do not need.",
+  "让新页面能选到它：起好名字点「保存样式」。之后点「新建一页」，「我的自定义排版」里就会出现这套样式，点一下就用它创建新页面；底部工具栏的版式下拉也会多出一个「自定义排版」分组。": "<b>Make it selectable</b>: give it a name and click <b>Save style</b>. From then on, <b>New slide</b> lists it under <b>My custom layouts</b>; click it to create a slide with that layout. The layout dropdown in the bottom toolbar also gains a <b>Custom layouts</b> group.",
+  "导出 JSON 分享：在样式编辑器里点「导出 JSON」，会下载一份 ppt-layout-名称.json；别人在「自定义排版样式 → 导入 JSON」里选中它就能用。导出整份文稿的 JSON 时，用到的自定义排版定义也会一起带上。": "<b>Share via JSON</b>: click <b>Export JSON</b> in the style editor to download <code>ppt-layout-name.json</code>; someone else can import it under <b>Custom layout styles → Import JSON</b>. Exporting a deck as JSON also carries the custom layout definitions it uses.",
+  "页面里改字：自定义排版里的标题、副标题、眉标、要点、引言和出处同样可以点进去直接修改；导出 PPTX 时会按样式里的坐标、对齐和字号逐个放置文本框，导出的网页版也保持同一套版式。": "<b>Edit text on the slide</b>: title, subtitle, kicker, bullets, quote and source in a custom layout are editable by clicking, just like built-in layouts. PPTX export places each text box at the style's coordinates, alignment and font size, and the exported HTML keeps the same layout.",
+  "保存与删除：样式存在 localStorage['mySWPptLayouts']，只保存在本机；删除样式后，用过它的页面会退回「要点」版式，文字内容不会丢。": "<b>Saving and deleting</b>: styles live in <code>localStorage['mySWPptLayouts']</code> on this device only. If you delete a style, slides that used it fall back to the Bullets layout and keep their text.",
+
+  /* 插件生效场景 */
+  "生效场景": "Active scenes",
+  "生效场景：让插件在更多地方生效": "Active scenes: let a plugin run in more places",
+  "每个插件卡片上新增一排「生效场景」勾选框：勾了哪个场景，插件才会在那个场景运行；没勾的场景里它会自动停用（连同它挂出来的按钮和面板一起收起来）。默认只勾「主站聊天」，和旧版行为一致；把勾选框全部取消时会自动保留最后一项，不会悄悄把插件关掉。": "Every plugin card now has an <b>Active scenes</b> row of checkboxes: the plugin only runs in the scenes you tick, and is automatically deactivated (its buttons and panels removed) everywhere else. Only <b>Main chat</b> is ticked by default, matching older behaviour; unticking everything keeps the last item so a plugin is not silently switched off.",
+  "场景": "Scene",
+  "出现位置": "Where it is",
+  "能力": "Capabilities",
+  "chat 主站聊天": "<code>chat</code> Main chat",
+  "主站的「角色聊天」模式": "Role chat mode on the main site",
+  "完整能力：文本 / 提示词钩子、对话读写、界面、API 都可用。": "Everything: text / prompt hooks, chat read/write, UI and API.",
+  "freechat 自由对话": "<code>freechat</code> Free chat",
+  "设置 → 更多 → 聊天模式 → 自由对话": "Settings → More → Chat mode → Free chat",
+  "支持 transformText 改写你发出的消息、transformPrompt 改写对话设定，以及界面类插件。": "Supports <code>transformText</code> to rewrite your outgoing text, <code>transformPrompt</code> to rewrite the chat instructions, and UI plugins.",
+  "forum 论坛": "<code>forum</code> Forum",
+  "发帖和评论的正文会经过 transformText；界面、存储、联网、下载、资源可用。": "Post and comment bodies pass through <code>transformText</code>; UI, storage, network, download and assets are available.",
+  "docs 使用文档": "<code>docs</code> Docs",
+  "可以做悬浮按钮、面板、提示等界面类插件。": "UI plugins such as floating buttons, panels and toasts work here.",
+  "market 角色市场": "<code>market</code> Character market",
+  "plugin-market 插件市场": "<code>plugin-market</code> Plugin market",
+  "code Code 工作台": "<code>code</code> Code workbench",
+  "同上。": "Same as above.",
+  "子页面由 plugin-host.js 充当轻量宿主：它读取主站同一份 localStorage['mySWPlugins'] 与插件权限，按场景激活插件。子页面里没有聊天界面：ctx.api 不可用（模型调用只在主站），ctx.chat 的 canRead / canWrite 恒为 false；需要联网请声明 network 权限并用 ctx.net.request()。内置插件里「猫娘MySW？」和「聊天有个雷霆小窗口」在子页面也能运行；「才不是猫娘喵」「你也是猫娘喵」这类只改聊天文本的插件仍只作用于主站聊天 / 自由对话。": "Sub-pages use <code>plugin-host.js</code> as a lightweight host: it reads the same <code>localStorage['mySWPlugins']</code> and plugin permissions as the main site and activates plugins by scene. Sub-pages have no chat UI, so <code>ctx.api</code> is unavailable (model calls only happen on the main site) and <code>ctx.chat.canRead / canWrite</code> are always <code>false</code>; for network access declare the <code>network</code> permission and use <code>ctx.net.request()</code>. Among built-ins, <b>猫娘MySW？</b> and <b>聊天有个雷霆小窗口</b> also run on sub-pages; chat-text-only plugins such as <b>才不是猫娘喵</b> and <b>你也是猫娘喵</b> still apply only to main chat / free chat.",
+  "插件作者在 register() 里用 scenes 声明想生效的场景，用户仍可在卡片上自行增删；不写默认 ['chat']，写 '*' 等于全部场景：": "Plugin authors declare scenes in <code>register()</code>; users can still tick or untick them on the card. Omit it for the default <code>['chat']</code>, or use <code>'*'</code> for every scene:",
+  "插件内部可以用 MySWPlugins.currentScene() 查当前场景，用 MySWPlugins.getPluginScenes('my-id') 看用户给它勾了哪些场景，用 MySWPlugins.isPluginActiveInScene('my-id', 'forum') 判断它在某个场景是否生效。": "Inside a plugin, use <code>MySWPlugins.currentScene()</code> for the current scene, <code>MySWPlugins.getPluginScenes('my-id')</code> for the scenes the user ticked, and <code>MySWPlugins.isPluginActiveInScene('my-id', 'forum')</code> to check whether it runs in a given scene.",
+  "声明需要的权限，取值：'ui'、'dom'、'chatRead'、'chatWrite'、'storage'、'api'、'network'、'download'；旧的 'useDom' / 'useApi' 仍兼容。不写会被保守视为需要 useDom。": "Permissions to declare: <code>'ui'</code>, <code>'dom'</code>, <code>'chatRead'</code>, <code>'chatWrite'</code>, <code>'storage'</code>, <code>'api'</code>, <code>'network'</code>, <code>'download'</code>; legacy <code>'useDom'</code> / <code>'useApi'</code> still work. When omitted it is conservatively treated as needing <code>useDom</code>.",
+  "在哪些场景生效，如 ['chat','freechat','forum']；取值见「生效场景」表，写 '*' 表示全部场景。不写默认 ['chat']（只在主站角色聊天生效）。": "Scenes where it runs, e.g. <code>['chat','freechat','forum']</code>; see the Active scenes table, <code>'*'</code> means all. Defaults to <code>['chat']</code> (main-site role chat only).",
+  "排查顺序：插件不生效时，先看卡片上有没有黄色提示条（说明权限没给全），再看有没有绿色提示说「当前是 xx 场景，没有勾选它」（去「生效场景」把当前场景勾上），然后看控制台有没有报错，最后确认 id 是否与已有插件重复。子页面里的插件还需要在「插件权限」里打开「添加按钮 / 面板」或「直接修改页面」。": "Troubleshooting order: check for a yellow notice on the card (missing permissions), then a green notice saying the current scene is not ticked (tick it under Active scenes), then look for console errors, and finally make sure the <code>id</code> is not a duplicate. Plugins on sub-pages also need <b>Add buttons / panels</b> or <b>Modify the page directly</b> enabled under Plugin permissions."
+});
+
+/* ---- 批次（本地模型 / 本地网络访问） ---- */
+window.DOCS_EN && Object.assign(window.DOCS_EN, {
+  "浏览器会拦本地地址（Chrome 的「本地网络访问」）": "The browser blocks local addresses (Chrome “Local network access”)",
+  "本站是 HTTPS 时，Chrome 142 起会把 http://127.0.0.1、http://192.168.x.x 当成「访问本地网络」：第一次连接会弹窗询问，点「允许」才放行；点过「拒绝」，之后要去地址栏左侧的图标 → 网站设置 → 本地网络访问 改回「允许」。Chrome 138–141 默认不拦，只有手动开了 chrome://flags/#local-network-access-check 才会拦。": "When this site is served over HTTPS, Chrome 142+ treats <code>http://127.0.0.1</code> and <code>http://192.168.x.x</code> as “local network”: the first connection shows a permission prompt and only “Allow” lets it through; if you picked “Block”, go back via the icon left of the address bar → Site settings → Local network access → Allow. Chrome 138–141 does not block by default — only after enabling <code>chrome://flags/#local-network-access-check</code>.",
+  "在响应里补 Access-Control-Allow-Private-Network: true 已经没用：旧的 PNA 停摆了，现在只认用户授权；自己搭本地转发补响应头也绕不过去。": "Adding <code>Access-Control-Allow-Private-Network: true</code> to the response no longer helps: the old PNA is on hold and only the user grant counts now. A local relay that adds the header does not get around it either.",
+  "不想折腾权限，可以：用 http://localhost 打开本站（本机页面不需要这个权限）；把站点部署在自己的电脑或内网用 HTTP 访问；或者用反向代理把模型服务挂到同一个 HTTPS 域名下。": "If you would rather not deal with the permission: open this site over <code>http://localhost</code> (local pages need no permission), host the site on your own machine or LAN over HTTP, or reverse-proxy the model server under the same HTTPS domain.",
+  "设置 → AI 配置 填好地址后，面板里会出现「本地模型接入」卡片：显示当前权限状态，点「检查权限并探测」可以直接测通不通。": "Once the URL is filled in under Settings → AI config, a “Local model access” card appears in the panel: it shows the current permission state, and “Check permission & probe” tests whether the server is actually reachable."
 });

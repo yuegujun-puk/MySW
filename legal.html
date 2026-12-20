@@ -14,7 +14,13 @@
 body.light-theme{--bg:#eef1f7;--panel:#fff;--text:#20242c;--muted:#5a6070;--gold:#8a6d2f;--line:#d8dce6}
 body.sr-theme{--bg:#10141f;--panel:var(--sr-window,#f4f2f0);--text:var(--sr-ink,#101114);--muted:var(--sr-name,#6b6b6b);--gold:var(--sr-gold-deep,#8c7345);--line:var(--sr-border,#b9b5b2);background-image:url('sr-assets/sr-bg-main.webp');background-size:cover;background-position:center;background-attachment:fixed}
 body.sr-theme.sr-dark-theme{--bg:#0b0e16;--panel:#161822;--text:#eef0f4;--muted:#b9bcc4;--gold:var(--sr-gold,#d3bb8b);--line:rgba(255,255,255,.16);background-image:none;background-color:#0b0e16}
-body.zzz-theme{--bg:#0a0a0b;--panel:#121214;--text:#f5f5f7;--muted:#8a8a92;--gold:#aed437;--line:rgba(255,255,255,.12)}
+body.zzz-theme{--bg:#0a0a0a;--panel:#141414;--text:#f5f5f5;--muted:#808080;--gold:#ffea00;--line:rgba(255,255,255,.12)}
+body.zzz-old-theme{--bg:#0a0a0b;--panel:#121214;--text:#f5f5f7;--muted:#8a8a92;--gold:#aed437;--line:rgba(255,255,255,.12)}
+body.zzz-old-theme nav.toc a{border-color:rgba(174,212,55,.4)}
+body.zzz-old-theme .note{background:rgba(174,212,55,.08)}
+body.zzz-theme nav.toc a{border-color:rgba(255,234,0,.4)}
+body.zzz-theme .note{background:rgba(255,234,0,.08)}
+body.custom-theme,body.custom-theme.light-theme{--bg:var(--bg-primary);--panel:var(--bg-secondary);--text:var(--text-primary);--muted:var(--text-secondary);--gold:var(--accent-gold);--line:var(--border-color);background-image:none}
 body.light-theme .note{background:rgba(138,109,47,.1)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:'Microsoft YaHei','PingFang SC',Arial,sans-serif;line-height:1.85;font-size:16px}
@@ -40,9 +46,16 @@ footer{color:var(--muted);font-size:.85rem;text-align:center;margin-top:28px}
 <link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
 </head>
 <body>
-<script>/* 主题引导：本页不加载 mysw-core.js，自己读一次 themeMode 把 body 类名挂好，
-   与主站 applyThemeMode 的映射一致（dark / light / sr / sr-dark / zzz）。 */
-(function(){try{var m=localStorage.getItem('themeMode')||'dark';var b=document.body;b.classList.toggle('light-theme',m==='light'||m==='sr');b.classList.toggle('sr-theme',m==='sr'||m==='sr-dark');b.classList.toggle('sr-dark-theme',m==='sr-dark');b.classList.toggle('zzz-theme',m==='zzz');document.documentElement.setAttribute('data-theme-mode',m);}catch(e){}})();</script>
+<script src="theme-store.js"></script>
+<script>
+(function () {
+    function applyTheme() {
+        try { window.MySWThemes && window.MySWThemes.applyToBody(); } catch (e) {}
+    }
+    if (document.body) applyTheme();
+    else document.addEventListener('DOMContentLoaded', applyTheme, { once: true });
+})();
+</script>
 <div class='wrap'>
 <header><h1>隐私政策与用户协议</h1><a class='back' href='index.html'>返回 My SW</a></header>
 <nav class='toc'><a href='#privacy'>隐私政策</a><a href='#terms'>用户协议</a></nav>
@@ -163,8 +176,8 @@ footer{color:var(--muted);font-size:.85rem;text-align:center;margin-top:28px}
 
 <h3>九、知识产权</h3>
 <ol>
-<li>禁止商用，也禁止分发：预置和内置角色卡、MySW 官网、作者个人网站及 Code 工作台。即使免费，也不得转发副本、分享这些角色卡的导出口令、打包发布或搭建公开镜像。</li>
-<li>仅限非商业使用：使用文档、GAL 工作室 · 做视觉小说、隐私政策与用户协议、角色卡工坊、所有市场功能（包括角色卡市场和插件市场）及论坛。非商业分享其中的 MySW 自有部分时，须保留版权声明及项目许可证，且不得夹带前项禁止分发的内容。</li>
+<li>禁止商用，也禁止分发：预置和内置角色卡、MySW 官网、作者个人网站、Code 工作台及 AI 论坛（含 forum.html、forum.js、forum.css 等论坛页面与脚本）。即使免费，也不得转发副本、分享这些角色卡的导出口令、打包发布或搭建公开镜像。</li>
+<li>仅限非商业使用：使用文档、GAL 工作室 · 做视觉小说、隐私政策与用户协议、角色卡工坊、所有市场功能（包括角色卡市场和插件市场）。非商业分享其中的 MySW 自有部分时，须保留版权声明及项目许可证，且不得夹带前项禁止分发的内容。</li>
 <li>上述限制也适用于各部分专用的代码、页面和素材；其余 MySW 自有源代码仍按 MIT 许可证授权。你独立创作的作品不会仅因使用本工具而归 MySW 所有。</li>
 <li>原作素材、角色形象与商标的权利归其各自权利人所有。如权利人认为本站内容侵犯其权利,请发送邮件至 yuegujun-yg@outlook.com 说明情况,我们将核实后及时处理。</li>
 </ol>

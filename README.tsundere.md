@@ -8,7 +8,7 @@ No signup. No server. No telemetry. Your chats and API keys never leave your dev
 
 [English](README.tsundere.md) · [简体中文](README.tsundere.zh-CN.md)
 
-[Plain README](README.md) · [Shy catgirl](README.shy.md) · [Mesugaki catgirl](README.mesugaki.md) · [Stinky penguin](README.penguin.md)
+[Plain README](README.md) · [Shy catgirl](README.shy.md) · [Mesugaki catgirl](README.mesugaki.md) · [Stinky penguin](README.penguin.md) · 🤪 [Idiot edition](README.idiot.md)
 
 [![License: by component](https://img.shields.io/badge/license-by_component-blue.svg)](LICENSE)
 [![No build step](https://img.shields.io/badge/build-none-brightgreen.svg)](#quick-start)
@@ -147,8 +147,8 @@ If you are reporting a bug, the browser, the provider you used, and the console 
 
 ## License
 
-- **No commercial use or redistribution (even for free):** preset and built-in character cards, the MySW official site, the author's personal site, and the Code workspace.
-- **Non-commercial use only:** the user documentation, GAL Studio visual-novel tools, privacy policy and terms of service, character card workshop, all marketplace features (including character and plugin markets), and the forum.
+- **No commercial use or redistribution (even for free):** preset and built-in character cards, the MySW official site, the author's personal site, the Code workspace, and the AI forum.
+- **Non-commercial use only:** the user documentation, GAL Studio visual-novel tools, privacy policy and terms of service, character card workshop, and all marketplace features (including character and plugin markets).
 - **Do not misuse the MySW (My SW) name** to impersonate the project, falsely claim official authorization, or defraud anyone.
 
 The remaining MySW-owned source code is MIT-licensed. See [LICENSE](LICENSE) for the full scope and conditions. Third-party rights and licenses are unchanged; see [Credits](#credits--third-party-assets). I-I'm only saying this so you don't get into trouble, okay?

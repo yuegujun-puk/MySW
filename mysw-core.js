@@ -987,6 +987,101 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         }
     }
 
+    /* ---------------- 本地网络访问（Chrome Local Network Access） ----------------
+       Chrome 142 起，HTTPS 页面要访问 127.0.0.1 / 192.168.x.x 必须先拿到「本地网络访问」
+       权限；用户点过拒绝，浏览器就只丢一句 TypeError: Failed to fetch，控制台里的
+       Permission was denied for this request to access the loopback 普通用户根本看不到。
+       旧的 Access-Control-Allow-Private-Network 响应头也已经不起作用（PNA 停摆，改由
+       LNA 的权限弹窗接管），补响应头、做本地转发都绕不过去。
+       这里只针对本机 / 局域网地址做两件事：
+         1. 给 fetch 补 targetAddressSpace（明确告诉浏览器「这次就是去本地」，顺带免掉
+            HTTPS → http:// 的混合内容拦截）；
+         2. 请求失败时查一次权限状态，把错误信息换成能照着操作的提示，并挂到
+            error.localNetwork 上供界面层使用。
+       其余请求一律原样透传，不改变任何行为。 */
+
+    // 返回 'loopback' | 'local' | ''（公网地址）
+    function addressSpaceOf(url) {
+        const raw = String(url || '').trim();
+        if (!raw) return '';
+        try {
+            const u = new URL(raw, location.href);
+            if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+            const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+            if (!host) return '';
+            if (host === 'localhost' || host === '::1' || /^127\./.test(host) || host.endsWith('.localhost')) return 'loopback';
+            if (host.endsWith('.local') || /^192\.168\./.test(host) || /^10\./.test(host)
+                || /^172\.(1[6-9]|2\d|3[01])\./.test(host) || /^169\.254\./.test(host)
+                || /^f[cd][0-9a-f]{0,2}:/i.test(host) || /^fe80:/i.test(host)) return 'local';
+        } catch (e) { /* 不是合法 URL：当作普通地址 */ }
+        return '';
+    }
+
+    // Chrome 的新旧权限名都试一遍：loopback-network / local-network 是现在的名字，
+    // local-network-access 是旧别名（旧版 Chrome 只认它）。
+    async function queryLocalPermission(space) {
+        const names = space === 'local'
+            ? ['local-network', 'local-network-access']
+            : ['loopback-network', 'local-network-access'];
+        if (!navigator.permissions || typeof navigator.permissions.query !== 'function') return 'unsupported';
+        for (const name of names) {
+            try {
+                const status = await navigator.permissions.query({ name });
+                return (status && status.state) || 'unsupported';
+            } catch (e) { /* 浏览器不认识这个权限名，试下一个 */ }
+        }
+        return 'unsupported';
+    }
+
+    // state: 'granted' | 'prompt' | 'denied' | 'unsupported'
+    function localNetworkHint(space, state, url) {
+        const where = space === 'local' ? '局域网' : '本机';
+        const head = `连不上${where}服务 ${url}（Failed to fetch）`;
+        // 本站自己就开在本机时不存在「本地网络访问」权限问题，别把用户往权限设置上引
+        const host = location.hostname;
+        const onLocalPage = location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+        if (onLocalPage) return `${head}：服务没启动、端口不对，或被 CORS 拦了。`;
+        const allowSteps = '点地址栏左侧的图标 → 网站设置 → 本地网络访问 → 允许，然后刷新本页';
+        if (state === 'denied') return `${head}：浏览器拒绝了本站的「本地网络访问」权限。${allowSteps}，再重试一次。`;
+        if (state === 'prompt') return `${head}：浏览器在等「本地网络访问」授权，看到弹窗请点允许；没弹窗就${allowSteps}。`;
+        if (state === 'granted') return `${head}：权限已允许，但服务没有响应 —— 确认服务已启动、端口对得上、防火墙没拦，并检查它是否允许跨域（CORS）。`;
+        if (location.protocol === 'https:') {
+            return `${head}：HTTPS 页面访问 http:// 本地地址，可能被浏览器的混合内容策略或「本地网络访问」权限拦下（Chrome 142+ 默认要求授权）。${allowSteps}；也可以改用 HTTP 打开本站。`;
+        }
+        return `${head}：服务没启动、端口不对，或被 CORS 拦了。`;
+    }
+
+    // 全局 fetch 的最小包装：只处理本机 / 局域网地址，其余原样透传
+    (function installLocalFetchGuard() {
+        if (typeof window === 'undefined' || typeof window.fetch !== 'function' || window.__myswLocalFetchGuard) return;
+        const nativeFetch = window.fetch.bind(window);
+        window.__myswLocalFetchGuard = true;
+        window.fetch = async function (input, init) {
+            let target = input;
+            if (typeof URL !== 'undefined' && input instanceof URL) target = input.href;
+            const rawUrl = typeof target === 'string' ? target : (target && target.url) || '';
+            const space = addressSpaceOf(rawUrl);
+            if (!space) return nativeFetch(input, init);
+            if (typeof target === 'string') {
+                const opts = init ? Object.assign({}, init) : {};
+                if (opts.targetAddressSpace === undefined) opts.targetAddressSpace = space;
+                init = opts;
+                input = target;
+            }
+            try {
+                return await nativeFetch(input, init);
+            } catch (error) {
+                if (error && !error.localNetwork && (error.name === 'TypeError' || /Failed to fetch|NetworkError/i.test(String(error.message || '')))) {
+                    let state = 'unsupported';
+                    try { state = await queryLocalPermission(space); } catch (e) { /* 查不到就按不支持处理 */ }
+                    error.localNetwork = { space, state, url: rawUrl };
+                    error.message = localNetworkHint(space, state, rawUrl);
+                }
+                throw error;
+            }
+        };
+    })();
+
     // 「有没有可用的凭据」：云端必须有 Key；本机 / 内网服务允许 Key 为空。
     function hasUsableApiCredential(url, key) {
         return !!(key && String(key).trim()) || isLocalApiUrl(url);
@@ -1511,6 +1606,18 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
     function handleApiError(error, context = 'API 请求') {
         console.error(`${context}失败:`, error);
         const errorMsg = error.message || String(error);
+        // 浏览器拦下本地模型请求（Chrome 的本地网络访问权限 / 混合内容）：给出能照做的短提示
+        if (error && error.localNetwork) {
+            const info = error.localNetwork;
+            const where = info.space === 'local' ? '局域网' : '本机';
+            if (info.state === 'denied' || info.state === 'prompt') {
+                return `❌ ${context}失败：浏览器没让本站访问${where}服务（${info.url}）。点地址栏左侧图标 → 网站设置 → 本地网络访问 → 允许，然后重试`;
+            }
+            if (info.state === 'granted') {
+                return `❌ ${context}失败：连不上${where}服务 ${info.url}（权限已允许，服务没响应：确认已启动、端口正确、允许跨域）`;
+            }
+            return `❌ ${context}失败：连不上${where}服务 ${info.url}（服务未启动 / 端口不对 / 被浏览器的本地网络权限或混合内容策略拦下）`;
+        }
         // 区分常见错误类型并提供友好提示
         if (error?.name === 'AbortError') {
             return '⚠️ 请求超时，请检查网络或调大 AI 配置中的超时秒数';
@@ -1539,6 +1646,9 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         applyCustomHeaders,
         mergeHeaders,
         isLocalApiUrl,
+        addressSpaceOf,
+        queryLocalPermission,
+        localNetworkHint,
         hasUsableApiCredential,
         buildChatUrl,
         buildEmbeddingsUrl,
@@ -2051,9 +2161,9 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
     // ---------- 表单 ↔ 站点 ----------
     function readForm() {
         const st = store();
-        const normalize = typeof normalizeApiUrl === 'function' ? normalizeApiUrl : (u => u);
         return {
-            url: normalize(($('api-url')?.value || '').trim()),
+            // 原样保存用户填的地址（路径在发请求时补），和主表单保持一致
+            url: ($('api-url')?.value || '').trim(),
             key: ($('api-key')?.value || '').trim(),
             model: ($('model-name')?.value || '').trim(),
             backupModels: st ? st.normalizeList($('api-backup-models')?.value) : []
@@ -2066,6 +2176,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         if ($('api-key')) $('api-key').value = (site && site.key) || '';
         if ($('model-name')) $('model-name').value = models[0] || '';
         if ($('api-backup-models')) $('api-backup-models').value = models.slice(1).join('\n');
+        try { window.refreshApiUrlPreview?.(); } catch (e) { /* 预览失败不影响表单回填 */ }
     }
 
     function activeSite() {
@@ -2322,10 +2433,10 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
     function saveEditor(siteId, root) {
         const st = store();
         const get = f => root.querySelector(`[data-f="${f}"]`);
-        const normalize = typeof normalizeApiUrl === 'function' ? normalizeApiUrl : (u => u);
         const patch = {
             name: (get('name')?.value || '').trim() || '未命名站点',
-            url: normalize((get('url')?.value || '').trim()),
+            // 原样保存，和主表单一致：路径在发请求时补，输入框里的内容不再被改写
+            url: (get('url')?.value || '').trim(),
             key: (get('key')?.value || '').trim(),
             model: (get('model')?.value || '').trim(),
             backupModels: st.normalizeList(get('backupModels')?.value),
@@ -3927,6 +4038,7 @@ ${dialogueText}`;
             if (apiCustomHeadersInputEl) apiCustomHeadersInputEl.value = String(st.customHeaders || '');
             // 多站点面板：绑定事件 + 渲染列表（首次调用会顺带从 aiChatSettings 迁移出「默认站点」）
             window.EndpointUI?.refresh?.();
+            try { window.refreshApiUrlPreview?.(); } catch (e) { /* 预览失败不影响设置加载 */ }
 
             let vision;
             try {
@@ -3987,14 +4099,15 @@ ${dialogueText}`;
 
         function saveApiSettings() {
             const rawUrl = apiUrlInput.value.trim();
-            const normalizedUrl = normalizeApiUrl(rawUrl);
-            apiUrlInput.value = normalizedUrl;
             const numberOrDefault = (input, fallback) => {
                 const value = Number(input?.value);
                 return Number.isFinite(value) ? value : fallback;
             };
             const s = {
-                apiUrl: normalizedUrl,
+                // 存用户填的原样（http://127.0.0.1:8080/v1），路径在发请求时由 ApiModule / ApiProtocol 补全。
+                // 以前这里存的是补全后的 .../v1/chat/completions，回填时把输入框也一起改了，
+                // 想换端口得先删掉一截。
+                apiUrl: rawUrl,
                 apiProtocol: apiProtocolSelect ? (apiProtocolSelect.value || '') : '',
                 apiKey: apiKeyInput.value.trim(),
                 modelName: modelNameInput.value.trim(),
@@ -19108,6 +19221,10 @@ ${stickerListText}
 
         function applyAccentColor(color = getAccentColor()) {
             document.documentElement.style.setProperty('--accent-gold', color);
+            // 强调色还有一份 rgb 分量（阴影 / 半透明高亮用），换回全局色时必须一起换，
+            // 否则自定义主题的 rgb 会残留在 html 的 inline style 上
+            const triplet = hexToRgbTriplet(color);
+            if (triplet) document.documentElement.style.setProperty('--accent-gold-rgb', triplet);
             if (sendBtn) sendBtn.style.color = color;
             if (accentColorPicker) accentColorPicker.value = color;
         }
@@ -19170,11 +19287,25 @@ ${stickerListText}
             });
         }
 
-        // 主题循环顺序（侧边栏那颗按钮与论坛的「界面主题」按钮共用同一套）：
-        // 深色 → 浅色 → 星铁·浅 → 星铁·深 → 绝区零 → DeepSeek → DeepSeek·深 → 自定义 → 深色
-        const THEME_ORDER = ['dark', 'light', 'sr', 'sr-dark', 'zzz', 'ds', 'ds-dark', 'custom'];
-        const THEME_LABELS = { dark: '深色', light: '浅色', sr: '星铁·浅', 'sr-dark': '星铁·深', zzz: '绝区零', ds: 'DeepSeek', 'ds-dark': 'DeepSeek·深', custom: '自定义' };
-        const THEME_ICONS = { dark: 'ri-sun-line', light: 'ri-moon-line', sr: 'ri-planet-line', 'sr-dark': 'ri-rocket-line', zzz: 'ri-vip-line', ds: 'ri-robot-2-line', 'ds-dark': 'ri-robot-2-line', custom: 'ri-palette-line' };
+        // 内置主题循环顺序：深色 → 浅色 → 星铁·浅 → 星铁·深 → 绝区零 → 绝区零·旧 → 鸣潮 → DeepSeek → DeepSeek·深，
+        // 之后接「我的自定义主题」列表（按顺序逐套轮换，见 nextThemeStep），轮完回深色。
+        const THEME_ORDER = ['dark', 'light', 'sr', 'sr-dark', 'zzz', 'zzz-old', 'wuwa', 'ds', 'ds-dark'];
+        const THEME_LABELS = { dark: '深色', light: '浅色', sr: '星铁·浅', 'sr-dark': '星铁·深', zzz: '绝区零', 'zzz-old': '绝区零·旧', wuwa: '鸣潮', ds: 'DeepSeek', 'ds-dark': 'DeepSeek·深', custom: '自定义' };
+        const THEME_ICONS = { dark: 'ri-sun-line', light: 'ri-moon-line', sr: 'ri-planet-line', 'sr-dark': 'ri-rocket-line', zzz: 'ri-vip-line', 'zzz-old': 'ri-vip-line', wuwa: 'ri-anchor-line', ds: 'ri-robot-2-line', 'ds-dark': 'ri-robot-2-line', custom: 'ri-palette-line' };
+
+        /** 主题按钮的下一站：内置主题依次轮完 → 我的自定义主题逐套轮 → 回到深色 */
+        function nextThemeStep(current) {
+            const customs = ThemeStore.list();
+            if (current === 'custom') {
+                const idx = customs.findIndex(t => t.id === ThemeStore.activeId());
+                if (idx >= 0 && idx < customs.length - 1) return { mode: 'custom', id: customs[idx + 1].id };
+                return { mode: 'dark' };
+            }
+            const i = THEME_ORDER.indexOf(current);
+            if (i >= 0 && i < THEME_ORDER.length - 1) return { mode: THEME_ORDER[i + 1] };
+            if (customs.length) return { mode: 'custom', id: ThemeStore.activeId() || customs[0].id };
+            return { mode: 'dark' };
+        }
 
         function initThemeMode() {
             applyAccentColor();
@@ -19186,11 +19317,14 @@ ${stickerListText}
             });
             const savedTheme = localStorage.getItem('themeMode') || 'dark';
             applyThemeMode(savedTheme);
+            syncCustomThemeCard();
             themeToggleBtn?.addEventListener('click', () => {
                 const current = localStorage.getItem('themeMode') || 'dark';
-                const next = THEME_ORDER[(THEME_ORDER.indexOf(current) + 1) % THEME_ORDER.length] || 'dark';
-                applyThemeMode(next);
-                setLocalStorageSafely('themeMode', next);
+                const step = nextThemeStep(current);
+                if (step.mode === 'custom' && step.id) ThemeStore.setActive(step.id);
+                applyThemeMode(step.mode);
+                setLocalStorageSafely('themeMode', step.mode);
+                syncCustomThemeCard();
             });
             // 设置 → 界面外观 里的主题卡：点一张就换，并写回 localStorage，
             // 论坛/角色市场下次打开会读到同一个值（论坛自带引导脚本，见 forum.html）。
@@ -19198,23 +19332,26 @@ ${stickerListText}
                 card.addEventListener('click', () => {
                     const mode = card.dataset.theme;
                     if (!THEME_LABELS[mode]) return;
-                    // 自定义主题还没搓过：第一次点直接开工坊，而不是套一个空主题
+                    // 自定义主题一套都还没有：点卡片直接开工坊新建，而不是套一个空主题
                     if (mode === 'custom' && !getCustomTheme()) {
-                        openCustomThemeWorkshop();
+                        openCustomThemeWorkshop(null);
                         return;
                     }
                     applyThemeMode(mode);
                     setLocalStorageSafely('themeMode', mode);
-                    showToast(`界面主题已切换为「${THEME_LABELS[mode]}」`, 'ri-palette-line');
+                    syncCustomThemeCard();
+                    const label = mode === 'custom' ? (getCustomTheme()?.name || '自定义') : THEME_LABELS[mode];
+                    showToast(`界面主题已切换为「${label}」`, 'ri-palette-line');
                 });
             });
         }
 
         // 主题模式应用：
         // 'dark' 深色 | 'light' 浅色 | 'sr' 星铁·浅 | 'sr-dark' 星铁·深 | 'zzz' 绝区零
-        // | 'ds' DeepSeek·浅 | 'ds-dark' DeepSeek·深 | 'custom' 自定义
+        // | 'zzz-old' 绝区零·旧 | 'ds' DeepSeek·浅 | 'ds-dark' DeepSeek·深 | 'custom' 自定义
         // · 星铁 = 星空底 + 浮窗版式（sr-theme.css），浅/深仅窗体明度不同
         // · 绝区零 = 纯黑工业底 + 荧光黄绿（zzz-theme.css），只有深色一种，故不挂 light-theme
+        // · 绝区零·旧 = 改版前的第一版皮肤（zzz-old-theme.css），同样是深色
         // · DeepSeek = 官方 web 端那套（ds-theme.css）：整块平铺色、助手无气泡、
         //   我方浅蓝气泡 + 34px 蓝圆发送键；ds 走浅色底，ds-dark 走中性灰阶
         /* ==========================================================
@@ -19286,36 +19423,22 @@ ${stickerListText}
         }
         window.addEventListener('resize', () => requestAnimationFrame(syncFloatBtnPosition));
 
-        // ========== 自定义主题（主题工坊） ==========
-        // 用户手搓的第 6 套主题：localStorage['myCustomTheme'] 存配置，
-        // 生效方式 = body.custom-theme + 注入 <style> 覆盖 :root 的 9 个基础 CSS 变量。
-        // 背景图可能超出 localStorage 配额，单独走 IndexedDB['myCustomThemeBg']
-        // （配置里只留 bgImageRef 标记，读取时异步补挂——与聊天背景同款策略）。
+        // ========== 自定义主题（主题工坊 · 支持多套） ==========
+        // 存储、校验与样式生成都在 theme-store.js（window.MySWThemes）里：
+        //   localStorage['myCustomThemes'] = { v: 2, activeId, list: [主题…] }
+        // 旧版单主题 localStorage['myCustomTheme'] 首次读取时自动迁移成列表第一套。
+        // 生效方式 = body.custom-theme + 注入 <style> 覆盖 :root 的 9 个基础 CSS 变量
+        // 以及从它们推出来的派生变量（输入框、悬浮按钮、阴影…见 MySWThemes.buildStyle）。
+        // 背景图可能超出 localStorage 配额，单独走 IndexedDB（每套主题一个 key）；
+        // 配置里只留 bgImageRef 标记，读取时异步补挂——与聊天背景同款策略。
         // 颜色安全：所有值拼进 <style> 前必须过 hex 白名单校验，防止 localStorage
         // 被篡改后借 CSS 注入逃逸（同 getAccentColor 的标准）。
-        const CUSTOM_THEME_KEY = 'myCustomTheme';
-        const CUSTOM_THEME_VAR_DEFS = [
-            { key: 'bgPrimary',    label: '主背景',   cssVar: '--bg-primary',    dark: '#16181f', light: '#f4f6fb' },
-            { key: 'bgSecondary',  label: '面板底',   cssVar: '--bg-secondary',  dark: '#20242e', light: '#ffffff' },
-            { key: 'bgTertiary',   label: '输入/悬浮', cssVar: '--bg-tertiary',   dark: '#2a2f3a', light: '#eef1f7' },
-            { key: 'bgSidebar',    label: '侧边栏',   cssVar: '--bg-sidebar',    dark: '#191c24', light: '#f9fafc' },
-            { key: 'textPrimary',  label: '主文字',   cssVar: '--text-primary',  dark: '#e4e6ec', light: '#20242c' },
-            { key: 'textSecondary', label: '次文字',  cssVar: '--text-secondary', dark: '#a4aab8', light: '#4f5b6b' },
-            { key: 'textMuted',    label: '弱文字',   cssVar: '--text-muted',    dark: '#767d8c', light: '#6f7c8d' },
-            { key: 'borderColor',  label: '边框',     cssVar: '--border-color',  dark: '#363b48', light: '#d9deea' },
-            { key: 'accent',       label: '强调色',   cssVar: '--accent-gold',   dark: '#e6c78a', light: '#c9a24d' },
-        ];
-        // 一键预设：key 与 VAR_DEFS 对齐，作为「手搓起步模板」
-        const CUSTOM_THEME_PRESETS = [
-            { name: '墨金', base: 'dark', vars: { bgPrimary: '#16181f', bgSecondary: '#20242e', bgTertiary: '#2a2f3a', bgSidebar: '#191c24', textPrimary: '#e4e6ec', textSecondary: '#a4aab8', textMuted: '#767d8c', borderColor: '#363b48', accent: '#e6c78a' } },
-            { name: '纸墨', base: 'light', vars: { bgPrimary: '#f4f6fb', bgSecondary: '#ffffff', bgTertiary: '#eef1f7', bgSidebar: '#f9fafc', textPrimary: '#20242c', textSecondary: '#4f5b6b', textMuted: '#6f7c8d', borderColor: '#d9deea', accent: '#c9a24d' } },
-            { name: '樱夜', base: 'dark', vars: { bgPrimary: '#1c1620', bgSecondary: '#271e2c', bgTertiary: '#332639', bgSidebar: '#1f1826', textPrimary: '#f2e6f0', textSecondary: '#c2a8c4', textMuted: '#8f7a95', borderColor: '#43354c', accent: '#ff9ecf' } },
-            { name: '深海', base: 'dark', vars: { bgPrimary: '#0f1a22', bgSecondary: '#15242f', bgTertiary: '#1c303e', bgSidebar: '#101c25', textPrimary: '#dceaf2', textSecondary: '#93b3c4', textMuted: '#64849a', borderColor: '#274050', accent: '#4fd1c5' } },
-            { name: '青柠', base: 'dark', vars: { bgPrimary: '#141414', bgSecondary: '#1e1e1e', bgTertiary: '#2a2a2a', bgSidebar: '#181818', textPrimary: '#f0f0f0', textSecondary: '#b0b0b0', textMuted: '#7e7e7e', borderColor: '#333333', accent: '#aed437' } },
-        ];
-        const CUSTOM_THEME_BG_IDB_KEY = 'myCustomThemeBg';
+        const ThemeStore = window.MySWThemes;
+        const CUSTOM_THEME_VAR_DEFS = ThemeStore.VAR_DEFS;
+        const CUSTOM_THEME_PRESETS = ThemeStore.PRESETS;
         let customThemeBgActive = false; // 自定义主题是否正占用聊天区背景（切走时要还回去）
-        let workshopState = null;        // 工坊打开期间的草稿状态 { draft, prevMode }
+        let chatBgToken = 0;             // 背景图异步读取的令牌：换主题/换背景后旧回调作废
+        let workshopState = null;        // 工坊打开期间的草稿状态 { draft, prevMode, pickedColors, editingId }
 
         function hexColorSafe(value) {
             return typeof value === 'string' && /^#[0-9a-f]{3,8}$/i.test(value.trim()) ? value.trim() : '';
@@ -19329,27 +19452,9 @@ ${stickerListText}
             return `${(num >> 16) & 255}, ${(num >> 8) & 255}, ${num & 255}`;
         }
 
-        /** 读取已保存的自定义主题；没有/损坏时返回 null（applyThemeMode 据此回退深色底） */
-        function getCustomTheme() {
-            let raw;
-            try { raw = JSON.parse(localStorage.getItem(CUSTOM_THEME_KEY) || 'null'); }
-            catch (e) { raw = null; }
-            if (!raw || typeof raw !== 'object') return null;
-            const theme = {
-                name: String(raw.name || '我的主题').slice(0, 24),
-                base: raw.base === 'light' ? 'light' : 'dark',
-                vars: {},
-                bgImage: '',
-                bgImageRef: Boolean(raw.bgImageRef)
-            };
-            CUSTOM_THEME_VAR_DEFS.forEach(def => {
-                theme.vars[def.key] = hexColorSafe(raw.vars?.[def.key]);
-            });
-            if (typeof raw.bgImage === 'string' && /^(data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+|https?:\/\/\S+)$/i.test(raw.bgImage)) {
-                theme.bgImage = raw.bgImage;
-            }
-            theme.stickers = normalizeThemeStickers(raw.stickers);
-            return theme;
+        /** 读取自定义主题：不传 id 取当前启用的那套；没有/损坏返回 null（applyThemeMode 据此回退深色底） */
+        function getCustomTheme(id) {
+            return id ? ThemeStore.get(id) : ThemeStore.active();
         }
 
         /* ---------------- 界面贴纸 ----------------
@@ -19420,35 +19525,41 @@ ${stickerListText}
             });
         }
 
-        function saveCustomTheme(theme) {
-            const payload = { ...theme };
-            // 背景图塞不进 localStorage 时转投 IndexedDB，配置里只留引用标记
-            if (payload.bgImage) {
-                const ok = setLocalStorageSafely(CUSTOM_THEME_KEY, JSON.stringify({ ...payload, bgImage: payload.bgImage }), '自定义主题');
+        /** 保存一套自定义主题（不存在就新建）并设为当前启用；返回落盘后的主题 */
+        async function saveCustomTheme(theme) {
+            const payload = ThemeStore.normalizeTheme(theme);
+            if (!payload) return null;
+            if (!payload.id) payload.id = ThemeStore.makeId();
+            payload.bgId = ThemeStore.bgKeyOf(payload);
+            const bg = payload.bgImage;
+            let ok = false;
+            if (bg) {
+                // 先整份（含内联背景图）塞 localStorage；超配额就把图转投 IndexedDB
+                ok = ThemeStore.save(payload);
                 if (!ok && typeof IndexedDBStorage !== 'undefined') {
                     const slim = { ...payload, bgImage: '', bgImageRef: true };
-                    setLocalStorageSafely(CUSTOM_THEME_KEY, JSON.stringify(slim), '自定义主题');
-                    IndexedDBStorage.setItem(CUSTOM_THEME_BG_IDB_KEY, payload.bgImage).catch(() => {});
+                    ok = ThemeStore.save(slim);
+                    if (ok) {
+                        // 必须等大图真正写进 IndexedDB 再返回：保存后立刻 applyThemeMode 会去读它，
+                        // 不等的话会读到空值，用户看到的就是「背景图设了但没生效」。
+                        try { await IndexedDBStorage.setItem(payload.bgId, bg); } catch (e) { }
+                    }
                 }
-                return;
+            } else {
+                // 没配背景图：只有草稿里明确清掉了才去清 IndexedDB（bgImageRef=false），
+                // 否则会把「大图在 IndexedDB 里」的那套主题的图误删。
+                if (!payload.bgImageRef && typeof IndexedDBStorage !== 'undefined') {
+                    try { await IndexedDBStorage.setItem(payload.bgId, ''); } catch (e) { }
+                }
+                ok = ThemeStore.save(payload);
             }
-            delete payload.bgImageRef;
-            if (typeof IndexedDBStorage !== 'undefined') IndexedDBStorage.setItem(CUSTOM_THEME_BG_IDB_KEY, '').catch(() => {});
-            setLocalStorageSafely(CUSTOM_THEME_KEY, JSON.stringify(payload), '自定义主题');
+            if (!ok) showToast('主题保存失败：本机存储空间不足', 'ri-error-warning-line');
+            return ok ? ThemeStore.get(payload.id) : null;
         }
 
-        /** 由主题对象生成要注入的 CSS（只输出经过校验的颜色，缺失的变量不写=走默认） */
+        /** 由主题对象生成要注入的 CSS（九套基础变量 + 派生变量，全部过白名单） */
         function buildCustomThemeStyle(theme) {
-            if (!theme) return '';
-            const lines = [];
-            const set = (name, value) => { if (value) lines.push(`${name}:${value};`); };
-            lines.push('body.custom-theme{');
-            CUSTOM_THEME_VAR_DEFS.forEach(def => set(def.cssVar, hexColorSafe(theme.vars?.[def.key])));
-            lines.push('}');
-            // 聊天区遮罩是硬编码色，必须单独覆盖才能跟着主背景走
-            const chatMask = hexColorSafe(theme.vars?.bgTertiary) || hexColorSafe(theme.vars?.bgPrimary);
-            if (chatMask) lines.push(`body.custom-theme .chat-area::before{background-color:${chatMask};}`);
-            return lines.join('');
+            return ThemeStore.buildStyle(theme);
         }
 
         /** 把主题变量真正应用上（accent 特殊：写 inline 才能压过 :root 上的全局 accentColor） */
@@ -19470,12 +19581,13 @@ ${stickerListText}
                 document.documentElement.style.setProperty('--accent-gold', accent);
                 const triplet = hexToRgbTriplet(accent);
                 if (triplet) document.documentElement.style.setProperty('--accent-gold-rgb', triplet);
+                // 发送键是 inline 上色（applyAccentColor 写的），不跟着改的话主题强调色只在它身上不生效
+                if (sendBtn) sendBtn.style.color = accent;
             } else {
-                document.documentElement.style.removeProperty('--accent-gold');
-                document.documentElement.style.removeProperty('--accent-gold-rgb');
                 applyAccentColor();
             }
-            // 主题背景图：优先用主题自己的；没配则不动（保留用户的全局聊天背景）
+            // 主题背景图：优先用主题自己的；没配就回到全局聊天背景
+            const token = ++chatBgToken;
             customThemeBgActive = false;
             if (theme?.bgImage) {
                 customThemeBgActive = true;
@@ -19483,9 +19595,20 @@ ${stickerListText}
             } else if (theme?.bgImageRef && typeof IndexedDBStorage !== 'undefined') {
                 // 大图在 IndexedDB 里，异步补挂
                 customThemeBgActive = true;
-                IndexedDBStorage.getItem(CUSTOM_THEME_BG_IDB_KEY)
-                    .then(value => { if (value && localStorage.getItem('themeMode') === 'custom') applyChatBackground(value); })
-                    .catch(() => {});
+                IndexedDBStorage.getItem(ThemeStore.bgKeyOf(theme))
+                    .then(value => {
+                        if (token !== chatBgToken) return;      // 期间又换了主题/背景，旧回调作废
+                        if (value) applyChatBackground(value);
+                        else { customThemeBgActive = false; loadBackground(); }
+                    })
+                    .catch(() => {
+                        if (token !== chatBgToken) return;
+                        customThemeBgActive = false;
+                        loadBackground();
+                    });
+            } else {
+                // 没配主题背景：把上一套主题留下的背景图清掉，换回全局背景
+                try { loadBackground(); } catch (e) { }
             }
             // 界面贴纸（预览时也走这里，所以工坊里调参数能实时看到）
             renderThemeStickers(theme);
@@ -19493,47 +19616,239 @@ ${stickerListText}
 
         /** 切走自定义主题时清理：撤样式、还原全局强调色、还回全局聊天背景 */
         function removeCustomThemeVars() {
+            chatBgToken++;
             document.getElementById('mysw-custom-theme-style')?.remove();
             renderThemeStickers(null);
             applyAccentColor();
-            if (customThemeBgActive) {
-                customThemeBgActive = false;
-                try { loadBackground(); } catch (e) { }
-            }
+            customThemeBgActive = false;
+            // 不管上一套主题有没有背景图都回一次全局背景：没有全局背景时这里会把残留的图清掉
+            try { loadBackground(); } catch (e) { }
         }
 
-        /** 同步第 6 张主题卡的色块（没存过主题时显示占位灰） */
+        /** 同步「自定义」主题卡的色块 + 设置面板里的自定义主题列表 */
         function syncCustomThemeCard() {
             const swatch = document.getElementById('custom-theme-swatch');
-            if (!swatch) return;
             const theme = getCustomTheme();
-            const sw1 = hexColorSafe(theme?.vars?.bgPrimary) || '#262933';
-            const sw2 = hexColorSafe(theme?.vars?.accent) || '#8a8f9c';
-            swatch.style.setProperty('--sw1', sw1);
-            swatch.style.setProperty('--sw2', sw2);
+            if (swatch) {
+                const sw1 = hexColorSafe(theme?.vars?.bgPrimary) || '#262933';
+                const sw2 = hexColorSafe(theme?.vars?.accent) || '#8a8f9c';
+                swatch.style.setProperty('--sw1', sw1);
+                swatch.style.setProperty('--sw2', sw2);
+            }
+            renderCustomThemeStrip();
+        }
+
+        /** 设置面板里的「我的自定义主题」列表：应用 / 编辑 / 复制 / 删除 / 新建 */
+        function renderCustomThemeStrip() {
+            const box = document.getElementById('custom-theme-strip');
+            if (!box) return;
+            const list = ThemeStore.list();
+            const activeId = ThemeStore.activeId();
+            const mode = localStorage.getItem('themeMode') || 'dark';
+            box.textContent = '';
+
+            const head = document.createElement('div');
+            head.className = 'ct-strip-head';
+            const title = document.createElement('span');
+            title.className = 'ct-strip-title';
+            title.textContent = `我的自定义主题（${list.length}/${ThemeStore.MAX_THEMES}）`;
+            head.appendChild(title);
+            const addBtn = document.createElement('button');
+            addBtn.type = 'button';
+            addBtn.className = 'ct-strip-add';
+            addBtn.id = 'custom-theme-new';
+            addBtn.innerHTML = '<i class="ri-add-line"></i> 新建主题';
+            addBtn.addEventListener('click', () => openCustomThemeWorkshop(null));
+            head.appendChild(addBtn);
+            box.appendChild(head);
+
+            if (!list.length) {
+                const empty = document.createElement('p');
+                empty.className = 'ct-strip-empty';
+                empty.textContent = '还没有自定义主题。点「新建主题」手搓一套：配色、聊天背景图和界面贴纸会跟着这套主题一起保存，可以存好几套随时切换。';
+                box.appendChild(empty);
+                return;
+            }
+
+            const grid = document.createElement('div');
+            grid.className = 'ct-strip-grid';
+            list.forEach(theme => {
+                const isActive = theme.id === activeId;
+                const inUse = isActive && mode === 'custom';
+                const item = document.createElement('div');
+                item.className = 'ct-item' + (isActive ? ' active' : '') + (inUse ? ' in-use' : '');
+                item.dataset.id = theme.id;
+
+                const main = document.createElement('button');
+                main.type = 'button';
+                main.className = 'ct-item-main';
+                main.title = inUse ? '当前正在使用' : '使用这套主题';
+                const sw = document.createElement('span');
+                sw.className = 'theme-swatch';
+                sw.style.setProperty('--sw1', hexColorSafe(theme.vars?.bgPrimary) || '#262933');
+                sw.style.setProperty('--sw2', hexColorSafe(theme.vars?.accent) || '#8a8f9c');
+                const nm = document.createElement('b');
+                nm.textContent = theme.name || '未命名主题';
+                const sub = document.createElement('small');
+                const bits = [theme.base === 'light' ? '浅色基调' : '深色基调'];
+                if (theme.bgImage || theme.bgImageRef) bits.push('背景图');
+                if (theme.stickers?.length) bits.push(`贴纸 ${theme.stickers.length}`);
+                sub.textContent = bits.join(' · ');
+                main.appendChild(sw);
+                main.appendChild(nm);
+                main.appendChild(sub);
+                main.addEventListener('click', () => {
+                    ThemeStore.setActive(theme.id);
+                    applyThemeMode('custom');
+                    setLocalStorageSafely('themeMode', 'custom');
+                    syncCustomThemeCard();
+                    showToast(`已切换到自定义主题「${theme.name || '未命名主题'}」`, 'ri-palette-line');
+                });
+                item.appendChild(main);
+
+                const acts = document.createElement('div');
+                acts.className = 'ct-item-acts';
+                const mkAct = (act, icon, label) => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'ct-item-act';
+                    b.dataset.act = act;
+                    b.title = label;
+                    b.setAttribute('aria-label', label);
+                    b.innerHTML = `<i class="${icon}"></i>`;
+                    return b;
+                };
+                acts.appendChild(mkAct('edit', 'ri-edit-line', '编辑这套主题'));
+                acts.appendChild(mkAct('dup', 'ri-file-copy-line', '复制一套'));
+                acts.appendChild(mkAct('del', 'ri-delete-bin-line', '删除这套主题'));
+                acts.addEventListener('click', e => {
+                    const btn = e.target.closest('[data-act]');
+                    if (!btn) return;
+                    const act = btn.dataset.act;
+                    if (act === 'edit') openCustomThemeWorkshop(theme.id);
+                    else if (act === 'dup') duplicateCustomTheme(theme.id);
+                    else if (act === 'del') deleteCustomTheme(theme.id);
+                });
+                item.appendChild(acts);
+                grid.appendChild(item);
+            });
+            box.appendChild(grid);
+        }
+
+        /** 复制一套自定义主题（背景图在 IndexedDB 里的也一起复制） */
+        async function duplicateCustomTheme(id) {
+            const src = ThemeStore.get(id);
+            if (!src) return;
+            if (ThemeStore.list().length >= ThemeStore.MAX_THEMES) {
+                showToast(`最多保存 ${ThemeStore.MAX_THEMES} 套自定义主题，先删一套再复制`, 'ri-error-warning-line');
+                return;
+            }
+            const copy = JSON.parse(JSON.stringify(src));
+            copy.id = '';
+            copy.bgId = '';
+            copy.bgImageRef = false;
+            copy.name = (src.name || '我的主题').slice(0, 20) + ' 副本';
+            const saved = await saveCustomTheme(copy);
+            if (!saved) return;
+            if (src.bgImageRef && typeof IndexedDBStorage !== 'undefined') {
+                try {
+                    const bg = await IndexedDBStorage.getItem(ThemeStore.bgKeyOf(src));
+                    if (bg) {
+                        await IndexedDBStorage.setItem(ThemeStore.bgKeyOf(saved), bg);
+                        const again = ThemeStore.get(saved.id);
+                        if (again) { again.bgImageRef = true; ThemeStore.save(again); }
+                    }
+                } catch (e) { /* 背景图复制失败：配色仍然可用 */ }
+            }
+            setLocalStorageSafely('themeMode', 'custom');
+            applyThemeMode('custom');
+            syncCustomThemeCard();
+            showToast(`已复制为「${saved.name}」并启用`, 'ri-file-copy-line');
+        }
+
+        /** 删除一套自定义主题：删的是当前那套就换到剩下第一套，没得换就回深色 */
+        async function deleteCustomTheme(id) {
+            const theme = ThemeStore.get(id);
+            if (!theme) return;
+            let ok = true;
+            if (typeof Dlg !== 'undefined' && Dlg.confirm) {
+                ok = await Dlg.confirm({
+                    title: '删除自定义主题',
+                    message: `确定删除「${theme.name || '未命名主题'}」？这套主题的配色、背景图和贴纸都会被移除，且不可恢复。`,
+                    okText: '删除',
+                    danger: true
+                });
+            }
+            if (!ok) return;
+            const wasActive = ThemeStore.activeId() === id;
+            const bgKey = ThemeStore.bgKeyOf(theme);
+            ThemeStore.remove(id);
+            if (typeof IndexedDBStorage !== 'undefined') IndexedDBStorage.setItem(bgKey, '').catch(() => {});
+            if (wasActive && (localStorage.getItem('themeMode') || 'dark') === 'custom') {
+                if (ThemeStore.active()) {
+                    applyThemeMode('custom');
+                } else {
+                    setLocalStorageSafely('themeMode', 'dark');
+                    applyThemeMode('dark');
+                }
+            }
+            syncCustomThemeCard();
+            showToast(`已删除主题「${theme.name || '未命名主题'}」`, 'ri-delete-bin-line');
         }
 
         // ---- 主题工坊 UI（DOM 动态创建，样式见 mysw-core.css 末尾 ctw- 段） ----
-        function openCustomThemeWorkshop() {
+        /**
+         * 打开主题工坊。
+         * @param {string|null} [themeId] 传 id 编辑那一套；传 null 新建一套；
+         *                                不传则编辑当前启用的那套，没有就新建。
+         */
+        function openCustomThemeWorkshop(themeId) {
             if (workshopState) return; // 已开着就别叠一层
-            const saved = getCustomTheme();
-            const draft = saved ? JSON.parse(JSON.stringify(saved)) : {
-                name: '我的主题',
-                base: 'dark',
-                vars: Object.fromEntries(CUSTOM_THEME_VAR_DEFS.map(def => [def.key, def.dark])),
-                bgImage: saved?.bgImage || '',
-                bgImageRef: false,
-                stickers: []
-            };
+            const editing = themeId === undefined ? getCustomTheme() : (themeId ? ThemeStore.get(themeId) : null);
+            let draft;
+            if (editing) {
+                draft = JSON.parse(JSON.stringify(editing));
+            } else {
+                // 新建：以当前启用的自定义主题为底（没有就默认深色），名称加「副本」
+                const baseTheme = getCustomTheme();
+                if (baseTheme) {
+                    draft = JSON.parse(JSON.stringify(baseTheme));
+                    draft.id = '';
+                    draft.bgId = '';
+                    draft.bgImageRef = false;
+                    draft.name = (baseTheme.name || '我的主题').slice(0, 20) + ' 副本';
+                } else {
+                    draft = {
+                        id: '',
+                        name: '我的主题',
+                        base: 'dark',
+                        vars: Object.fromEntries(CUSTOM_THEME_VAR_DEFS.map(def => [def.key, def.dark])),
+                        bgImage: '',
+                        bgImageRef: false,
+                        stickers: []
+                    };
+                }
+            }
+            if (!Array.isArray(draft.stickers)) draft.stickers = [];
             const prevMode = localStorage.getItem('themeMode') || 'dark';
-            workshopState = { draft, prevMode };
+            // 打开前先把「当前主题」的最终颜色抄一份：预览会立刻盖掉 body，
+            // 之后再点「从当前主题取色」时读到的就是草稿自己了（旧版就踩了这个坑）。
+            const pickedColors = {};
+            try {
+                const cs = getComputedStyle(document.body);
+                CUSTOM_THEME_VAR_DEFS.forEach(def => {
+                    const val = cs.getPropertyValue(def.cssVar).trim();
+                    if (hexColorSafe(val)) pickedColors[def.key] = val;
+                });
+            } catch (e) { }
+            workshopState = { draft, prevMode, pickedColors, editingId: editing ? editing.id : '' };
 
             const modal = document.createElement('div');
             modal.className = 'ctw-modal';
             modal.innerHTML = `
                 <div class="ctw-dialog">
                     <div class="ctw-head">
-                        <h3><i class="ri-palette-line"></i> 主题工坊 · 手搓你的专属主题</h3>
+                        <h3><i class="ri-palette-line"></i> <span id="ctw-title">主题工坊 · 手搓你的专属主题</span></h3>
                         <button type="button" class="ctw-close" title="关闭"><i class="ri-close-line"></i></button>
                     </div>
                     <div class="ctw-body">
@@ -19590,11 +19905,18 @@ ${stickerListText}
                         <button type="button" class="btn btn-outline" id="ctw-reset"><i class="ri-restart-line"></i> 恢复默认</button>
                         <span class="ctw-flex"></span>
                         <button type="button" class="btn btn-outline" id="ctw-cancel">放弃更改</button>
+                        <button type="button" class="btn btn-outline" id="ctw-saveas" title="不改动原来那套，另存成一套新的"><i class="ri-file-copy-line"></i> 另存为新主题</button>
                         <button type="button" class="btn btn-primary" id="ctw-save"><i class="ri-save-line"></i> 保存并使用</button>
                         <input type="file" id="ctw-import-file" accept="application/json,.json" hidden>
                     </div>
                 </div>`;
             document.body.appendChild(modal);
+            const titleEl = modal.querySelector('#ctw-title');
+            if (titleEl) {
+                titleEl.textContent = workshopState.editingId
+                    ? `主题工坊 · 编辑「${workshopState.draft.name || '我的主题'}」`
+                    : '主题工坊 · 新建自定义主题';
+            }
             requestAnimationFrame(() => modal.classList.add('show'));
             modal.addEventListener('click', e => { if (e.target === modal) closeWorkshop(false); });
             modal.querySelector('.ctw-close').addEventListener('click', () => closeWorkshop(false));
@@ -19616,6 +19938,10 @@ ${stickerListText}
                 if (workshopState.draft.bgImage) {
                     bgPreview.style.backgroundImage = `url("${workshopState.draft.bgImage.replace(/"/g, '\\"')}")`;
                     bgPreview.textContent = '';
+                } else if (workshopState.draft.bgImageRef) {
+                    // 大图存在 IndexedDB 里，草稿对象里只有标记没有 dataURL，不能误显示成「未设置」
+                    bgPreview.style.backgroundImage = '';
+                    bgPreview.textContent = '已保存的大图（存在本机 IndexedDB，保存后继续生效）';
                 } else {
                     bgPreview.style.backgroundImage = '';
                     bgPreview.textContent = '未设置（沿用全局聊天背景）';
@@ -19623,8 +19949,12 @@ ${stickerListText}
             }
             /** 草稿变更 → 立即预览（只动 body class + 注入样式，不写 themeMode） */
             function previewDraft() {
-                document.body.classList.add('custom-theme');
-                document.body.classList.toggle('light-theme', workshopState.draft.base === 'light');
+                const b = document.body;
+                // 预览前先摘掉星铁 / 绝区零 / 鸣潮 / DeepSeek 的类名：它们各自有整站换肤规则，
+                // 不摘的话草稿配色会被上一个主题压住（旧版「调了没反应」的主要来源）
+                b.classList.remove('sr-theme', 'sr-dark-theme', 'zzz-theme', 'zzz-old-theme', 'wuwa-theme', 'ds-theme', 'ds-dark-theme');
+                b.classList.add('custom-theme');
+                b.classList.toggle('light-theme', workshopState.draft.base === 'light');
                 applyCustomThemeVars(workshopState.draft);
                 syncControls();
             }
@@ -19656,13 +19986,12 @@ ${stickerListText}
                 previewDraft();
                 showToast(`已套用预设「${preset.name}」，继续微调吧`, 'ri-palette-line');
             }));
-            // 从当前主题取色：读 body 上最终计算值（含 sr/zzz 换肤后的变量）
+            // 从当前主题取色：用打开工坊前抄下来的那组颜色（含 sr/zzz 换肤后的最终值）
             modal.querySelector('#ctw-pick-current').addEventListener('click', () => {
-                const cs = getComputedStyle(document.body);
                 let missed = 0;
                 CUSTOM_THEME_VAR_DEFS.forEach(def => {
-                    const val = cs.getPropertyValue(def.cssVar).trim();
-                    if (hexColorSafe(val)) workshopState.draft.vars[def.key] = val;
+                    const val = workshopState.pickedColors[def.key];
+                    if (val) workshopState.draft.vars[def.key] = val;
                     else missed++;
                 });
                 previewDraft();
@@ -19680,7 +20009,6 @@ ${stickerListText}
                     workshopState.draft.bgImage = String(reader.result || '');
                     workshopState.draft.bgImageRef = false;
                     previewDraft();
-                    applyChatBackground(workshopState.draft.bgImage);
                 };
                 reader.onerror = () => showToast('图片读取失败', 'ri-error-warning-line');
                 reader.readAsDataURL(file);
@@ -19689,8 +20017,7 @@ ${stickerListText}
             modal.querySelector('#ctw-bg-clear').addEventListener('click', () => {
                 workshopState.draft.bgImage = '';
                 workshopState.draft.bgImageRef = false;
-                previewDraft();
-                try { loadBackground(); } catch (e) { } // 预览态还回全局背景
+                previewDraft(); // applyCustomThemeVars 里会还回全局聊天背景
             });
             // ---- 界面贴纸：上传 / 直链 / 位置 / 大小 / 透明 / 角度 / 删除 ----
             const stickerList = modal.querySelector('#ctw-sticker-list');
@@ -19841,10 +20168,13 @@ ${stickerListText}
                     try {
                         const obj = JSON.parse(String(reader.result || ''));
                         if (!obj || typeof obj !== 'object') throw new Error('格式不对');
+                        const importedBase = obj.base === 'light' ? 'light' : 'dark';
                         workshopState.draft = {
+                            id: workshopState.editingId || '',
+                            bgId: '',
                             name: String(obj.name || '我的主题').slice(0, 24),
-                            base: obj.base === 'light' ? 'light' : 'dark',
-                            vars: Object.fromEntries(CUSTOM_THEME_VAR_DEFS.map(def => [def.key, hexColorSafe(obj.vars?.[def.key]) || def.dark])),
+                            base: importedBase,
+                            vars: Object.fromEntries(CUSTOM_THEME_VAR_DEFS.map(def => [def.key, hexColorSafe(obj.vars?.[def.key]) || (importedBase === 'light' ? def.light : def.dark)])),
                             bgImage: typeof obj.bgImage === 'string' && /^(data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=]+|https?:\/\/\S+)$/i.test(obj.bgImage) ? obj.bgImage : '',
                             bgImageRef: false,
                             stickers: normalizeThemeStickers(obj.stickers)
@@ -19860,6 +20190,8 @@ ${stickerListText}
             });
             modal.querySelector('#ctw-reset').addEventListener('click', () => {
                 workshopState.draft = {
+                    id: workshopState.editingId || '',
+                    bgId: '',
                     name: '我的主题',
                     base: 'dark',
                     vars: Object.fromEntries(CUSTOM_THEME_VAR_DEFS.map(def => [def.key, def.dark])),
@@ -19870,15 +20202,48 @@ ${stickerListText}
             });
             // 放弃：还原进入工坊前的主题；保存：落盘并正式启用
             modal.querySelector('#ctw-cancel').addEventListener('click', () => closeWorkshop(false));
-            modal.querySelector('#ctw-save').addEventListener('click', () => {
-                saveCustomTheme(workshopState.draft);
+            const finishWorkshop = (savedTheme) => {
                 cleanupPlaceMode();
                 workshopState = null;
                 modal.remove();
+                if (!savedTheme) {
+                    // 保存失败（配额满）：回到打开前的主题，别停在一套没落盘的预览上
+                    applyThemeMode(localStorage.getItem('themeMode') || 'dark');
+                    syncCustomThemeCard();
+                    return;
+                }
                 setLocalStorageSafely('themeMode', 'custom');
                 applyThemeMode('custom');
                 syncCustomThemeCard();
-                showToast(`主题「${getCustomTheme()?.name || '我的主题'}」已保存并启用`, 'ri-palette-line');
+                showToast(`主题「${savedTheme.name || '我的主题'}」已保存并启用`, 'ri-palette-line');
+            };
+            modal.querySelector('#ctw-save').addEventListener('click', async () => {
+                finishWorkshop(await saveCustomTheme(workshopState.draft));
+            });
+            modal.querySelector('#ctw-saveas').addEventListener('click', async () => {
+                if (ThemeStore.list().length >= ThemeStore.MAX_THEMES) {
+                    showToast(`最多保存 ${ThemeStore.MAX_THEMES} 套自定义主题，先删一套再另存`, 'ri-error-warning-line');
+                    return;
+                }
+                const srcBgKey = workshopState.draft.bgImageRef ? ThemeStore.bgKeyOf(workshopState.draft) : '';
+                const copy = { ...workshopState.draft };
+                copy.id = '';
+                copy.bgId = '';
+                copy.name = (copy.name || '我的主题').slice(0, 20) + ' 副本';
+                const saved = await saveCustomTheme(copy);
+                // 原主题的大图存在 IndexedDB 时，另存出来的新主题也要复制一份图，
+                // 否则新主题只有 bgImageRef 标记却读不到图，背景就丢了。
+                if (saved && srcBgKey && typeof IndexedDBStorage !== 'undefined') {
+                    try {
+                        const bg = await IndexedDBStorage.getItem(srcBgKey);
+                        if (bg) {
+                            await IndexedDBStorage.setItem(ThemeStore.bgKeyOf(saved), bg);
+                            const again = ThemeStore.get(saved.id);
+                            if (again) { again.bgImageRef = true; ThemeStore.save(again); }
+                        }
+                    } catch (e) { /* 背景图复制失败：配色仍然可用 */ }
+                }
+                finishWorkshop(saved);
             });
 
             // 进入预览态：先把草稿上屏（不动 themeMode）
@@ -20019,6 +20384,7 @@ ${stickerListText}
             document.querySelector('.ctw-modal')?.remove();
             if (!state || saved) return;
             applyThemeMode(state.prevMode);
+            syncCustomThemeCard();
         }
 
         /** 设置页初始化自定义主题相关事件（在 initThemeMode 里调用） */
@@ -20027,26 +20393,36 @@ ${stickerListText}
             const editBtn = document.getElementById('custom-theme-edit');
             editBtn?.addEventListener('click', e => {
                 e.stopPropagation(); // 别触发卡片本身的「应用主题」
-                openCustomThemeWorkshop();
+                const active = getCustomTheme();
+                if (active) openCustomThemeWorkshop(active.id);
+                else openCustomThemeWorkshop(null);
             });
         }
 
         function applyThemeMode(mode) {
+            // 自定义主题被删光 / 数据损坏时回退深色底，别挂着一个空的 custom-theme
+            if (mode === 'custom' && !getCustomTheme()) mode = 'dark';
             const isSr = mode === 'sr' || mode === 'sr-dark';
             const isZzz = mode === 'zzz';
+            const isZzzOld = mode === 'zzz-old';
+            const isWuwa = mode === 'wuwa';
             // DeepSeek 主题分浅/深两版，共用 ds-theme.css，深色再叠一个 ds-dark-theme
             const isDs = mode === 'ds' || mode === 'ds-dark';
             const isCustom = mode === 'custom';
             // 自定义主题自带深/浅基调（base），决定挂不挂 light-theme 这层底
             const customTheme = isCustom ? getCustomTheme() : null;
             const isLightBase = mode === 'light' || mode === 'sr' || mode === 'ds' || (isCustom && customTheme?.base === 'light');
-            document.body.classList.toggle('light-theme', isLightBase);
-            document.body.classList.toggle('sr-theme', isSr);
-            document.body.classList.toggle('sr-dark-theme', mode === 'sr-dark');
-            document.body.classList.toggle('zzz-theme', isZzz);
-            document.body.classList.toggle('ds-theme', isDs);
-            document.body.classList.toggle('ds-dark-theme', mode === 'ds-dark');
-            document.body.classList.toggle('custom-theme', isCustom);
+            // 每个主题类名都要显式开 / 关：漏掉一个（比如以前没管的 wuwa-theme）就会在切换后残留上一套主题的规则
+            const b = document.body;
+            b.classList.toggle('light-theme', isLightBase);
+            b.classList.toggle('sr-theme', isSr);
+            b.classList.toggle('sr-dark-theme', mode === 'sr-dark');
+            b.classList.toggle('zzz-theme', isZzz);
+            b.classList.toggle('zzz-old-theme', isZzzOld);
+            b.classList.toggle('wuwa-theme', isWuwa);
+            b.classList.toggle('ds-theme', isDs);
+            b.classList.toggle('ds-dark-theme', mode === 'ds-dark');
+            b.classList.toggle('custom-theme', isCustom);
             if (isCustom) {
                 applyCustomThemeVars(customTheme);
             } else {
@@ -20054,7 +20430,8 @@ ${stickerListText}
             }
             const icon = themeToggleBtn?.querySelector('i');
             if (icon) icon.className = THEME_ICONS[mode] || 'ri-sun-line';
-            if (themeToggleBtn) themeToggleBtn.title = `当前主题：${THEME_LABELS[mode] || mode}（点击切换 深色/浅色/星铁·浅/星铁·深/绝区零/DeepSeek/DeepSeek·深/自定义）`;
+            const label = isCustom && customTheme ? (customTheme.name || '自定义') : (THEME_LABELS[mode] || mode);
+            if (themeToggleBtn) themeToggleBtn.title = `当前主题：${label}（点击切换下一套主题）`;
             document.documentElement.setAttribute('data-theme-mode', mode);
             // 同步设置面板里的主题卡选中态（面板可能还没渲染，故容错）
             document.querySelectorAll('.theme-card[data-theme]').forEach(card => {
@@ -21105,13 +21482,23 @@ ${stickerListText}
         }
 
         function loadBackground() {
+            // 自定义主题正占着聊天区背景时（含大图异步读取中），启动末尾这次全局背景加载
+            // 必须让路：否则它会把刚挂上的主题背景清掉，表现为「刷新后主题背景没了」。
+            if (customThemeBgActive) { syncBackgroundControls(); return; }
             // 优先读 localStorage；若因配额被清空则回退 IndexedDB（大图会走 IDB）
+            const token = ++chatBgToken;
             const savedBg = localStorage.getItem('chatBackground');
             if (savedBg) {
                 applyChatBackground(savedBg);
             } else if (typeof IndexedDBStorage !== 'undefined') {
                 IndexedDBStorage.getItem('chatBackground')
-                    .then(value => { if (value) applyChatBackground(value); })
+                    .then(value => {
+                        // 期间切到了带背景图的自定义主题 / 又调了一次 loadBackground：这次结果作废
+                        if (token !== chatBgToken) return;
+                        // 没有全局背景时必须显式清空：旧版只在没有 IndexedDBStorage 时才清，
+                        // 结果自定义主题的背景图会一直留在聊天区（切回其它主题还带着）
+                        applyChatBackground(value || '');
+                    })
                     .catch(() => {});
             } else {
                 applyChatBackground('');
@@ -28722,9 +29109,167 @@ ${stickerListText}
 
 
 
-        apiUrlInput?.addEventListener('blur', () => {
-            const rawUrl = apiUrlInput.value.trim();
-            if (rawUrl) { apiUrlInput.value = normalizeApiUrl(rawUrl); }
+        /* ---------------- 地址预览 + 本地模型（LNA）提示 ----------------
+           两件让本地模型接入变别扭的事，这里一起处理：
+           1) 输入框以前在失焦时会被改写成 .../v1/chat/completions，想换端口还得先删一截。
+              现在输入框只保留用户填的原样，实际请求地址显示在下面的预览行里。
+           2) Chrome 142 起，HTTPS 页面访问 127.0.0.1 需要「本地网络访问」授权，被拒时
+              浏览器只给一句 Failed to fetch。这里显示权限状态，并提供「检查权限并探测」
+              按钮，把该点哪里直接写出来。 */
+        const apiUrlPreview = document.getElementById('api-url-preview');
+        const apiUrlPreviewCode = document.getElementById('api-url-preview-code');
+        const localNetCard = document.getElementById('local-net-card');
+        const localNetText = document.getElementById('local-net-text');
+        const localNetBadge = document.getElementById('local-net-badge');
+        const localNetStatus = document.getElementById('local-net-status');
+        const localNetCheckBtn = document.getElementById('local-net-check-btn');
+        let apiPreviewTimer = null;
+        let localPermToken = 0;
+
+        /** 取双语文案：i18n 没加载 / 没有这个词条时退回中文原文 */
+        function apiUiText(key, fallback, vars) {
+            let text = fallback;
+            try {
+                const t = window.SiteI18n && window.SiteI18n.t;
+                const hit = typeof t === 'function' ? t(key) : '';
+                if (hit && hit !== key) text = hit;
+            } catch (e) { /* 忽略 */ }
+            if (vars) {
+                Object.keys(vars).forEach(k => {
+                    text = text.replace(new RegExp('\\{' + k + '\\}', 'g'), String(vars[k]));
+                });
+            }
+            return text;
+        }
+
+        /** 把用户填的地址按当前协议补成真正会请求的地址（只用于预览，不改输入框） */
+        function resolvedChatUrl(rawUrl) {
+            const raw = String(rawUrl || '').trim();
+            if (!raw) return '';
+            try {
+                if (window.ApiProtocol) {
+                    const protocol = window.ApiProtocol.detect(raw, apiProtocolSelect?.value || '');
+                    if (protocol === 'anthropic') {
+                        return window.ApiProtocol.buildUrl(raw, { protocol, stream: false });
+                    }
+                    if (protocol === 'gemini') {
+                        const model = modelNameInput?.value.trim();
+                        const url = window.ApiProtocol.buildUrl(raw, { protocol, model: model || 'MODEL', stream: true });
+                        return model ? url : url.replace('MODEL', '{model}');
+                    }
+                }
+            } catch (e) { /* 预览失败就退回朴素拼接 */ }
+            return typeof normalizeApiUrl === 'function' ? normalizeApiUrl(raw) : raw;
+        }
+
+        function pageIsLocalOrigin() {
+            try {
+                if (location.protocol === 'file:') return true;
+                const host = location.hostname;
+                return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+            } catch (e) { return false; }
+        }
+
+        function refreshLocalNetPermission() {
+            if (!localNetBadge) return;
+            const raw = apiUrlInput?.value.trim() || '';
+            const space = window.ApiModule?.addressSpaceOf ? window.ApiModule.addressSpaceOf(raw) : '';
+            if (!space || pageIsLocalOrigin() || !window.ApiModule?.queryLocalPermission) {
+                localNetBadge.hidden = true;
+                return;
+            }
+            const token = ++localPermToken;
+            window.ApiModule.queryLocalPermission(space).then(state => {
+                if (token !== localPermToken) return;
+                localNetBadge.hidden = false;
+                localNetBadge.dataset.state = state;
+                localNetBadge.textContent = state === 'granted' ? apiUiText('api.local.badge.granted', '已允许')
+                    : state === 'denied' ? apiUiText('api.local.badge.denied', '已拒绝')
+                        : state === 'prompt' ? apiUiText('api.local.badge.prompt', '待授权')
+                            : apiUiText('api.local.badge.unsupported', '无此权限项');
+            }).catch(() => { localNetBadge.hidden = true; });
+        }
+
+        function refreshApiUrlPreview() {
+            const raw = apiUrlInput?.value.trim() || '';
+            const url = resolvedChatUrl(raw);
+            if (apiUrlPreview) {
+                apiUrlPreview.hidden = !url;
+                if (apiUrlPreviewCode) apiUrlPreviewCode.textContent = url;
+            }
+            const space = window.ApiModule?.addressSpaceOf ? window.ApiModule.addressSpaceOf(raw) : '';
+            if (!localNetCard) return;
+            localNetCard.hidden = !space;
+            if (!space) return;
+            if (localNetText) {
+                let text;
+                if (pageIsLocalOrigin()) {
+                    text = apiUiText('api.local.hintLocalOrigin', '本站就开在本机，浏览器不会拦截本地请求，直接点「测试连接」即可。');
+                } else if (location.protocol === 'https:') {
+                    text = apiUiText('api.local.hintHttps', '当前页面是 HTTPS。Chrome 142 起会先问一次「本地网络访问」权限：弹窗点「允许」；点过「拒绝」就要到站点设置里改回来。');
+                } else {
+                    text = apiUiText('api.local.hintHttp', '当前页面是 HTTP，Chrome 不会要求本地网络权限；以后换成 HTTPS 部署就需要授权了。');
+                }
+                localNetText.textContent = text;
+            }
+            if (localNetStatus) { localNetStatus.textContent = ''; localNetStatus.className = 'local-net-status'; }
+            refreshLocalNetPermission();
+        }
+
+        /** 输入时防抖刷新，避免每敲一个字就查一次权限 */
+        function scheduleApiUrlPreview() {
+            clearTimeout(apiPreviewTimer);
+            apiPreviewTimer = setTimeout(refreshApiUrlPreview, 200);
+        }
+
+        apiUrlInput?.addEventListener('input', scheduleApiUrlPreview);
+        apiProtocolSelect?.addEventListener('change', refreshApiUrlPreview);
+        modelNameInput?.addEventListener('input', () => {
+            // 只有 Gemini 会把模型名写进地址，其他协议不用跟着刷新
+            const raw = apiUrlInput?.value || '';
+            if (/gemini/i.test(apiProtocolSelect?.value || '') || /v1beta|generatecontent/i.test(raw)) scheduleApiUrlPreview();
+        });
+        window.refreshApiUrlPreview = refreshApiUrlPreview;
+
+        localNetCheckBtn?.addEventListener('click', async () => {
+            const raw = apiUrlInput?.value.trim() || '';
+            const api = window.ApiModule;
+            const space = api?.addressSpaceOf ? api.addressSpaceOf(raw) : '';
+            const setStatus = (text, tone) => {
+                if (!localNetStatus) return;
+                localNetStatus.textContent = text;
+                localNetStatus.className = 'local-net-status' + (tone ? ' is-' + tone : '');
+            };
+            if (!space) { setStatus(apiUiText('api.local.notLocal', '当前地址不是本机或局域网地址。'), 'err'); return; }
+            if (!api?.queryLocalPermission) { setStatus(apiUiText('api.local.noModule', '当前页面缺少权限查询模块，刷新后再试。'), 'err'); return; }
+            setStatus(apiUiText('api.local.checking', '正在检查权限…'), '');
+            await refreshLocalNetPermission();
+            // 不按权限状态提前下结论：本机页面（http://localhost）也会返回 prompt，
+            // 但请求照样能通。先真打一次，失败时再用 error.localNetwork 里的状态解释。
+            const base = (api.buildChatUrl ? api.buildChatUrl(raw) : raw).replace(/\/chat\/completions\/?$/, '');
+            const modelsUrl = base + '/models';
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 6000);
+            try {
+                let res;
+                try {
+                    res = await fetch(modelsUrl, { method: 'GET', signal: controller.signal });
+                } finally { clearTimeout(timer); }
+                if (!res.ok) throw new Error(apiUiText('api.local.httpStatus', '服务有响应，但 /models 返回 HTTP {status}', { status: res.status }));
+                const data = await res.json().catch(() => ({}));
+                const list = (Array.isArray(data?.data) ? data.data : (Array.isArray(data?.models) ? data.models : []))
+                    .map(m => (typeof m === 'string' ? m : (m && (m.id || m.name))))
+                    .filter(Boolean);
+                setStatus(list.length
+                    ? apiUiText('api.local.okList', '✅ 服务可用，共 {n} 个模型：{list}。点「获取模型」可从列表里选。', {
+                        n: list.length,
+                        list: list.slice(0, 3).join('、') + (list.length > 3 ? ' 等' : '')
+                    })
+                    : apiUiText('api.local.okNoList', '✅ 服务可用（/models 没有返回列表，直接点「测试连接」试试）。'), 'ok');
+            } catch (err) {
+                if (err?.name === 'AbortError') setStatus(apiUiText('api.local.timeout', '⏱ 6 秒没有响应：服务可能没启动，或被浏览器拦在门外。'), 'err');
+                else setStatus('❌ ' + (err?.message || String(err)), 'err');
+            }
         });
 
         /** 当前动效等级（下拉框不存在时退回已保存的设置） */
@@ -29316,7 +29861,8 @@ ${stickerListText}
         LOCAL_MODEL_PRESETS.forEach(({ btnId, url, name }) => {
             document.getElementById(btnId)?.addEventListener('click', () => {
                 if (apiUrlInput) apiUrlInput.value = url;
-                showToast(`${name} 地址已填入：${url}。填好模型名保存即可；API Key 留空`, 'ri-cpu-line');
+                try { window.refreshApiUrlPreview?.(); } catch (e) { /* 忽略 */ }
+                showToast(`${name} 地址已填入：${url}。模型名不会自动填，点「获取模型」可从列表里选；API Key 留空即可`, 'ri-cpu-line');
             });
         });
 
@@ -29388,6 +29934,7 @@ ${stickerListText}
         modelSelect?.addEventListener('change', () => {
             if (modelSelect.value) {
                 modelNameInput.value = modelSelect.value;
+                try { window.refreshApiUrlPreview?.(); } catch (e) { /* 忽略 */ }
             }
         });
 

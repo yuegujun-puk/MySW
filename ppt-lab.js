@@ -28,6 +28,8 @@
     var DRAFT_KEY = 'mySWPptDraft';
     var LIB_KEY = 'mySWPptLibrary';
     var PREFS_KEY = 'mySWPptPrefs';
+    var CUSTOM_KEY = 'mySWPptLayouts';
+    var CUSTOM_PREFIX = 'c_';
     var MAX_SLIDES = 30;
     var DECK_VERSION = 1;
     var CANVAS_W = 1280;
@@ -326,6 +328,7 @@
             dateLabel: todayLabel(),
             theme: 'gold',
             palette: null,
+            customLayouts: {},
             slides: [],
             createdAt: Date.now(),
             updatedAt: Date.now()
@@ -409,6 +412,251 @@
         return normalizeDeck(d);
     }
 
+    /* ================= 自定义排版样式 =================
+       结构：{ v, id: 'c_xxx', name, bg: 'bg'|'surface', comps: { kicker|title|subtitle|rule|bullets|quote|source|foot|num: {...} } }
+       每个组件记录自己的位置 / 宽度 / 字号 / 对齐 / 颜色 / 是否显示。
+       样式存在 localStorage（mySWPptLayouts），可导出成 JSON 分享给别人的 PPT 工坊导入。 */
+
+    var CUSTOM_COMPS = [
+        { key: 'kicker', name: '眉标', en: 'Kicker' },
+        { key: 'title', name: '标题', en: 'Title' },
+        { key: 'subtitle', name: '副标题', en: 'Subtitle' },
+        { key: 'rule', name: '装饰线', en: 'Rule' },
+        { key: 'bullets', name: '要点', en: 'Bullets' },
+        { key: 'quote', name: '引言', en: 'Quote' },
+        { key: 'source', name: '出处', en: 'Source' },
+        { key: 'foot', name: '页脚', en: 'Footer' },
+        { key: 'num', name: '页码', en: 'Page no.' }
+    ];
+
+    function customCompDefaults(base) {
+        var c = {
+            kicker: { show: true, x: 64, y: 58, w: 1100, size: 13, align: 'left', color: 'muted' },
+            subtitle: { show: false, x: 64, y: 540, w: 1140, size: 20, align: 'left', color: 'muted' },
+            title: { show: true, x: 64, y: 96, w: 1120, size: 44, align: 'left', color: 'text' },
+            rule: { show: true, x: 64, y: 178, w: 80, h: 5, size: 0, align: 'left', color: 'accent' },
+            bullets: { show: true, x: 64, y: 225, w: 1140, size: 27, align: 'left', color: 'text' },
+            quote: { show: false, x: 120, y: 180, w: 1040, size: 44, align: 'center', color: 'text' },
+            source: { show: false, x: 120, y: 515, w: 1040, size: 18, align: 'center', color: 'muted' },
+            foot: { show: true, x: 64, y: 660, w: 900, size: 13, align: 'left', color: 'muted' },
+            num: { show: true, x: 1136, y: 660, w: 80, size: 13, align: 'right', color: 'muted' }
+        };
+        if (base === 'cover') {
+            c.kicker = { show: true, x: 66, y: 58, w: 1100, size: 13, align: 'left', color: 'muted' };
+            c.title = { show: true, x: 66, y: 190, w: 900, size: 62, align: 'left', color: 'text' };
+            c.rule = { show: true, x: 66, y: 420, w: 90, h: 5, align: 'left', color: 'accent' };
+            c.subtitle = { show: true, x: 66, y: 443, w: 900, size: 24, align: 'left', color: 'muted' };
+            c.bullets = { show: false, x: 64, y: 225, w: 1140, size: 27, align: 'left', color: 'text' };
+            c.foot = { show: true, x: 66, y: 646, w: 900, size: 14, align: 'left', color: 'muted' };
+            c.num = { show: false, x: 1136, y: 660, w: 80, size: 13, align: 'right', color: 'muted' };
+        } else if (base === 'quote') {
+            c.kicker = { show: false, x: 64, y: 58, w: 1100, size: 13, align: 'left', color: 'muted' };
+            c.title = { show: false, x: 64, y: 96, w: 1120, size: 44, align: 'left', color: 'text' };
+            c.rule = { show: true, x: 600, y: 490, w: 80, h: 5, align: 'left', color: 'accent' };
+            c.bullets = { show: false, x: 64, y: 225, w: 1140, size: 27, align: 'left', color: 'text' };
+            c.quote = { show: true, x: 120, y: 180, w: 1040, size: 44, align: 'center', color: 'text' };
+            c.source = { show: true, x: 120, y: 515, w: 1040, size: 18, align: 'center', color: 'muted' };
+        }
+        return c;
+    }
+
+    function clampNum(v, min, max, fallback) {
+        var n = Number(v);
+        if (!isFinite(n)) n = fallback;
+        return Math.max(min, Math.min(max, Math.round(n * 10) / 10));
+    }
+
+    function normalizeCustomComps(raw) {
+        raw = raw && typeof raw === 'object' ? raw : {};
+        var out = {};
+        CUSTOM_COMPS.forEach(function (def) {
+            var d = customCompDefaults('bullets')[def.key];
+            var c = raw[def.key] && typeof raw[def.key] === 'object' ? raw[def.key] : {};
+            var item = {
+                show: c.show !== false,
+                x: clampNum(c.x, 0, CANVAS_W, d.x),
+                y: clampNum(c.y, 0, CANVAS_H, d.y),
+                w: clampNum(c.w, 20, CANVAS_W, d.w),
+                size: clampNum(c.size != null ? c.size : d.size, 8, 140, d.size),
+                align: (c.align === 'center' || c.align === 'right') ? c.align : 'left',
+                color: (c.color === 'accent' || c.color === 'muted' || c.color === 'text') ? c.color : d.color
+            };
+            if (def.key === 'rule') item.h = clampNum(c.h != null ? c.h : d.h, 1, 60, d.h || 5);
+            if (item.x + item.w > CANVAS_W) item.w = Math.max(20, CANVAS_W - item.x);
+            out[def.key] = item;
+        });
+        return out;
+    }
+
+    function normalizeCustomLayout(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        var name = cleanInline(raw.name || raw.title || '').slice(0, 40);
+        if (!name) name = t('自定义排版', 'Custom layout');
+        var id = String(raw.id || '').replace(/[^\w-]/g, '').toLowerCase();
+        if (!id || id.indexOf(CUSTOM_PREFIX) !== 0) id = CUSTOM_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+        return {
+            v: 1,
+            id: id,
+            name: name,
+            bg: raw.bg === 'surface' ? 'surface' : 'bg',
+            comps: normalizeCustomComps(raw.comps || raw.components || {})
+        };
+    }
+
+    function loadCustomLayouts() {
+        try {
+            var raw = JSON.parse(localStorage.getItem(CUSTOM_KEY) || '[]');
+            if (!Array.isArray(raw)) return [];
+            return raw.map(normalizeCustomLayout).filter(Boolean);
+        } catch (e) { return []; }
+    }
+
+    function saveCustomLayouts(list) {
+        try {
+            localStorage.setItem(CUSTOM_KEY, JSON.stringify(list));
+            return true;
+        } catch (e) {
+            toast(t('自定义排版保存失败：本机存储不可用或已满', 'Could not save custom layouts: local storage is unavailable or full'), 'ri-error-warning-line');
+            return false;
+        }
+    }
+
+    function customLayoutById(id) {
+        var list = loadCustomLayouts();
+        for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+        return null;
+    }
+
+    /* 先看文稿自带的（导入 JSON 时随文稿一起带进来），再看本机样式库 */
+    function customLayoutSpec(id, deck) {
+        if (!id || String(id).indexOf(CUSTOM_PREFIX) !== 0) return null;
+        if (deck && deck.customLayouts && deck.customLayouts[id]) {
+            var own = normalizeCustomLayout(Object.assign({ id: id }, deck.customLayouts[id]));
+            if (own) return own;
+        }
+        return customLayoutById(id);
+    }
+
+    function isCustomLayoutId(id) {
+        return typeof id === 'string' && id.indexOf(CUSTOM_PREFIX) === 0;
+    }
+
+    function customColorVar(role) {
+        return role === 'accent' ? 'var(--p-accent)' : role === 'muted' ? 'var(--p-muted)' : 'var(--p-text)';
+    }
+
+    function customCompBoxStyle(c, extra) {
+        var st = 'position:absolute;left:' + c.x + 'px;top:' + c.y + 'px;width:' + c.w + 'px;';
+        if (extra) st += extra;
+        st += 'text-align:' + (c.align || 'left') + ';color:' + customColorVar(c.color) + ';';
+        return st;
+    }
+
+    function customSlideBody(spec, slide, deck, editable, idx, total) {
+        var comps = spec.comps || {};
+        var xml = [];
+        function ed(path, cls, tag, text, style) {
+            var attrs = editable ? ' contenteditable="true" data-edit="' + path + '"' : '';
+            var ph = editable ? ' data-ph="' + xesc(t('点这里输入', 'Click to type')) + '"' : '';
+            return '<' + tag + ' class="' + cls + '"' + attrs + ph + ' style="' + style + '">' + xesc(text || '') + '</' + tag + '>';
+        }
+        function showOf(key) { return comps[key] && comps[key].show; }
+
+        if (showOf('kicker')) {
+            var ck = comps.kicker;
+            xml.push(ed('kicker', 'ppt-c-kicker', 'div', slide.kicker || (deck.title || '').toUpperCase(),
+                customCompBoxStyle(ck, 'font-size:' + ck.size + 'px;font-weight:600;letter-spacing:2px;line-height:1.25;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;')));
+        }
+        if (showOf('title')) {
+            var ct = comps.title;
+            xml.push(ed('title', 'ppt-c-title', 'h1', slide.title,
+                customCompBoxStyle(ct, 'font-size:' + ct.size + 'px;font-weight:800;line-height:1.16;letter-spacing:-.5px;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;')));
+        }
+        if (showOf('rule')) {
+            var cr = comps.rule;
+            xml.push('<div class="ppt-c-rule" style="position:absolute;left:' + cr.x + 'px;top:' + cr.y + 'px;width:' + cr.w + 'px;height:' + (cr.h || 5) + 'px;background:' + customColorVar(cr.color) + ';border-radius:2px"></div>');
+        }
+        if (showOf('subtitle')) {
+            var cs = comps.subtitle;
+            xml.push(ed('subtitle', 'ppt-c-sub', 'p', slide.subtitle,
+                customCompBoxStyle(cs, 'font-size:' + cs.size + 'px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;')));
+        }
+        if (showOf('bullets')) {
+            var cb = comps.bullets;
+            var list = (slide.bullets && slide.bullets.length) ? slide.bullets.slice(0, 8) : (editable ? [''] : []);
+            var itemsHtml = list.map(function (b) {
+                return '<div' + (editable ? ' data-ph="' + xesc(t('写一条要点，回车换行', 'Write a point, Enter for a new line')) + '"' : '') + '>' + xesc(b || '') + '</div>';
+            }).join('');
+            xml.push('<div class="ppt-bullets ppt-c-bullets"' + (editable ? ' contenteditable="true" data-edit="bullets"' : '') +
+                ' style="position:absolute;left:' + cb.x + 'px;top:' + cb.y + 'px;width:' + cb.w + 'px;font-size:' + cb.size + 'px;gap:' + Math.max(6, Math.round(cb.size * 0.62)) + 'px;color:' + customColorVar(cb.color) + ';text-align:' + (cb.align || 'left') + '">' + itemsHtml + '</div>');
+        }
+        if (showOf('quote')) {
+            var cq = comps.quote;
+            xml.push(ed('quote', 'ppt-c-quote', 'blockquote', slide.quote || slide.title,
+                customCompBoxStyle(cq, 'font-size:' + cq.size + 'px;line-height:1.38;font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere;outline:none;')));
+        }
+        if (showOf('source')) {
+            var csrc = comps.source;
+            xml.push(ed('source', 'ppt-c-source', 'div', slide.source,
+                customCompBoxStyle(csrc, 'font-size:' + csrc.size + 'px;line-height:1.5;white-space:pre-wrap;outline:none;')));
+        }
+        if (showOf('foot')) {
+            var cf = comps.foot;
+            xml.push('<div class="ppt-c-foot" style="' + customCompBoxStyle(cf, 'font-size:' + cf.size + 'px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;') + '">' + xesc(deck.title || '') + '</div>');
+        }
+        if (showOf('num')) {
+            var cn = comps.num;
+            xml.push('<div class="ppt-c-num" style="' + customCompBoxStyle(cn, 'font-size:' + cn.size + 'px;opacity:.8;letter-spacing:1px;') + '">' + pad2(idx + 1) + ' / ' + pad2(total) + '</div>');
+        }
+        return xml.join('');
+    }
+
+    function customSampleSlide(spec) {
+        var s = emptySlide(spec.id);
+        s.kicker = 'SAMPLE';
+        s.title = t('示例标题，拖动组件调整位置', 'Sample title, drag a component to move it');
+        s.subtitle = t('这是一行副标题，点开右侧可以改字号与颜色', 'A subtitle line: change its size and colour on the right');
+        s.bullets = [
+            t('把标题、要点、装饰线拖到喜欢的位置', 'Drag title, bullets and the rule where you like'),
+            t('每项都能单独设置字号、对齐和颜色', 'Each item has its own size, alignment and colour'),
+            t('保存后新建页面时就能选到这套样式', 'Save it and pick it when adding a new slide')
+        ];
+        s.quote = t('一页只讲一件事，一页只留一句话。', 'One idea per slide, one sentence per slide.');
+        s.source = t('你的署名', 'Your name');
+        return s;
+    }
+
+    function customSampleDeck(spec) {
+        var d = emptyDeck(t('演示文稿', 'Presentation'));
+        var sl = customSampleSlide(spec);
+        d.slides = [sl, sl];
+        d.customLayouts[spec.id] = spec;
+        return d;
+    }
+
+    /* 让当前文稿的「自定义排版」跟随幻灯片引用：导出 JSON 时能一起带走 */
+    function collectDeckLayouts(deck) {
+        var map = {};
+        (deck && deck.slides || []).forEach(function (s) {
+            var spec = customLayoutSpec(s.layout, deck);
+            if (spec) map[s.layout] = spec;
+        });
+        return map;
+    }
+
+    function adoptDeckLayouts(deck) {
+        if (!deck || !deck.customLayouts) return;
+        var store = loadCustomLayouts();
+        var changed = false;
+        Object.keys(deck.customLayouts).forEach(function (id) {
+            var spec = normalizeCustomLayout(Object.assign({ id: id }, deck.customLayouts[id]));
+            if (!spec) return;
+            var i = store.findIndex(function (x) { return x.id === spec.id; });
+            if (i < 0) { store.push(spec); changed = true; }
+        });
+        if (changed) saveCustomLayouts(store);
+    }
+
     /* 把要点按「标题：说明」拆成卡片；没有冒号就整条当说明 */
     function cardsFromBullets(bullets) {
         return (bullets || []).slice(0, 4).map(function (b) {
@@ -421,7 +669,8 @@
         var x = emptySlide(raw && raw.layout);
         if (raw && typeof raw === 'object') {
             x.id = String(raw.id || x.id);
-            var layout = String(raw.layout || raw.type || 'bullets').toLowerCase();
+            var layoutRaw = String(raw.layout || raw.type || 'bullets');
+            var layout = layoutRaw.toLowerCase();
             var map = {
                 cover: 'cover', title: 'cover', opening: 'cover',
                 section: 'section', chapter: 'section', divider: 'section',
@@ -433,7 +682,9 @@
                 end: 'end', ending: 'end', thanks: 'end', closing: 'end',
                 bullets: 'bullets', content: 'bullets', list: 'bullets', points: 'bullets', default: 'bullets'
             };
-            x.layout = map[layout] || 'bullets';
+            /* 自定义排版 id（c_xxx）原样保留（统一小写）；其余按内置版式别名归一 */
+            if (isCustomLayoutId(layout)) x.layout = layout;
+            else x.layout = map[layout] || 'bullets';
             x.title = cleanInline(raw.title || raw.heading || raw.name || '').slice(0, 120);
             x.subtitle = cleanInline(raw.subtitle || raw.subtitleText || raw.sub || raw.description || '').slice(0, 180);
             x.quote = cleanBlock(raw.quote || raw.text || raw.statement || '').slice(0, 320);
@@ -524,10 +775,19 @@
             theme: themeOf(raw.theme).id,
             /* 预设之外的配色（AI 决定 / 用户自定义）存在这里；非法或缺失就退回预设 */
             palette: normalizePalette(raw.palette, raw.theme),
+            /* 随文稿 JSON 一起导入的自定义排版定义（样式 id -> 定义） */
+            customLayouts: {},
             slides: [],
             createdAt: Number(raw.createdAt) || Date.now(),
             updatedAt: Number(raw.updatedAt) || Date.now()
         };
+        if (raw.customLayouts && typeof raw.customLayouts === 'object' && !Array.isArray(raw.customLayouts)) {
+            Object.keys(raw.customLayouts).forEach(function (id) {
+                if (!isCustomLayoutId(id)) return;
+                var spec = normalizeCustomLayout(Object.assign({ id: id }, raw.customLayouts[id]));
+                if (spec) d.customLayouts[id] = spec;
+            });
+        }
         var list = Array.isArray(raw.slides) ? raw.slides : [];
         d.slides = list.slice(0, MAX_SLIDES).map(normalizeSlide);
         if (!d.slides.length) d.slides = starterDeck().slides;
@@ -1024,6 +1284,8 @@
             if (showNum) shapes.push(xTextBox(next(), 'Page', 10500000, 6320000, 1000000, 300000, [xPara({ text: pad2(index + 1) + ' / ' + pad2(total), size: 9.5, color: th.muted, align: 'r' })]));
         }
         var layout = slide.layout || 'bullets';
+        var customSpec = isCustomLayoutId(layout) ? customLayoutSpec(layout, deck) : null;
+        if (customSpec) layout = '__custom';
         var kicker = (deck.title || '').toUpperCase();
 
         if (layout === 'cover') {
@@ -1132,6 +1394,61 @@
                 if (s.text) shapes.push(xTextBox(next(), 'StepP' + (i + 1), sx, tY + 1100000, tW, 1200000, [xPara({ text: s.text, size: 10.5, color: th.muted, lineSpacing: 125 })]));
             });
             footer(true);
+        } else if (layout === '__custom' && customSpec) {
+            /* 自定义排版：按样式里的坐标 / 字号 / 颜色逐个放文本框，导出的 PPTX 也保持这套版式 */
+            shapes.push(bg(customSpec.bg === 'surface' ? th.surface : th.bg));
+            var ccomps = customSpec.comps || {};
+            var alMap = { left: 'l', center: 'ctr', right: 'r' };
+            var EMU = 9525;
+            CUSTOM_COMPS.forEach(function (def) {
+                var c = ccomps[def.key];
+                if (!c || !c.show) return;
+                var col = c.color === 'accent' ? th.accent : c.color === 'muted' ? th.muted : th.text;
+                var align = alMap[c.align] || 'l';
+                var X = xpx(c.x * EMU), Y = xpx(c.y * EMU), W = xpx(c.w * EMU);
+                if (def.key === 'rule') {
+                    shapes.push(xShape(next(), 'Rule', X, Y, W, xpx((c.h || 5) * EMU), col));
+                    return;
+                }
+                var text = '', paras = null, H = 0;
+                if (def.key === 'kicker') {
+                    text = slide.kicker || (deck.title || '').toUpperCase();
+                    paras = [xPara({ text: text, size: c.size, bold: true, color: col, spc: 120, align: align })];
+                    H = Math.max(22, c.size * 2);
+                } else if (def.key === 'title') {
+                    text = slide.title || '';
+                    paras = [xPara({ text: text, size: c.size, bold: true, color: col, align: align, lineSpacing: 115 })];
+                    H = Math.max(c.size * 1.4, Math.ceil(text.length / Math.max(4, Math.floor(c.w / (c.size * 0.95)))) * c.size * 1.3 + 12);
+                } else if (def.key === 'subtitle') {
+                    text = slide.subtitle || '';
+                    paras = [xPara({ text: text, size: c.size, color: col, align: align, lineSpacing: 125 })];
+                    H = Math.max(c.size * 1.6, Math.ceil(text.length / Math.max(4, Math.floor(c.w / (c.size * 0.95)))) * c.size * 1.5 + 8);
+                } else if (def.key === 'bullets') {
+                    var items = (slide.bullets || []).slice(0, 8);
+                    if (items.length) {
+                        paras = items.map(function (b) { return xPara({ text: b, size: c.size, color: col, bullet: true, bulletColor: th.accent, spaceAfter: 900, lineSpacing: 120 }); });
+                        H = Math.max(60, items.length * c.size * 1.95 + 20);
+                    }
+                } else if (def.key === 'quote') {
+                    text = slide.quote || slide.title || '';
+                    paras = [xPara({ text: text, size: c.size, bold: true, color: col, align: align, lineSpacing: 135 })];
+                    H = Math.max(c.size * 1.5, Math.ceil(text.length / Math.max(4, Math.floor(c.w / (c.size * 0.95)))) * c.size * 1.4 + 14);
+                } else if (def.key === 'source') {
+                    text = slide.source || '';
+                    paras = [xPara({ text: text ? '— ' + text : '', size: c.size, color: col, align: align })];
+                    H = Math.max(20, c.size * 1.8);
+                } else if (def.key === 'foot') {
+                    text = deck.title || '';
+                    paras = [xPara({ text: text, size: c.size, color: col, align: align, alpha: 80000 })];
+                    H = Math.max(18, c.size * 1.8);
+                } else if (def.key === 'num') {
+                    text = pad2(index + 1) + ' / ' + pad2(total);
+                    paras = [xPara({ text: text, size: c.size, color: col, align: align })];
+                    H = Math.max(18, c.size * 1.8);
+                }
+                if (!paras || !text) return;
+                shapes.push(xTextBox(next(), def.key, X, Y, W, xpx(H * EMU), paras));
+            });
         } else {
             shapes.push(bg(th.bg));
             shapes.push(xTextBox(next(), 'Kicker', 820000, 520000, 8000000, 300000, [xPara({ text: kicker, size: 10, color: th.muted, alpha: 75000 })]));
@@ -1610,6 +1927,12 @@
                         ed('steps.' + i + '.text', '', 'p', st.text) +
                         '</div>';
                 }).join('') + '</div>' + foot(true);
+        } else if (isCustomLayoutId(layout) && customLayoutSpec(layout, deck)) {
+            var customSpec = customLayoutSpec(layout, deck);
+            body = customSlideBody(customSpec, slide, deck, editable, idx, total);
+            if (customSpec.bg === 'surface') {
+                return '<div class="ppt-slide ppt-layout-custom ppt-custom-surface' + (editable ? ' is-editable' : '') + (opts.className ? ' ' + opts.className : '') + '" data-layout="' + layout + '" style="' + vars + '">' + body + '</div>';
+            }
         } else {
             var items = slide.bullets || [];
             var bs = items.length >= 6 ? 20 : items.length === 5 ? 22 : items.length === 4 ? 25 : 27;
@@ -1790,7 +2113,57 @@
         'body.light-theme .ppt-modal header{border-color:#eee8dc}',
         'body.light-theme .ppt-lib-item{background:#fbfaf7;border-color:#e6e0d4}',
         'body.light-theme .ppt-status{color:#6f7464}',
-        'body.light-theme .ppt-left{box-shadow:none}'
+        'body.light-theme .ppt-left{box-shadow:none}',
+        /* 选择样式弹窗 / 自定义排版编辑器 */
+        '.ppt-style-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:9px}',
+        '.ppt-style-opt{position:relative;display:flex;flex-direction:column;gap:3px;align-items:flex-start;text-align:left;padding:10px 11px;border:1px solid #2d3342;border-radius:10px;background:#141720;color:#d9dce6;cursor:pointer;font-family:inherit}',
+        '.ppt-style-opt:hover{border-color:#4a5163;background:#1c202b}',
+        '.ppt-style-opt.active{border-color:#e6c78a;background:#221f18;color:#f2e6c9}',
+        '.ppt-style-opt>i{font-size:18px;color:#e6c78a}',
+        '.ppt-style-opt b{font-size:12.5px;font-weight:700}',
+        '.ppt-style-opt small{font-size:10.5px;color:#8f95a6;line-height:1.45}',
+        '.ppt-style-opt em{position:absolute;right:8px;top:8px;font-style:normal;font-size:10px;color:#e6c78a;background:rgba(230,199,138,.12);padding:1px 6px;border-radius:999px}',
+        '.ppt-style-sec{font-size:11px;color:#8f95a6;margin:12px 0 7px;font-weight:600;letter-spacing:.3px}',
+        '.ppt-style-sec:first-child{margin-top:0}',
+        '.ppt-lm-modal .ppt-modal{width:min(1120px,100%);height:88%;max-height:88%}',
+        '.ppt-lm-body{display:flex;gap:0;min-height:0;flex:1;padding:0!important;overflow:hidden!important}',
+        '.ppt-lm-side{width:196px;flex:none;border-right:1px solid #282d3a;padding:12px;display:flex;flex-direction:column;gap:6px;overflow:auto}',
+        '.ppt-lm-item{display:flex;align-items:center;gap:6px;width:100%;padding:8px 9px;border:1px solid #2b3040;border-radius:8px;background:#141720;color:#d9dce6;font-size:12px;text-align:left;cursor:pointer;font-family:inherit;line-height:1.35}',
+        '.ppt-lm-item:hover{border-color:#4a5163}',
+        '.ppt-lm-item.active{border-color:#e6c78a;background:#221f18;color:#f2e6c9}',
+        '.ppt-lm-item span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+        '.ppt-lm-item i{font-size:14px;color:#e6c78a}',
+        '.ppt-lm-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px;padding:12px 14px;overflow:auto}',
+        '.ppt-lm-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
+        '.ppt-lm-top input.ppt-input{flex:1;min-width:120px}',
+        '.ppt-lm-top select.ppt-input{width:auto;flex:none}',
+        '.ppt-lm-stage{position:relative;width:100%;flex:none;background:#000;border-radius:8px;overflow:hidden;border:1px solid #2b3040}',
+        '.ppt-lm-stage-inner{position:absolute;left:0;top:0;width:1280px;height:720px;transform-origin:top left}',
+        '.ppt-lm-stage-inner>.ppt-slide{position:absolute;left:0;top:0}',
+        '.ppt-lm-hot{position:absolute;border:1px dashed rgba(230,199,138,.75);border-radius:3px;cursor:move;background:rgba(230,199,138,.035);touch-action:none}',
+        '.ppt-lm-hot:hover{background:rgba(230,199,138,.09)}',
+        '.ppt-lm-hot.active{border:2px solid #e6c78a;background:rgba(230,199,138,.14);z-index:3}',
+        '.ppt-lm-hot b{position:absolute;left:0;top:-19px;font-size:10px;line-height:16px;padding:0 5px;border-radius:3px;background:#e6c78a;color:#16181f;font-weight:700;white-space:nowrap;font-family:system-ui,sans-serif;display:none}',
+        '.ppt-lm-hot.active b{display:block}',
+        '.ppt-lm-handle{position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;border-radius:3px;background:#e6c78a;border:2px solid #14161e;cursor:nwse-resize;display:none}',
+        '.ppt-lm-hot.active .ppt-lm-handle{display:block}',
+        '.ppt-lm-props{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}',
+        '.ppt-lm-props label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;color:#8f95a6}',
+        '.ppt-lm-props input,.ppt-lm-props select{width:78px;height:30px;padding:4px 6px;border:1px solid #333949;border-radius:7px;background:#0f1219;color:#e8e9ef;font-size:12px;outline:none;font-family:inherit}',
+        '.ppt-lm-props label.chk{flex-direction:row;align-items:center;gap:5px;color:#d9dce6;font-size:12px;height:30px}',
+        '.ppt-lm-props input[type=checkbox]{width:16px;height:16px;padding:0}',
+        '.ppt-lm-comp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}',
+        '.ppt-lm-comp button{padding:4px 9px;border:1px solid #2d3342;border-radius:999px;background:#141720;color:#a9aebc;font-size:11px;cursor:pointer;font-family:inherit}',
+        '.ppt-lm-comp button.on{border-color:#e6c78a;background:#221f18;color:#f2e6c9}',
+        '.ppt-lm-comp button:hover{border-color:#4a5163}',
+        '.ppt-lm-actions{display:flex;gap:8px;flex-wrap:wrap;padding-top:2px}',
+        '.ppt-lm-empty{font-size:11.5px;color:#8f95a6;line-height:1.7}',
+        'body.light-theme .ppt-style-opt,body.light-theme .ppt-lm-item{background:#fff;border-color:#e2ddd1;color:#3a3d46}',
+        'body.light-theme .ppt-style-opt.active,body.light-theme .ppt-lm-item.active{border-color:#c9a45c;background:#fbf3e2;color:#6b5220}',
+        'body.light-theme .ppt-lm-side{border-color:#e2ddd1}',
+        'body.light-theme .ppt-lm-props input,body.light-theme .ppt-lm-props select{background:#fff;border-color:#d8d2c5;color:#24262d}',
+        'body.light-theme .ppt-lm-comp button{background:#fff;border-color:#e2ddd1;color:#6f7464}',
+        'body.light-theme .ppt-lm-comp button.on{border-color:#d9b46a;background:#fbf3e2;color:#6b5220}'
     ].join('');
 
     /* ================= 实验室入口 ================= */
@@ -1805,6 +2178,7 @@
             '<li><i class="ri-checkbox-circle-line"></i>' + t('导出真正的 PPTX：PowerPoint / WPS / 金山文档都能打开，演讲备注一起带走', 'Real PPTX that opens in PowerPoint, WPS and Kingsoft Docs, speaker notes included') + '</li>' +
             '<li><i class="ri-checkbox-circle-line"></i>' + t('封面、章节、要点、双栏、引言、结尾六种版式，改字像改文档一样直接', 'Six layouts: cover, section, bullets, two columns, quote and end; click any text to edit') + '</li>' +
             '<li><i class="ri-checkbox-circle-line"></i>' + t('不调用 AI 也能排：把笔记、提纲或 Markdown 粘进来，直接分页', 'No AI needed: paste notes, an outline or Markdown and typeset it instantly') + '</li>' +
+            '<li><i class="ri-checkbox-circle-line"></i>' + t('自定义排版样式：拖动组件定义自己的版式，新建页面时直接选用，还能导出 JSON 分享', 'Custom layouts: drag components to build your own layout, pick it for new slides, and share it as JSON') + '</li>' +
             '<li><i class="ri-checkbox-circle-line"></i>' + t('纯本机：草稿、文稿库和导出都在浏览器里完成，不上传文件', 'All local: drafts, library and export stay in your browser') + '</li>' +
             '</ul>' +
             '<div class="ppt-panel-actions">' +
@@ -1944,6 +2318,7 @@
             '<section class="ppt-card" id="ppt-page-card"><h4><span class="ppt-step">3</span>' + t('排页面', 'Arrange slides') + '<span class="ppt-badge" id="ppt-count-badge">0</span></h4>' +
             '<div class="ppt-slide-list" id="ppt-slide-list"></div>' +
             '<button type="button" class="ppt-btn ghost block" id="ppt-add-slide"><i class="ri-add-line"></i>' + t('新建一页', 'New slide') + '</button>' +
+            '<button type="button" class="ppt-btn ghost block" id="ppt-layouts-btn" style="margin-top:4px"><i class="ri-shape-2-line"></i>' + t('自定义排版样式', 'Custom layout styles') + '</button>' +
             '</section>' +
             '<p class="ppt-left-note">' + t('草稿自动保存在本机；换设备请先在「文件」里导出 JSON。', 'Drafts autosave on this device. Export JSON before switching devices.') + '</p>' +
             '</aside>' +
@@ -2127,10 +2502,10 @@
         if (!list || !state.deck) return;
         var keep = list.scrollTop;
         list.innerHTML = state.deck.slides.map(function (s, i) {
-            var label = s.title || (s.layout === 'quote' ? s.quote : '') || layoutLabel(s.layout) || t('未命名', 'Untitled');
+            var label = s.title || (s.layout === 'quote' ? s.quote : '') || layoutLabel(s.layout, state.deck) || t('未命名', 'Untitled');
             return '<div class="ppt-thumb' + (i === state.index ? ' active' : '') + '" data-i="' + i + '" role="button" tabindex="0">' +
                 '<div class="ppt-thumb-frame"><div class="ppt-thumb-scale">' + slideFrame(s, state.deck, { editable: false, preview: true, index: i, total: state.deck.slides.length }) + '</div></div>' +
-                '<div class="ppt-thumb-meta"><b>' + pad2(i + 1) + ' · ' + esc(layoutLabel(s.layout)) + '</b><em>' + esc(String(label).replace(/\n+/g, ' ').slice(0, 40)) + '</em></div></div>';
+                '<div class="ppt-thumb-meta"><b>' + pad2(i + 1) + ' · ' + esc(layoutLabel(s.layout, state.deck)) + '</b><em>' + esc(String(label).replace(/\n+/g, ' ').slice(0, 40)) + '</em></div></div>';
         }).join('');
         list.scrollTop = keep;
         var active = list.querySelector('.ppt-thumb.active');
@@ -2155,7 +2530,11 @@
         var pos = $('#ppt-pos');
         if (pos) pos.textContent = (state.index + 1) + ' / ' + deck.slides.length;
         var layoutSel = $('#ppt-layout');
-        if (layoutSel) layoutSel.value = s.layout;
+        if (layoutSel) {
+            layoutSel.innerHTML = layoutOptionsHtml(s.layout, deck);
+            layoutSel.value = s.layout;
+            if (layoutSel.value !== s.layout) { layoutSel.selectedIndex = -1; }
+        }
         var notes = $('#ppt-notes');
         if (notes && document.activeElement !== notes) notes.value = s.notes || '';
         var del = $('#ppt-del'), up = $('#ppt-up'), down = $('#ppt-down');
@@ -2164,9 +2543,30 @@
         if (down) down.disabled = state.index === deck.slides.length - 1;
     }
 
-    function layoutLabel(id) {
+    function layoutLabel(id, deck) {
         for (var i = 0; i < LAYOUTS.length; i++) if (LAYOUTS[i].id === id) return lang() === 'en' ? LAYOUTS[i].en : LAYOUTS[i].name;
+        var spec = customLayoutSpec(id, deck);
+        if (spec) return spec.name;
         return id || '';
+    }
+
+    function layoutOptionsHtml(selected, deck) {
+        var builtin = LAYOUTS.map(function (l) {
+            return '<option value="' + l.id + '">' + (lang() === 'en' ? l.en : l.name) + '</option>';
+        }).join('');
+        var customs = loadCustomLayouts();
+        var extra = '';
+        if (customs.length) {
+            extra = '<optgroup label="' + t('自定义排版', 'Custom layouts') + '">' + customs.map(function (c) {
+                return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>';
+            }).join('') + '</optgroup>';
+        }
+        /* 当前页用的是随文稿导入、但还没存进本机样式库的排版：也要能显示出来 */
+        if (isCustomLayoutId(selected) && !customs.some(function (c) { return c.id === selected; })) {
+            var spec = customLayoutSpec(selected, deck);
+            if (spec) extra = '<optgroup label="' + t('自定义排版', 'Custom layouts') + '"><option value="' + esc(spec.id) + '">' + esc(spec.name) + '</option></optgroup>';
+        }
+        return builtin + extra;
     }
 
     function fitCanvas() {
@@ -2271,15 +2671,465 @@
 
     /* ================= 增删改排 ================= */
 
-    function addSlide() {
+    var LAYOUT_ICONS = {
+        cover: 'ri-image-line', bullets: 'ri-list-unordered', section: 'ri-hashtag', two: 'ri-layout-column-line',
+        cards: 'ri-layout-grid-line', stats: 'ri-bar-chart-2-line', timeline: 'ri-flow-chart', quote: 'ri-double-quotes-l', end: 'ri-flag-line'
+    };
+
+    function addSlideWithLayout(layoutId) {
         var deck = state.deck;
-        var s = emptySlide('bullets');
+        var layout = layoutId || 'bullets';
+        if (isCustomLayoutId(layout) && !customLayoutSpec(layout, deck)) layout = 'bullets';
+        if (isCustomLayoutId(layout)) {
+            deck.customLayouts = deck.customLayouts || {};
+            deck.customLayouts[layout] = JSON.parse(JSON.stringify(customLayoutSpec(layout, deck)));
+        }
+        var s = emptySlide(layout);
         deck.slides.splice(state.index + 1, 0, s);
         state.index++;
         renderAll();
         touch();
         var tEl = $('#ppt-canvas [data-edit="title"]');
         if (tEl) { try { tEl.focus(); } catch (e) { /* 忽略 */ } }
+    }
+
+    /* 新建一页：先选样式（内置版式 + 自己做的自定义排版） */
+    function openSlidePicker() {
+        if (!stage || $('#ppt-add-mask')) return;
+        var builtin = LAYOUTS.map(function (l) {
+            var name = lang() === 'en' ? l.en : l.name;
+            return '<button type="button" class="ppt-style-opt" data-pick-layout="' + l.id + '">' +
+                '<i class="' + (LAYOUT_ICONS[l.id] || 'ri-layout-row') + '"></i><b>' + esc(name) + '</b></button>';
+        }).join('');
+        var customs = loadCustomLayouts();
+        var customHtml = customs.map(function (c) {
+            return '<button type="button" class="ppt-style-opt" data-pick-layout="' + esc(c.id) + '">' +
+                '<em>' + t('自定义', 'Custom') + '</em><i class="ri-shape-2-line"></i><b>' + esc(c.name) + '</b></button>';
+        }).join('');
+        if (!customs.length) {
+            customHtml = '<div class="ppt-lm-empty">' + t('还没有自定义排版。到「管理自定义排版」里新建一套：拖动标题、要点、装饰线的位置，保存后就会出现在这里。',
+                'No custom layouts yet. Open Manage custom layouts, drag the title, bullets and rule into place, then save — it will show up here.') + '</div>';
+        }
+        stage.insertAdjacentHTML('beforeend',
+            '<div class="ppt-mask" id="ppt-add-mask"><div class="ppt-modal" role="dialog" aria-modal="true" aria-label="' + t('选择样式', 'Choose a layout') + '">' +
+            '<header><i class="ri-layout-masonry-line" style="color:#e6c78a"></i><span>' + t('新建页面 · 选择样式', 'New slide · choose a layout') + '</span>' +
+            '<button type="button" class="ppt-icon" data-close-picker title="' + t('关闭', 'Close') + '"><i class="ri-close-line"></i></button></header>' +
+            '<div class="body">' +
+            '<div class="ppt-style-sec">' + t('内置版式', 'Built-in layouts') + '</div>' +
+            '<div class="ppt-style-grid">' + builtin + '</div>' +
+            '<div class="ppt-style-sec">' + t('我的自定义排版', 'My custom layouts') + '</div>' +
+            '<div class="ppt-style-grid">' + customHtml + '</div>' +
+            '</div>' +
+            '<footer>' +
+            '<button type="button" class="ppt-btn ghost" id="ppt-add-manage"><i class="ri-shape-2-line"></i>' + t('管理自定义排版', 'Manage custom layouts') + '</button>' +
+            '<button type="button" class="ppt-btn" id="ppt-add-cancel">' + t('取消', 'Cancel') + '</button>' +
+            '</footer></div></div>');
+        var mask = $('#ppt-add-mask');
+        if (!mask) return;
+        mask.addEventListener('click', function (e) {
+            if (e.target === mask || e.target.closest('[data-close-picker]') || e.target.closest('#ppt-add-cancel')) { mask.remove(); return; }
+            var opt = e.target.closest('[data-pick-layout]');
+            if (opt) {
+                var id = opt.getAttribute('data-pick-layout');
+                mask.remove();
+                addSlideWithLayout(id);
+            }
+        });
+        var manage = $('#ppt-add-manage');
+        if (manage) manage.addEventListener('click', function () { mask.remove(); openLayoutManager(); });
+    }
+
+    /* ================= 自定义排版管理器 ================= */
+
+    var lmState = { editingId: null, draft: null, selected: 'title', newBase: 'bullets' };
+
+    function lmNewDraft(base) {
+        return { v: 1, id: CUSTOM_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: t('我的排版', 'My layout'), bg: 'bg', comps: customCompDefaults(base || 'bullets') };
+    }
+
+    function lmLoadSpec(spec) {
+        lmState.editingId = spec ? spec.id : null;
+        lmState.draft = JSON.parse(JSON.stringify(spec || lmNewDraft('bullets')));
+        lmState.draft.comps = normalizeCustomComps(lmState.draft.comps);
+        lmState.selected = 'title';
+    }
+
+    function openLayoutManager(editId) {
+        if (!stage) return;
+        var old = $('#ppt-lm-mask');
+        if (old) old.remove();
+        var list = loadCustomLayouts();
+        var spec = editId ? customLayoutById(editId) : (list[0] || null);
+        lmLoadSpec(spec ? JSON.parse(JSON.stringify(spec)) : null);
+        if (spec) lmState.draft.id = spec.id;
+        stage.insertAdjacentHTML('beforeend',
+            '<div class="ppt-mask ppt-lm-modal" id="ppt-lm-mask"><div class="ppt-modal" role="dialog" aria-modal="true" aria-label="' + t('自定义排版样式', 'Custom layout styles') + '">' +
+            '<header><i class="ri-shape-2-line" style="color:#e6c78a"></i><span>' + t('自定义排版样式', 'Custom layout styles') + '</span>' +
+            '<button type="button" class="ppt-icon" data-close-lm title="' + t('关闭', 'Close') + '"><i class="ri-close-line"></i></button></header>' +
+            '<div class="body ppt-lm-body">' +
+            '<aside class="ppt-lm-side" id="ppt-lm-side"></aside>' +
+            '<div class="ppt-lm-main" id="ppt-lm-main"></div>' +
+            '</div></div></div>');
+        var mask = $('#ppt-lm-mask');
+        if (!mask) return;
+        mask.addEventListener('click', function (e) {
+            if (e.target === mask || e.target.closest('[data-close-lm]')) { closeLayoutManager(); }
+        });
+        renderLmSide();
+        renderLmEditor();
+    }
+
+    function closeLayoutManager() {
+        var m = $('#ppt-lm-mask');
+        if (m) m.remove();
+        renderAll();
+    }
+
+    function renderLmSide() {
+        var side = $('#ppt-lm-side');
+        if (!side) return;
+        var list = loadCustomLayouts();
+        side.innerHTML = list.map(function (c) {
+            return '<button type="button" class="ppt-lm-item' + (c.id === lmState.editingId ? ' active' : '') + '" data-lm-id="' + esc(c.id) + '"><i class="ri-shape-2-line"></i><span>' + esc(c.name) + '</span></button>';
+        }).join('') +
+            '<button type="button" class="ppt-btn ghost" id="ppt-lm-new" style="height:30px;font-size:12px;margin-top:4px"><i class="ri-add-line"></i>' + t('新建样式', 'New style') + '</button>' +
+            '<button type="button" class="ppt-btn ghost" id="ppt-lm-import" style="height:30px;font-size:12px"><i class="ri-upload-2-line"></i>' + t('导入 JSON', 'Import JSON') + '</button>' +
+            '<p class="ppt-lm-empty" style="margin-top:6px">' + t('样式只保存在本机；点右侧「导出 JSON」可以发给别人，对方在这里导入就能用。', 'Layouts stay on this device. Use Export JSON on the right to share one; others import it here.') + '</p>';
+        side.querySelectorAll('[data-lm-id]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var spec = customLayoutById(btn.getAttribute('data-lm-id'));
+                if (!spec) return;
+                lmLoadSpec(JSON.parse(JSON.stringify(spec)));
+                lmState.draft.id = spec.id;
+                renderLmSide();
+                renderLmEditor();
+            });
+        });
+        var nb = $('#ppt-lm-new');
+        if (nb) nb.addEventListener('click', function () {
+            lmLoadSpec(lmNewDraft('bullets'));
+            renderLmSide();
+            renderLmEditor();
+        });
+        var ib = $('#ppt-lm-import');
+        if (ib) ib.addEventListener('click', lmImportJson);
+    }
+
+    function renderLmEditor() {
+        var main = $('#ppt-lm-main');
+        if (!main || !lmState.draft) return;
+        var d = lmState.draft;
+        main.innerHTML =
+            '<div class="ppt-lm-top">' +
+            '<label style="font-size:11px;color:#8f95a6;flex:none">' + t('样式名称', 'Style name') + '</label>' +
+            '<input class="ppt-input" id="ppt-lm-name" maxlength="40" value="' + esc(d.name) + '" placeholder="' + t('例如：左图右文', 'e.g. Image left, text right') + '">' +
+            '<select class="ppt-input" id="ppt-lm-bg" title="' + t('页面底色', 'Slide background') + '">' +
+            '<option value="bg"' + (d.bg === 'bg' ? ' selected' : '') + '>' + t('默认底色', 'Default background') + '</option>' +
+            '<option value="surface"' + (d.bg === 'surface' ? ' selected' : '') + '>' + t('次级底色', 'Surface background') + '</option>' +
+            '</select>' +
+            '</div>' +
+            '<div class="ppt-lm-stage" id="ppt-lm-stage"><div class="ppt-lm-stage-inner" id="ppt-lm-inner">' +
+            '<div id="ppt-lm-preview"></div><div id="ppt-lm-hot"></div></div></div>' +
+            '<div class="ppt-lm-comp" id="ppt-lm-comps">' + CUSTOM_COMPS.map(function (c) {
+                var on = d.comps[c.key] && d.comps[c.key].show;
+                return '<button type="button" data-lm-comp="' + c.key + '" class="' + (lmState.selected === c.key ? 'on' : '') + (on ? '' : ' off') + '" title="' + (on ? t('已显示，点一下选中并调整', 'Visible — click to select and adjust') : t('已隐藏，点一下选中后勾选「显示」', 'Hidden — select it, then tick Show')) + '">' +
+                    '<span style="opacity:' + (on ? '1' : '.5') + '">' + (lang() === 'en' ? c.en : c.name) + '</span></button>';
+            }).join('') + '</div>' +
+            '<div class="ppt-lm-props" id="ppt-lm-props"></div>' +
+            '<div class="ppt-lm-actions">' +
+            '<button type="button" class="ppt-btn primary" id="ppt-lm-save"><i class="ri-save-line"></i>' + t('保存样式', 'Save style') + '</button>' +
+            '<button type="button" class="ppt-btn" id="ppt-lm-copy"><i class="ri-file-copy-line"></i>' + t('另存为副本', 'Save as copy') + '</button>' +
+            '<button type="button" class="ppt-btn ghost" id="ppt-lm-export"><i class="ri-file-code-line"></i>' + t('导出 JSON', 'Export JSON') + '</button>' +
+            (lmState.editingId ? '<button type="button" class="ppt-btn ghost" id="ppt-lm-del" style="color:#ff9b9b"><i class="ri-delete-bin-6-line"></i>' + t('删除样式', 'Delete style') + '</button>' : '') +
+            '</div>' +
+            '<p class="ppt-lm-empty">' + t('在预览里直接拖动组件就能改位置；右下角小方块调宽度。点上面的组件名也能选中它。', 'Drag a component in the preview to move it; drag the small square at its corner to resize. You can also pick one by its name above.') + '</p>';
+
+        var nameEl = $('#ppt-lm-name');
+        if (nameEl) nameEl.addEventListener('input', function () { d.name = this.value.slice(0, 40); });
+        var bgEl = $('#ppt-lm-bg');
+        if (bgEl) bgEl.addEventListener('change', function () { d.bg = this.value === 'surface' ? 'surface' : 'bg'; renderLmPreview(); });
+        var compsEl = $('#ppt-lm-comps');
+        if (compsEl) compsEl.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-lm-comp]');
+            if (!b) return;
+            lmState.selected = b.getAttribute('data-lm-comp');
+            renderLmEditor();
+        });
+        var saveBtn = $('#ppt-lm-save');
+        if (saveBtn) saveBtn.addEventListener('click', function () { lmSave(false); });
+        var copyBtn = $('#ppt-lm-copy');
+        if (copyBtn) copyBtn.addEventListener('click', function () { lmSave(true); });
+        var expBtn = $('#ppt-lm-export');
+        if (expBtn) expBtn.addEventListener('click', lmExportJson);
+        var delBtn = $('#ppt-lm-del');
+        if (delBtn) delBtn.addEventListener('click', lmDelete);
+        renderLmPreview();
+        renderLmProps();
+    }
+
+    function lmStageScale() {
+        var st = $('#ppt-lm-stage');
+        if (!st) return 1;
+        return Math.max(0.15, (st.clientWidth || 640) / CANVAS_W);
+    }
+
+    function lmFitStage() {
+        var st = $('#ppt-lm-stage');
+        if (!st) return;
+        st.style.height = Math.round((st.clientWidth || 640) * CANVAS_H / CANVAS_W) + 'px';
+        var inner = $('#ppt-lm-inner');
+        if (inner) inner.style.transform = 'scale(' + lmStageScale() + ')';
+    }
+
+    function renderLmPreview() {
+        var d = lmState.draft;
+        if (!d) return;
+        lmFitStage();
+        var host = $('#ppt-lm-preview');
+        if (host) {
+            var deck = customSampleDeck(d);
+            host.innerHTML = slideFrame(deck.slides[0], deck, { editable: false, preview: true, index: 1, total: 5 });
+        }
+        var hot = $('#ppt-lm-hot');
+        if (!hot) return;
+        hot.innerHTML = CUSTOM_COMPS.filter(function (def) { return d.comps[def.key] && d.comps[def.key].show; }).map(function (def) {
+            var c = d.comps[def.key];
+            var h = def.key === 'rule' ? (c.h || 5) : Math.max(28, Math.round(c.size * 1.5));
+            return '<div class="ppt-lm-hot' + (lmState.selected === def.key ? ' active' : '') + '" data-lm-box="' + def.key + '" style="left:' + c.x + 'px;top:' + c.y + 'px;width:' + c.w + 'px;height:' + h + 'px">' +
+                '<b>' + (lang() === 'en' ? def.en : def.name) + '</b>' + (def.key === 'rule' || def.key === 'bullets' || def.key === 'title' || def.key === 'quote' ? '<span class="ppt-lm-handle" data-lm-handle="' + def.key + '"></span>' : '') + '</div>';
+        }).join('');
+        bindLmHot(hot);
+    }
+
+    function syncLmSelection() {
+        $all('#ppt-lm-hot .ppt-lm-hot').forEach(function (el) {
+            el.classList.toggle('active', el.getAttribute('data-lm-box') === lmState.selected);
+        });
+        $all('#ppt-lm-comps [data-lm-comp]').forEach(function (btn) {
+            btn.classList.toggle('on', btn.getAttribute('data-lm-comp') === lmState.selected);
+        });
+        renderLmProps();
+    }
+
+    function syncLmPropsValues() {
+        var c = lmState.draft && lmState.draft.comps[lmState.selected];
+        if (!c) return;
+        var map = { x: c.x, y: c.y, w: c.w, h: c.h || 5, size: c.size };
+        Object.keys(map).forEach(function (k) {
+            var el = $('#ppt-lm-prop-' + k);
+            if (el && document.activeElement !== el) el.value = Math.round(map[k]);
+        });
+    }
+
+    function bindLmHot(hot) {
+        if (!hot) return;
+        hot.onpointerdown = function (e) {
+            var box = e.target.closest('[data-lm-box]');
+            if (!box || !lmState.draft) return;
+            var key = box.getAttribute('data-lm-box');
+            if (lmState.selected !== key) { lmState.selected = key; syncLmSelection(); }
+            var c = lmState.draft.comps[key];
+            if (!c) return;
+            var isRule = key === 'rule';
+            var resize = !!e.target.closest('[data-lm-handle]');
+            var scale = lmStageScale();
+            var sx = e.clientX, sy = e.clientY, ox = c.x, oy = c.y, ow = c.w, oh = c.h;
+            e.preventDefault();
+            function move(ev) {
+                var dx = (ev.clientX - sx) / scale, dy = (ev.clientY - sy) / scale;
+                if (resize) {
+                    c.w = clampNum(ow + dx, 20, CANVAS_W - c.x, c.w);
+                    if (isRule) c.h = clampNum((oh || 5) + dy, 1, 60, c.h || 5);
+                } else {
+                    c.x = Math.round(clampNum(ox + dx, 0, Math.max(0, CANVAS_W - c.w), c.x) / 2) * 2;
+                    c.y = Math.round(clampNum(oy + dy, 0, Math.max(0, CANVAS_H - 24), c.y) / 2) * 2;
+                }
+                renderLmPreview();
+                syncLmPropsValues();
+            }
+            function up() {
+                window.removeEventListener('pointermove', move);
+                window.removeEventListener('pointerup', up);
+                window.removeEventListener('pointercancel', up);
+            }
+            window.addEventListener('pointermove', move);
+            window.addEventListener('pointerup', up);
+            window.addEventListener('pointercancel', up);
+        };
+    }
+
+    function renderLmProps() {
+        var box = $('#ppt-lm-props');
+        if (!box || !lmState.draft) return;
+        var key = lmState.selected || 'title';
+        var def = CUSTOM_COMPS.filter(function (c) { return c.key === key; })[0] || CUSTOM_COMPS[0];
+        var c = lmState.draft.comps[key];
+        if (!c) return;
+        var isRule = key === 'rule';
+        var showSize = !isRule;
+        box.innerHTML =
+            '<label class="chk"><input type="checkbox" id="ppt-lm-prop-show"' + (c.show ? ' checked' : '') + '> ' + t('显示', 'Show') + '</label>' +
+            '<label>' + t('X', 'X') + '<input type="number" id="ppt-lm-prop-x" value="' + c.x + '" min="0" max="1280" step="2"></label>' +
+            '<label>' + t('Y', 'Y') + '<input type="number" id="ppt-lm-prop-y" value="' + c.y + '" min="0" max="720" step="2"></label>' +
+            '<label>' + t('宽', 'Width') + '<input type="number" id="ppt-lm-prop-w" value="' + c.w + '" min="20" max="1280" step="2"></label>' +
+            (isRule ? '<label>' + t('高', 'Height') + '<input type="number" id="ppt-lm-prop-h" value="' + (c.h || 5) + '" min="1" max="60" step="1"></label>' : '') +
+            (showSize ? '<label>' + t('字号', 'Font size') + '<input type="number" id="ppt-lm-prop-size" value="' + c.size + '" min="8" max="140" step="1"></label>' : '') +
+            '<label>' + t('对齐', 'Align') + '<select id="ppt-lm-prop-align">' +
+            '<option value="left"' + (c.align === 'left' ? ' selected' : '') + '>' + t('左对齐', 'Left') + '</option>' +
+            '<option value="center"' + (c.align === 'center' ? ' selected' : '') + '>' + t('居中', 'Center') + '</option>' +
+            '<option value="right"' + (c.align === 'right' ? ' selected' : '') + '>' + t('右对齐', 'Right') + '</option>' +
+            '</select></label>' +
+            '<label>' + t('颜色', 'Colour') + '<select id="ppt-lm-prop-color">' +
+            '<option value="text"' + (c.color === 'text' ? ' selected' : '') + '>' + t('正文', 'Text') + '</option>' +
+            '<option value="muted"' + (c.color === 'muted' ? ' selected' : '') + '>' + t('次要', 'Muted') + '</option>' +
+            '<option value="accent"' + (c.color === 'accent' ? ' selected' : '') + '>' + t('强调色', 'Accent') + '</option>' +
+            '</select></label>';
+        var self = box;
+        function readNum(id, min, max) {
+            var el = self.querySelector('#' + id);
+            return el ? clampNum(el.value, min, max, 0) : null;
+        }
+        function apply() {
+            c.show = self.querySelector('#ppt-lm-prop-show').checked;
+            c.x = readNum('ppt-lm-prop-x', 0, CANVAS_W);
+            c.y = readNum('ppt-lm-prop-y', 0, CANVAS_H);
+            c.w = readNum('ppt-lm-prop-w', 20, CANVAS_W);
+            if (c.x + c.w > CANVAS_W) c.w = Math.max(20, CANVAS_W - c.x);
+            if (isRule) c.h = readNum('ppt-lm-prop-h', 1, 60);
+            else c.size = readNum('ppt-lm-prop-size', 8, 140);
+            c.align = self.querySelector('#ppt-lm-prop-align').value;
+            c.color = self.querySelector('#ppt-lm-prop-color').value;
+            renderLmPreview();
+            var compBtn = $('#ppt-lm-comps');
+            if (compBtn) {
+                var onBtn = compBtn.querySelector('[data-lm-comp="' + key + '"] span');
+                if (onBtn) onBtn.style.opacity = c.show ? '1' : '.5';
+            }
+        }
+        box.querySelectorAll('input,select').forEach(function (el) {
+            el.addEventListener('input', apply);
+            el.addEventListener('change', apply);
+        });
+        /* 隐藏组件时提示：取消勾选后它会从预览里消失，但还能在组件名里选回来 */
+    }
+
+    function lmSave(asCopy) {
+        var d = lmState.draft;
+        if (!d) return;
+        var name = ($('#ppt-lm-name') && $('#ppt-lm-name').value || '').trim().slice(0, 40);
+        if (!name) {
+            toast(t('先给这套排版起个名字', 'Give the layout a name first'), 'ri-error-warning-line');
+            return;
+        }
+        d.name = name;
+        var spec = normalizeCustomLayout(d);
+        if (!spec) return;
+        var store = loadCustomLayouts();
+        if (asCopy || !lmState.editingId) {
+            if (!asCopy) lmState.editingId = spec.id;
+            if (asCopy) {
+                spec.id = CUSTOM_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+                spec.name = (spec.name + t(' 副本', ' copy')).slice(0, 40);
+            }
+            store.push(spec);
+        } else {
+            spec.id = lmState.editingId;
+            var idx = store.findIndex(function (x) { return x.id === lmState.editingId; });
+            if (idx >= 0) store[idx] = spec; else store.push(spec);
+        }
+        if (!saveCustomLayouts(store)) return;
+        lmState.editingId = spec.id;
+        lmState.draft = JSON.parse(JSON.stringify(spec));
+        /* 当前文稿里如果已经用了这套样式，把新定义同步进去（覆盖旧的随稿定义） */
+        if (state.deck) {
+            state.deck.customLayouts = state.deck.customLayouts || {};
+            var usedHere = (state.deck.slides || []).some(function (sl) { return sl.layout === spec.id; });
+            if (usedHere || state.deck.customLayouts[spec.id]) state.deck.customLayouts[spec.id] = JSON.parse(JSON.stringify(spec));
+        }
+        renderLmSide();
+        renderLmEditor();
+        if (state.deck) { renderAll(); touch(); }
+        toast(asCopy ? t('已另存为副本', 'Saved as a copy') : t('排版样式已保存，新建页面时就能选到', 'Layout saved — pick it when adding a slide'), 'ri-shape-2-line');
+    }
+
+    function lmExportJson() {
+        var d = lmState.draft;
+        if (!d) return;
+        d.name = ($('#ppt-lm-name') && $('#ppt-lm-name').value || d.name || '').trim().slice(0, 40) || d.name;
+        var spec = normalizeCustomLayout(d);
+        var payload = { type: 'mysw-ppt-layout', v: 1, app: 'MySW PPT Studio', layout: spec };
+        downloadBlob(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }),
+            'ppt-layout-' + sanitizeFilename(spec.name) + '.json');
+        toast(t('排版样式 JSON 已导出', 'Layout JSON exported'), 'ri-file-code-line');
+    }
+
+    function lmDelete() {
+        if (!lmState.editingId) return;
+        var id = lmState.editingId;
+        confirmAction(t('删除这套排版样式？', 'Delete this layout style?'),
+            t('使用这套样式的页面会退回「要点」版式，文字内容不会丢。', 'Slides using it fall back to the Bullets layout; their text is kept.'),
+            t('删除', 'Delete')).then(function (ok) {
+            if (!ok) return;
+            var store = loadCustomLayouts().filter(function (x) { return x.id !== id; });
+            saveCustomLayouts(store);
+            if (state.deck && state.deck.customLayouts) delete state.deck.customLayouts[id];
+            if (state.deck && state.deck.slides) {
+                state.deck.slides.forEach(function (s) { if (s.layout === id) s.layout = 'bullets'; });
+            }
+            var next = store[0] || null;
+            lmLoadSpec(next ? JSON.parse(JSON.stringify(next)) : null);
+            if (next) lmState.draft.id = next.id;
+            renderLmSide();
+            renderLmEditor();
+            if (state.deck) { renderAll(); touch(); }
+            toast(t('排版样式已删除', 'Layout deleted'));
+        });
+    }
+
+    function lmImportJson() {
+        var input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json,application/json';
+        input.style.display = 'none';
+        document.body.appendChild(input);
+        input.addEventListener('change', function () {
+            var file = input.files && input.files[0];
+            if (!file) { input.remove(); return; }
+            readFileText(file).then(function (text) {
+                var raw = null;
+                try { raw = JSON.parse(text); } catch (e) { raw = null; }
+                if (!raw) throw new Error(t('这个文件不是有效的 JSON。', 'This file is not valid JSON.'));
+                var items = [];
+                if (Array.isArray(raw)) items = raw;
+                else if (Array.isArray(raw.layouts)) items = raw.layouts;
+                else if (raw.layout && typeof raw.layout === 'object') items = [raw.layout];
+                else items = [raw];
+                var specs = items.map(function (x) { return normalizeCustomLayout(x); }).filter(function (x) {
+                    return x && x.comps && (x.comps.title || x.comps.bullets || x.comps.quote);
+                });
+                if (!specs.length) throw new Error(t('这不是 PPT 工坊导出的排版样式 JSON。', 'This is not a layout JSON exported by PPT Studio.'));
+                var store = loadCustomLayouts();
+                var lastSpec = null;
+                specs.forEach(function (spec) {
+                    if (store.some(function (x) { return x.id === spec.id; })) {
+                        spec.id = CUSTOM_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+                        if (store.some(function (x) { return x.name === spec.name; })) spec.name = (spec.name + t(' 2', ' 2')).slice(0, 40);
+                    }
+                    store.push(spec);
+                    lastSpec = spec;
+                });
+                if (!saveCustomLayouts(store)) return;
+                toast(t('已导入排版样式：', 'Layout imported: ') + (lastSpec && lastSpec.name || ''), 'ri-upload-2-line');
+                lmLoadSpec(JSON.parse(JSON.stringify(lastSpec)));
+                lmState.editingId = lastSpec.id;
+                renderLmSide();
+                renderLmEditor();
+                if (state.deck) { renderAll(); touch(); }
+            }).catch(function (err) {
+                toast(t('导入失败：', 'Import failed: ') + (err && err.message ? err.message : err), 'ri-error-warning-line');
+            }).finally(function () { input.remove(); });
+        });
+        input.click();
     }
 
     function duplicateSlide() {
@@ -2313,7 +3163,7 @@
         }
         var s = deck.slides[state.index];
         confirmAction(t('删除这一页？', 'Delete this slide?'),
-            (s.title || layoutLabel(s.layout) || t('这一页', 'This slide')) + t(' 会被删除。需要留底的话，先在「文件」里导出 JSON。', ' will be removed. Export a JSON backup first if you need it.'),
+            (s.title || layoutLabel(s.layout, deck) || t('这一页', 'This slide')) + t(' 会被删除。需要留底的话，先在「文件」里导出 JSON。', ' will be removed. Export a JSON backup first if you need it.'),
             t('删除', 'Delete')).then(function (ok) {
             if (!ok) return;
             deck.slides.splice(state.index, 1);
@@ -2564,7 +3414,15 @@
 
     function exportJson() {
         if (!state.deck) return;
-        var text = JSON.stringify(state.deck, null, 2);
+        /* 把当前文稿用到的自定义排版定义一起带上：别人导入这份 JSON 也能原样还原版式 */
+        var out = JSON.parse(JSON.stringify(state.deck));
+        var used = collectDeckLayouts(state.deck);
+        if (Object.keys(used).length) {
+            out.customLayouts = Object.assign({}, out.customLayouts || {}, used);
+        } else {
+            delete out.customLayouts;
+        }
+        var text = JSON.stringify(out, null, 2);
         downloadBlob(new Blob([text], { type: 'application/json;charset=utf-8' }), sanitizeFilename(state.deck.title) + '-' + dateStamp() + '.json');
         toast(t('JSON 已导出', 'JSON exported'), 'ri-file-code-line');
     }
@@ -2706,10 +3564,30 @@
             readFileText(file).then(function (text) {
                 var raw = null;
                 try { raw = JSON.parse(text); } catch (e) { raw = null; }
+                /* 单独导出的「自定义排版样式 JSON」也能从这里导入 */
+                if (raw && !raw.slides && (raw.type === 'mysw-ppt-layout' || raw.comps || raw.components)) {
+                    var incoming = Array.isArray(raw.layouts) ? raw.layouts : [raw.layout || raw];
+                    var store = loadCustomLayouts();
+                    var added = 0;
+                    incoming.forEach(function (item) {
+                        if (!item || typeof item !== 'object' || (!item.comps && !item.components)) return;
+                        var spec = normalizeCustomLayout(item);
+                        if (store.some(function (x) { return x.id === spec.id; })) spec.id = CUSTOM_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+                        store.push(spec);
+                        added++;
+                    });
+                    if (!added) throw new Error(t('这不是 PPT 工坊导出的 JSON。', 'This is not a JSON exported by PPT Studio.'));
+                    saveCustomLayouts(store);
+                    renderAll();
+                    toast(t('已导入 ', 'Imported ') + added + t(' 套自定义排版样式', ' custom layout(s)'), 'ri-shape-2-line');
+                    return;
+                }
                 if (!raw || !raw.slides) throw new Error(t('这不是 PPT 工坊导出的 JSON。', 'This is not a JSON exported by PPT Studio.'));
+                adoptDeckLayouts(raw);
                 return confirmReplace().then(function (ok) {
                     if (!ok) return;
                     setDeck(raw);
+                    renderAll();
                     closeLibrary();
                     toast(t('已导入：', 'Imported: ') + (raw.title || file.name), 'ri-upload-2-line');
                 });
@@ -2829,7 +3707,8 @@
         on('#ppt-down', 'click', function () { moveSlide(1); });
         on('#ppt-dup', 'click', duplicateSlide);
         on('#ppt-del', 'click', deleteSlide);
-        on('#ppt-add-slide', 'click', addSlide);
+        on('#ppt-add-slide', 'click', openSlidePicker);
+        on('#ppt-layouts-btn', 'click', function () { openLayoutManager(); });
         on('#ppt-present-btn', 'click', startPresent);
         on('#ppt-generate', 'click', doGenerate);
         on('#ppt-typeset', 'click', doTypeset);
@@ -2844,6 +3723,13 @@
             if (!state.deck) return;
             var slide = state.deck.slides[state.index];
             slide.layout = this.value;
+            if (isCustomLayoutId(slide.layout)) {
+                var pickedSpec = customLayoutSpec(slide.layout, state.deck);
+                if (pickedSpec) {
+                    state.deck.customLayouts = state.deck.customLayouts || {};
+                    state.deck.customLayouts[slide.layout] = JSON.parse(JSON.stringify(pickedSpec));
+                }
+            }
             /* 手动切到卡片页时，把已有要点搬进去 —— 否则原来的字看起来像被吞了 */
             if (slide.layout === 'cards' && !(slide.cards || []).length && (slide.bullets || []).length) {
                 slide.cards = cardsFromBullets(slide.bullets);
@@ -2925,6 +3811,14 @@
             document.addEventListener('keydown', function (e) {
                 if (!stage) return;
                 if ($('#ppt-present')) return;
+                if ($('#ppt-lm-mask')) {
+                    if (e.key === 'Escape') { e.preventDefault(); closeLayoutManager(); }
+                    return;
+                }
+                if ($('#ppt-add-mask')) {
+                    if (e.key === 'Escape') { e.preventDefault(); $('#ppt-add-mask').remove(); }
+                    return;
+                }
                 if ($('#ppt-mask')) {
                     if (e.key === 'Escape') { e.preventDefault(); closeLibrary(); }
                     return;
@@ -2950,7 +3844,7 @@
             });
             window.addEventListener('resize', function () {
                 clearTimeout(resizeTimer);
-                resizeTimer = setTimeout(function () { fitCanvas(); fitPresent(); }, 160);
+                resizeTimer = setTimeout(function () { fitCanvas(); fitPresent(); lmFitStage(); }, 160);
             });
         }
     }

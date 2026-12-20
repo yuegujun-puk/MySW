@@ -1,4 +1,5 @@
-/* 自由对话：只共用 API 配置/协议，不使用角色聊天的联系人、线程或 promptAssembly。 */
+/* 自由对话：只共用 API 配置/协议，不使用角色聊天的联系人、线程或 promptAssembly。
+   支持主站表情包（我的表情 + 崩铁表情）与上传图片 / 文本文件。 */
 (function initFreeChat() {
     'use strict';
     // 角色聊天先完成初始化，不复用其控件或快捷键。
@@ -16,10 +17,32 @@
     const modeKey = 'mysw.chatMode', storeKey = 'mysw.freeChat.v1';
     const lang = (zh, en) => window.SiteI18n?.getLang() === 'en' ? en : zh;
     const blank = value => typeof value !== 'string' || !value.trim();
-    const isMessage = m => m && (m.role === 'user' || m.role === 'assistant') && !blank(m.content);
-    const titleOf = thread => Array.from(thread.messages[0].content.trim().split(/\r?\n/, 1)[0]).slice(0, 40).join('');
+    const ATT_TYPES = ['image', 'file'];
+    const isAttachment = a => a && ATT_TYPES.includes(a.type) && typeof a.content === 'string' && a.content;
+    const cleanAttachments = list => Array.isArray(list)
+        ? list.filter(isAttachment).slice(0, 6).map(a => ({
+            type: a.type,
+            content: a.content,
+            name: typeof a.name === 'string' ? a.name.slice(0, 140) : '',
+            size: Number(a.size) || 0
+        }))
+        : [];
+    const isMessage = m => m && (m.role === 'user' || m.role === 'assistant') && (!blank(m.content) || (Array.isArray(m.att) && m.att.length));
+    const titleOf = thread => {
+        const m = thread.messages[0];
+        let first = blank(m.content) ? '' : m.content.trim().split(/\r?\n/, 1)[0];
+        if (!first && m.att?.length) {
+            const a = m.att[0];
+            first = a.type === 'image' ? lang('图片', 'Image') : (a.name || lang('附件', 'Attachment'));
+        }
+        return Array.from(first).slice(0, 40).join('');
+    };
     let threads = [], activeId = null, draftPrompt = '', loaded = false, running = null;
     let notice = '', needsApi = false;
+
+    /* 待发送附件：{ type:'image'|'file', content, name, size } */
+    let pending = [];
+
     const current = () => threads.find(t => t.id === activeId);
     const prompt = () => current()?.prompt ?? draftPrompt;
 
@@ -30,7 +53,12 @@
             if (!Array.isArray(saved?.threads)) return;
             for (const t of saved.threads) {
                 if (!t || blank(t.id) || !Array.isArray(t.messages)) continue;
-                const messages = t.messages.filter(isMessage).map(({ role, content }) => ({ role, content }));
+                const messages = t.messages.filter(isMessage).map(m => {
+                    const out = { role: m.role, content: typeof m.content === 'string' ? m.content : '' };
+                    const att = cleanAttachments(m.att);
+                    if (att.length) out.att = att;
+                    return out;
+                });
                 if (messages[0]?.role === 'user') threads.push({ id: t.id, prompt: typeof t.prompt === 'string' ? t.prompt : '', messages });
             }
             activeId = threads.some(t => t.id === saved.activeId) ? saved.activeId : null;
@@ -42,31 +70,96 @@
             $('fc-storage-warning').hidden = true;
         } catch { $('fc-storage-warning').hidden = false; }
     }
+
+    /* 把一条带附件的用户消息转成接口认识的 content：
+       图片走 image_url（需要支持视觉的模型），文本文件拼进上下文。 */
+    function contentForMessage(m) {
+        if (m.role !== 'user' || !Array.isArray(m.att) || !m.att.length) return m.content;
+        const parts = [];
+        if (!blank(m.content)) parts.push({ type: 'text', text: m.content });
+        for (const a of m.att) {
+            if (a.type === 'image') {
+                if (!parts.some(p => p.type === 'text')) parts.push({ type: 'text', text: lang('请查看这张图片并结合上下文回复。', 'Please look at this image and reply in context.') });
+                parts.push({ type: 'image_url', image_url: { url: a.content } });
+            } else {
+                parts.push({ type: 'text', text: lang('【用户发来的文件：', '[File from user: ') + (a.name || 'file') + '】\n' + a.content });
+            }
+        }
+        if (parts.length === 1 && parts[0].type === 'text') return parts[0].text;
+        return parts;
+    }
+
     // 唯一的请求内容入口。首条 user 前不垫开场白；空设定连空的 system 消息也不发。
     function messagesFor(thread) {
-        const messages = thread.messages.filter(isMessage).map(({ role, content }) => ({ role, content }));
-        if (!blank(thread.prompt)) messages.unshift({ role: 'system', content: thread.prompt });
+        const messages = thread.messages.filter(isMessage).map(m => ({ role: m.role, content: contentForMessage(m) }));
+        if (!blank(thread.prompt)) {
+            // 勾了「自由对话」场景的插件也可以改写这里的系统提示词
+            let system = thread.prompt;
+            try { if (window.MySWPlugins?.transformSystemPrompt) system = window.MySWPlugins.transformSystemPrompt(system) ?? system; } catch { /* 忽略 */ }
+            messages.unshift({ role: 'system', content: system });
+        }
         return messages;
+    }
+    function syncSend() {
+        const busy = !!running;
+        $('fc-send').disabled = busy || (blank(input.value) && !pending.length);
     }
     function controls() {
         const busy = !!running, thread = current();
         $('fc-send').hidden = busy;
-        $('fc-send').disabled = busy || blank(input.value);
+        syncSend();
         $('fc-stop').hidden = !busy;
         $('fc-persona').disabled = busy;
+        $('fc-upload').disabled = busy;
+        $('fc-emoji').disabled = busy;
         $('fc-delete').hidden = !thread;
         $('fc-retry').hidden = busy || thread?.messages.at(-1)?.role !== 'user';
         $('fc-config').hidden = !needsApi;
         $('fc-status').textContent = busy ? lang('正在等待回复…', 'Waiting for a reply…') : notice;
         $('fc-prompt-label').textContent = prompt() ? lang('已设定角色', 'Instructions set') : lang('对话设定', 'Instructions');
     }
+    function formatSize(bytes) {
+        const n = Number(bytes) || 0;
+        if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+        if (n >= 1024) return Math.round(n / 1024) + ' KB';
+        return n + ' B';
+    }
     function appendMessage(message) {
         const article = document.createElement('article'), label = document.createElement('b'), body = document.createElement('div');
         article.className = `fc-message fc-${message.role}`;
         label.textContent = message.role === 'user' ? lang('你', 'You') : 'AI';
         body.setAttribute('data-no-i18n', '');
-        body.textContent = message.content;
-        article.append(label, body);
+        if (message.content) body.textContent = message.content;
+        article.append(label);
+        if (message.content) article.append(body);
+        if (Array.isArray(message.att) && message.att.length) {
+            const wrap = document.createElement('div');
+            wrap.className = 'fc-atts';
+            wrap.setAttribute('data-no-i18n', '');
+            message.att.forEach(a => {
+                if (a.type === 'image') {
+                    const img = document.createElement('img');
+                    img.className = 'fc-att-img';
+                    img.src = a.content;
+                    img.alt = a.name || lang('图片', 'Image');
+                    img.loading = 'lazy';
+                    img.addEventListener('click', () => { try { window.open(a.content, '_blank', 'noopener'); } catch { /* 忽略 */ } });
+                    wrap.append(img);
+                } else {
+                    const det = document.createElement('details');
+                    det.className = 'fc-att-file';
+                    const sum = document.createElement('summary');
+                    sum.innerHTML = '<i class="ri-file-text-line" aria-hidden="true"></i><span></span><em></em>';
+                    sum.querySelector('span').textContent = a.name || lang('文本文件', 'Text file');
+                    sum.querySelector('em').textContent = formatSize(a.size || (a.content || '').length);
+                    const pre = document.createElement('pre');
+                    pre.textContent = a.content;
+                    det.append(sum, pre);
+                    wrap.append(det);
+                }
+            });
+            article.append(wrap);
+        }
         log.append(article);
     }
     function render() {
@@ -103,6 +196,9 @@
         activeId = id || null;
         draftPrompt = '';
         input.value = '';
+        pending = [];
+        renderPending();
+        closeStickerPanel();
         save();
         render();
         input.focus();
@@ -114,6 +210,7 @@
             catch { $('fc-storage-warning').hidden = false; }
         }
         if (!free && running) stop();
+        if (!free) closeStickerPanel();
         picker.querySelectorAll('input[name="mysw-chat-mode"]').forEach(r => { r.checked = r.value === (free ? 'free' : 'role'); });
         $('app-container').classList.toggle('fc-away', free);
         root.hidden = !free;
@@ -121,12 +218,245 @@
             if (!loaded) restore();
             render();
         }
+        // 插件系统按场景切换激活状态（主站聊天 ↔ 自由对话）
+        try { window.dispatchEvent(new CustomEvent('mysw-scene-change', { detail: { scene: free ? 'freechat' : 'chat' } })); } catch { /* 忽略 */ }
     }
     function openSettings(tab) {
         // 复用真正的设置入口（包括懒挂载/填表），不复制主站的 API 配置面板。
         $('open-settings-btn').click();
         modal.querySelector(`.tab-button[data-tab="${tab}"]`)?.click();
     }
+
+    /* ================= 待发送附件（图片 / 文本文件） ================= */
+
+    function renderPending() {
+        const box = $('fc-pending');
+        if (!box) return;
+        box.hidden = pending.length === 0;
+        box.innerHTML = pending.map((a, i) => a.type === 'image'
+            ? `<div class="fc-pending-item" title="${escapeAttr(a.name || lang('图片', 'Image'))}"><img src="${escapeAttr(a.content)}" alt=""><button type="button" data-fc-remove="${i}" aria-label="${escapeAttr(lang('移除', 'Remove'))}"><i class="ri-close-line" aria-hidden="true"></i></button></div>`
+            : `<div class="fc-pending-item" title="${escapeAttr(a.name || '')}"><i class="ri-file-text-line" aria-hidden="true"></i><span>${escapeHtml(a.name || lang('文本文件', 'Text file'))}</span><button type="button" data-fc-remove="${i}" aria-label="${escapeAttr(lang('移除', 'Remove'))}"><i class="ri-close-line" aria-hidden="true"></i></button></div>`
+        ).join('');
+        syncSend();
+    }
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>'"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[ch]));
+    }
+    function escapeAttr(value) { return escapeHtml(value).replace(/`/g, '&#96;'); }
+
+    function addPending(item) {
+        if (pending.length >= 6) {
+            notice = lang('一次最多附带 6 个附件。', 'Up to 6 attachments at a time.');
+            controls();
+            return false;
+        }
+        pending.push(item);
+        notice = '';
+        renderPending();
+        controls();
+        return true;
+    }
+
+    function compressImage(file, maxEdge = 1024, quality = 0.8) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error('read'));
+            reader.onload = () => {
+                const img = new Image();
+                img.onerror = () => resolve(reader.result);
+                img.onload = () => {
+                    const scale = Math.min(1, maxEdge / Math.max(img.width || 1, img.height || 1));
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.max(1, Math.round(img.width * scale));
+                    canvas.height = Math.max(1, Math.round(img.height * scale));
+                    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+                    try { resolve(canvas.toDataURL('image/jpeg', quality)); }
+                    catch { resolve(reader.result); }
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+    const TEXT_EXT = /\.(txt|md|markdown|json|csv|log|js|ts|jsx|tsx|py|html?|css|xml|ya?ml|ini|conf)$/i;
+    function readTextFile(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ''));
+            reader.onerror = () => reject(new Error('read'));
+            reader.readAsText(file);
+        });
+    }
+    async function addFiles(files) {
+        for (const file of Array.from(files || [])) {
+            if (!file) continue;
+            if ((file.type || '').startsWith('image/')) {
+                try {
+                    const content = await compressImage(file);
+                    addPending({ type: 'image', content, name: file.name || lang('图片', 'Image'), size: file.size });
+                } catch { notice = lang('图片读取失败：', 'Could not read the image: ') + file.name; }
+                continue;
+            }
+            const isText = (file.type || '').startsWith('text/') || TEXT_EXT.test(file.name || '');
+            if (!isText) {
+                notice = lang('只支持图片和文本文件（txt / md / json / csv / 代码等）：', 'Only images and text files (txt / md / json / csv / code, etc.) are supported: ') + file.name;
+                continue;
+            }
+            try {
+                let text = await readTextFile(file);
+                const MAX = 20000;
+                let truncated = false;
+                if (text.length > MAX) { text = text.slice(0, MAX); truncated = true; }
+                addPending({ type: 'file', content: text, name: file.name || 'file.txt', size: file.size });
+                if (truncated) notice = lang('文件较长，只保留了前 20000 个字符。', 'The file was long; only the first 20,000 characters were kept.');
+            } catch { notice = lang('文件读取失败：', 'Could not read the file: ') + file.name; }
+        }
+        controls();
+    }
+
+    /* ================= 表情包面板（复用主站的表情数据） ================= */
+
+    const BUILTIN_THUMB = '?x-oss-process=image/resize,w_180/format,webp/quality,q_85';
+    const BUILTIN_SEND = '?x-oss-process=image/resize,w_640/format,webp/quality,q_90';
+    const st = { tab: 'mine', mineGroup: 'all', srGroup: 'all', q: '', srLimit: 120 };
+
+    function loadMineStickers() {
+        try {
+            if (typeof window.loadMyStickers === 'function') return window.loadMyStickers() || [];
+        } catch { /* 忽略 */ }
+        try {
+            const raw = JSON.parse(localStorage.getItem('myStickers') || '[]');
+            return (Array.isArray(raw) ? raw : []).map(x => typeof x === 'string'
+                ? { url: x, remark: '', group: '' }
+                : { url: String(x?.url || ''), remark: String(x?.remark || ''), group: String(x?.group || '') }
+            ).filter(x => x.url);
+        } catch { return []; }
+    }
+    function loadStickerGroupList() {
+        try {
+            const raw = JSON.parse(localStorage.getItem('myStickerGroups') || '[]');
+            return Array.isArray(raw) ? raw.filter(g => g && g.id && g.name).map(g => ({ id: String(g.id), name: String(g.name) })) : [];
+        } catch { return []; }
+    }
+    function builtinPack() {
+        const packs = window.__MY_SW_STICKER_PACKS;
+        return packs && packs.sr ? packs.sr : null;
+    }
+    function builtinRows() {
+        const pack = builtinPack();
+        if (!pack || !Array.isArray(pack.groups)) return { pack: null, groups: [], rows: [] };
+        const groups = pack.groups.map(g => ({ id: g.id, name: g.name }));
+        const rows = [];
+        pack.groups.forEach(g => (g.items || []).forEach(it => {
+            if (!Array.isArray(it) || !it[0]) return;
+            rows.push({ group: g.id, path: it[0], remark: it[1] || '',
+                thumb: pack.base + it[0] + BUILTIN_THUMB,
+                send: pack.base + it[0] + BUILTIN_SEND });
+        }));
+        return { pack, groups, rows };
+    }
+
+    function stickerEntries() {
+        const q = st.q.trim().toLowerCase();
+        if (st.tab === 'sr') {
+            const { pack, groups, rows } = builtinRows();
+            const list = rows.filter(r => (st.srGroup === 'all' || r.group === st.srGroup) && (!q || r.remark.toLowerCase().includes(q)));
+            return { pack, groups, rows: list.slice(0, st.srLimit), total: list.length, allRows: rows };
+        }
+        const mine = loadMineStickers();
+        const groups = loadStickerGroupList();
+        const effectiveGroup = s => (s.group && groups.some(g => g.id === s.group)) ? s.group : '';
+        const ungrouped = mine.filter(s => !effectiveGroup(s)).length;
+        const chips = [
+            { id: 'all', name: lang('全部', 'All'), n: mine.length },
+            { id: 'ungrouped', name: lang('未分组', 'Ungrouped'), n: ungrouped }
+        ].concat(groups.map(g => ({ id: g.id, name: g.name, n: mine.filter(s => effectiveGroup(s) === g.id).length })));
+        const rows = [];
+        mine.forEach(s => {
+            const g = effectiveGroup(s);
+            if (st.mineGroup === 'ungrouped' && g) return;
+            if (st.mineGroup !== 'all' && st.mineGroup !== 'ungrouped' && g !== st.mineGroup) return;
+            if (q && !String(s.remark || '').toLowerCase().includes(q)) return;
+            rows.push({ url: s.url, remark: s.remark || '' });
+        });
+        return { chips, rows, total: rows.length, groups: [] };
+    }
+
+    function buildStickerShell() {
+        const box = $('fc-stickers');
+        if (!box) return;
+        box.innerHTML =
+            '<div class="fc-st-head">' +
+            '<div class="fc-st-tabs">' +
+            '<button type="button" class="fc-st-tab" data-fc-sttab="mine">' + lang('我的表情', 'My stickers') + '</button>' +
+            '<button type="button" class="fc-st-tab" data-fc-sttab="sr">' + lang('崩铁表情', 'Star Rail') + '</button>' +
+            '</div>' +
+            '<label class="fc-st-search"><input type="search" id="fc-st-q" placeholder="' + escapeAttr(lang('搜索表情', 'Search stickers')) + '" aria-label="' + escapeAttr(lang('搜索表情', 'Search stickers')) + '"></label>' +
+            '<button type="button" class="fc-st-close" id="fc-st-close" aria-label="' + escapeAttr(lang('关闭', 'Close')) + '"><i class="ri-close-line" aria-hidden="true"></i></button>' +
+            '</div>' +
+            '<div class="fc-st-chips" id="fc-st-chips"></div>' +
+            '<div class="fc-st-grid" id="fc-st-grid"></div>' +
+            '<div class="fc-st-foot" id="fc-st-foot"></div>';
+    }
+
+    function renderStickerBody() {
+        const box = $('fc-stickers');
+        if (!box || box.hidden) return;
+        const data = stickerEntries();
+        box.querySelectorAll('[data-fc-sttab]').forEach(b => b.classList.toggle('active', b.dataset.fcSttab === st.tab));
+        const chipsEl = $('fc-st-chips'), grid = $('fc-st-grid'), foot = $('fc-st-foot');
+        if (!chipsEl || !grid || !foot) return;
+
+        const chips = st.tab === 'sr'
+            ? [{ id: 'all', name: lang('全部', 'All') }].concat(data.groups.map(g => ({ id: g.id, name: g.name, n: (data.allRows || data.rows).filter(r => r.group === g.id).length })))
+            : (data.chips || []);
+        const activeGroup = st.tab === 'sr' ? st.srGroup : st.mineGroup;
+        chipsEl.innerHTML = chips.map(c =>
+            `<button type="button" class="fc-st-chip${c.id === activeGroup ? ' active' : ''}" data-fc-stchip="${escapeAttr(c.id)}">${escapeHtml(c.name)}${c.n ? ' ' + c.n : ''}</button>`
+        ).join('');
+        chipsEl.hidden = !chips.length;
+
+        if (!data.rows.length) {
+            grid.innerHTML = '<div class="fc-st-empty">' + (st.q.trim()
+                ? lang('没有匹配的表情。', 'No matching stickers.')
+                : (st.tab === 'sr' ? lang('这个分组里没有表情。', 'This group is empty.') : lang('还没有表情。在「设置 → 界面外观 → 自定义表情包」里添加后，这里就能用。', 'No stickers yet. Add some under Settings → Appearance → Custom stickers and they will show up here.'))) + '</div>';
+        } else {
+            grid.innerHTML = data.rows.map((r, i) => st.tab === 'sr'
+                ? `<button type="button" class="fc-st-tile" data-fc-sticker="${i}" title="${escapeAttr(r.remark || '')}"><img src="${escapeAttr(r.thumb)}" alt="${escapeAttr(r.remark || '')}" loading="lazy" decoding="async"></button>`
+                : `<button type="button" class="fc-st-tile" data-fc-sticker="${i}" title="${escapeAttr(r.remark || lang('我的表情', 'My sticker'))}"><img src="${escapeAttr(r.url)}" alt="${escapeAttr(r.remark || '')}" loading="lazy" decoding="async"></button>`
+            ).join('');
+        }
+        foot.innerHTML = st.tab === 'sr'
+            ? `<span>${lang('共 ', '')}${data.total}${lang(' 张 · 点一下放进待发送区，再点「发送」', ' stickers - click to attach, then Send')}</span>` +
+              (data.pack && data.pack.source ? `<a class="fc-st-source" href="${escapeAttr(data.pack.source)}" target="_blank" rel="noopener noreferrer">${lang('原词条', 'Source')}</a>` : '')
+            : `<span>${lang('共 ', '')}${data.total}${lang(' 个 · 点一下放进待发送区，再点「发送」', ' stickers - click to attach, then Send')}</span>`;
+        grid.dataset.rendered = String(data.rows.length);
+        grid.dataset.total = String(data.total || 0);
+        grid._rows = data.rows;
+    }
+
+    function closeStickerPanel() {
+        const box = $('fc-stickers');
+        if (box) box.hidden = true;
+        root.classList.remove('fc-st-open');
+        $('fc-emoji')?.classList.remove('active');
+    }
+    function openStickerPanel() {
+        const box = $('fc-stickers');
+        if (!box) return;
+        box.hidden = false;
+        root.classList.add('fc-st-open');
+        $('fc-emoji')?.classList.add('active');
+        buildStickerShell();
+        const q = $('fc-st-q');
+        if (q) {
+            q.value = st.q;
+            q.addEventListener('input', () => { st.q = q.value; renderStickerBody(); });
+        }
+        renderStickerBody();
+    }
+
+    /* ================= 请求 ================= */
 
     function fetchReply(api, messages, signal) {
         // 只复用底层序列化/请求头（模型、采样参数、缓存策略），不走 fetchChat 的角色钩子。
@@ -139,8 +469,13 @@
     }
 
     async function submit(retry = false) {
-        const text = input.value.trim();
-        if (root.hidden || running || (!retry && !text)) return;
+        let text = input.value.trim();
+        if (root.hidden || running) return;
+        /* 勾了「自由对话」场景的插件可以改写你发出的这句话（如加口癖、替换词语） */
+        if (!retry && text) {
+            try { if (window.MySWPlugins?.transformUserMessage) text = window.MySWPlugins.transformUserMessage(text) ?? text; } catch { /* 忽略 */ }
+        }
+        if (!retry && !text && !pending.length) return;
         let thread = current();
         if (retry && thread?.messages.at(-1)?.role !== 'user') return;
         needsApi = false;
@@ -166,8 +501,14 @@
             draftPrompt = '';
         }
         if (!retry) {
-            thread.messages.push({ role: 'user', content: text });
+            const message = { role: 'user', content: text };
+            const att = pending.slice();
+            if (att.length) message.att = att;
+            thread.messages.push(message);
             input.value = '';
+            pending = [];
+            renderPending();
+            closeStickerPanel();
         }
         // 先保存提问。断网、停止或刷新后可重试最后一条，不重复追加提问或错误消息。
         save();
@@ -210,10 +551,11 @@
     $('fc-form').addEventListener('submit', e => { e.preventDefault(); submit(); });
     $('fc-stop').addEventListener('click', () => stop(lang('已停止回复。', 'Reply stopped.')));
     $('fc-retry').addEventListener('click', () => submit(true));
-    input.addEventListener('input', () => { $('fc-send').disabled = !!running || blank(input.value); });
+    input.addEventListener('input', () => syncSend());
     root.addEventListener('keydown', e => {
         // 不让角色模式的键盘快捷键消费这里的 Enter、/ 等按键。中文选词不算发送。
         e.stopPropagation();
+        if (e.key === 'Escape') { closeStickerPanel(); return; }
         if (e.target !== input || e.key !== 'Enter' || e.shiftKey || e.isComposing || e.keyCode === 229) return;
         e.preventDefault();
         if (!e.repeat) submit();
@@ -236,7 +578,79 @@
         threads = threads.filter(t => t !== thread);
         selectThread(null);
     });
-    window.addEventListener('sitelangchange', () => { if (!root.hidden) render(); });
+
+    /* 表情包按钮 / 面板交互 */
+    $('fc-emoji')?.addEventListener('click', () => {
+        const box = $('fc-stickers');
+        if (box && !box.hidden) closeStickerPanel();
+        else openStickerPanel();
+    });
+    const stBox = $('fc-stickers');
+    if (stBox) {
+        stBox.addEventListener('click', e => {
+            if (e.target.closest('#fc-st-close')) { closeStickerPanel(); return; }
+            const tab = e.target.closest('[data-fc-sttab]');
+            if (tab) { st.tab = tab.dataset.fcSttab === 'sr' ? 'sr' : 'mine'; st.srLimit = 120; renderStickerBody(); return; }
+            const chip = e.target.closest('[data-fc-stchip]');
+            if (chip) {
+                if (st.tab === 'sr') st.srGroup = chip.dataset.fcStchip; else st.mineGroup = chip.dataset.fcStchip;
+                renderStickerBody();
+                return;
+            }
+            const tile = e.target.closest('[data-fc-sticker]');
+            if (tile) {
+                const rows = ($('fc-st-grid')?._rows) || [];
+                const row = rows[Number(tile.dataset.fcSticker)];
+                if (!row) return;
+                const item = st.tab === 'sr'
+                    ? { type: 'image', content: row.send, name: row.remark || lang('表情', 'Sticker'), size: 0 }
+                    : { type: 'image', content: row.url, name: row.remark || lang('表情', 'Sticker'), size: 0 };
+                if (addPending(item)) { closeStickerPanel(); input.focus(); }
+            }
+        });
+        stBox.addEventListener('scroll', e => {
+            const grid = $('fc-st-grid');
+            if (!grid || e.target !== grid || st.tab !== 'sr') return;
+            if (grid.scrollTop + grid.clientHeight >= grid.scrollHeight - 40 && grid.dataset.rendered && Number(grid.dataset.rendered) < Number(grid.dataset.total || 0)) {
+                st.srLimit += 120;
+                renderStickerBody();
+            }
+        }, true);
+    }
+    document.addEventListener('pointerdown', e => {
+        const box = $('fc-stickers');
+        if (!box || box.hidden) return;
+        if (box.contains(e.target) || e.target.closest('#fc-emoji')) return;
+        closeStickerPanel();
+    });
+
+    /* 上传按钮 / 待发送附件的移除 */
+    $('fc-upload')?.addEventListener('click', () => $('fc-file')?.click());
+    $('fc-file')?.addEventListener('change', async e => {
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        await addFiles(files);
+    });
+    $('fc-pending')?.addEventListener('click', e => {
+        const btn = e.target.closest('[data-fc-remove]');
+        if (!btn) return;
+        const i = Number(btn.dataset.fcRemove);
+        if (i >= 0 && i < pending.length) { pending.splice(i, 1); renderPending(); controls(); }
+    });
+    input.addEventListener('paste', e => {
+        const files = Array.from(e.clipboardData?.files || []);
+        if (!files.length) return;
+        e.preventDefault();
+        addFiles(files);
+    });
+    $('fc-form')?.addEventListener('dragover', e => { if (e.dataTransfer?.types?.includes('Files')) e.preventDefault(); });
+    $('fc-form')?.addEventListener('drop', e => {
+        if (!e.dataTransfer?.files?.length) return;
+        e.preventDefault();
+        addFiles(e.dataTransfer.files);
+    });
+
+    window.addEventListener('sitelangchange', () => { if (!root.hidden) { render(); if (!$('fc-stickers')?.hidden) openStickerPanel(); } });
     let initialMode = 'role';
     try { if (!new URLSearchParams(location.search).has('friend')) initialMode = localStorage.getItem(modeKey); } catch { /* 默认角色聊天 */ }
     applyMode(initialMode, false);

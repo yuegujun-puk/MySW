@@ -1,0 +1,26 @@
+# Cloudflare Pages 上传时忽略的文件（语法同 .gitignore，作用范围是站点根目录）。
+# 这些文件只对 GitHub 有意义，不需要变成站点上的公开链接。
+# 删掉某一行，对应文件就会重新被部署。
+
+# 仓库文档
+README.md
+README.*.md
+LICENSE
+LICENSE.*
+CHANGELOG.md
+CONTRIBUTING.md
+.github/
+
+# 这个忽略文件本身（Pages 本来也不部署点开头的文件，写上是图个明确）
+.assetsignore
+.gitignore
+.gitattributes
+
+# 编辑器与系统垃圾
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/
+*.zip
+!production/downloads/mysw-roleplay-card.zip

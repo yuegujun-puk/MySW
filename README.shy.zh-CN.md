@@ -8,7 +8,7 @@
 
 [English](README.shy.md) · [简体中文](README.shy.zh-CN.md)
 
-[普通版 README](README.zh-CN.md) · [傲娇猫娘版](README.tsundere.zh-CN.md) · [雌小鬼猫娘版](README.mesugaki.zh-CN.md) · [臭企鹅版](README.penguin.zh-CN.md)
+[普通版 README](README.zh-CN.md) · [傲娇猫娘版](README.tsundere.zh-CN.md) · [雌小鬼猫娘版](README.mesugaki.zh-CN.md) · [臭企鹅版](README.penguin.zh-CN.md) · 🤪 [傻逼版](README.idiot.zh-CN.md)
 
 [![分项授权，详见 LICENSE](https://img.shields.io/badge/license-by_component-blue.svg)](LICENSE)
 [![无需构建](https://img.shields.io/badge/build-none-brightgreen.svg)](#快速开始)
@@ -147,8 +147,8 @@ Git 部署也行：框架预设选 **None**，构建命令留空，输出目录 
 
 ## 许可证
 
-- **禁止商用、禁止再分发（免费也不行）：** 预置与内置角色卡、MySW 官网、作者个人站，以及 Code 工作台。
-- **仅限非商业使用：** 使用文档、GAL 工作室视觉小说工具、隐私政策与服务条款、角色卡工坊、全部市场功能（含角色市场与插件市场），以及论坛。
+- **禁止商用、禁止再分发（免费也不行）：** 预置与内置角色卡、MySW 官网、作者个人站、Code 工作台，以及 AI 论坛。
+- **仅限非商业使用：** 使用文档、GAL 工作室视觉小说工具、隐私政策与服务条款、角色卡工坊，以及全部市场功能（含角色市场与插件市场）。
 - **不要冒用 MySW（My SW）名义**冒充项目、谎称官方授权或行骗。
 
 其余 MySW 自有源码为 MIT 授权。完整范围与条件见 [LICENSE](LICENSE)。第三方权利与授权不变，见[致谢](#致谢与第三方资源)。

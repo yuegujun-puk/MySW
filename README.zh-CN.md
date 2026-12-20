@@ -8,7 +8,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md)
 
-😾 [傲娇猫娘版](README.tsundere.zh-CN.md) · 😳 [娇羞猫娘版](README.shy.zh-CN.md) · 😼 [雌小鬼猫娘版](README.mesugaki.zh-CN.md) · 🐧 [臭企鹅版](README.penguin.zh-CN.md)
+😾 [傲娇猫娘版](README.tsundere.zh-CN.md) · 😳 [娇羞猫娘版](README.shy.zh-CN.md) · 😼 [雌小鬼猫娘版](README.mesugaki.zh-CN.md) · 🐧 [臭企鹅版](README.penguin.zh-CN.md) · 🤪 [傻逼版](README.idiot.zh-CN.md)
 
 [![分项授权，详见 LICENSE](https://img.shields.io/badge/license-by_component-blue.svg)](LICENSE)
 [![无需构建](https://img.shields.io/badge/build-none-brightgreen.svg)](#快速开始)
@@ -147,8 +147,8 @@ python3 -m http.server 8080
 
 ## 许可证
 
-- **禁止商用，也禁止分发（包括免费分发）**：预置和内置角色卡、MySW 官网、作者个人网站、Code 工作台。
-- **仅限非商业使用**：使用文档、GAL 工作室 · 做视觉小说、隐私政策与用户协议、角色卡工坊、所有市场功能（含角色卡市场、插件市场）及论坛。
+- **禁止商用，也禁止分发（包括免费分发）**：预置和内置角色卡、MySW 官网、作者个人网站、Code 工作台及 AI 论坛。
+- **仅限非商业使用**：使用文档、GAL 工作室 · 做视觉小说、隐私政策与用户协议、角色卡工坊、所有市场功能（含角色卡市场、插件市场）。
 - **不得冒用 MySW（My SW）名义**冒充官方、虚称授权或行骗。
 
 其余 MySW 自有源代码仍采用 MIT 许可证。完整范围与条件见 [LICENSE](LICENSE)；第三方权利与原有许可证不变，见[致谢](#致谢与第三方素材)。

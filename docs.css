@@ -104,6 +104,21 @@ body.sr-theme.sr-dark-theme {
     background-image: none; background-color: #0b0e16;
 }
 body.zzz-theme {
+    --bg-primary: #0a0a0a; --bg-secondary: #0e0e0e; --bg-tertiary: #141414;
+    --bg-card: #141414; --bg-code: #0b0b0b;
+    --text-primary: #f5f5f5; --text-secondary: #c2c2c2; --text-muted: #808080;
+    /* 绝区零：强调色 = 荧光黄 #ffea00 ↔ 绿 #91bc00；主蓝 / 危险 / 成功走语义色 */
+    --accent-gold: #ffea00; --accent-gold-rgb: 255, 234, 0;
+    --accent-blue: #008bff; --accent-green: #91bc00; --accent-orange: #ffc300; --accent-purple: #bda8f0;
+    --border-color: rgba(255, 255, 255, .12); --border-light: rgba(255, 255, 255, .22);
+    --shadow-md: 0 10px 28px rgba(0, 0, 0, .65); --shadow-lg: 0 24px 60px rgba(0, 0, 0, .8);
+    --doc-line: rgba(255, 255, 255, .12); --doc-line-soft: rgba(255, 255, 255, .07); --doc-line-strong: rgba(255, 255, 255, .22);
+    --doc-text: #f5f5f5; --doc-text-soft: #c2c2c2; --doc-text-dim: #808080;
+    --doc-gold-soft: rgba(255, 234, 0, .10); --doc-gold-line: rgba(255, 234, 0, .30);
+    --doc-surface: #141414; --doc-surface-2: #1a1a1a;
+    --doc-shadow: 0 12px 28px rgba(0, 0, 0, .7);
+}
+body.zzz-old-theme {
     --bg-primary: #0a0a0b; --bg-secondary: #0e0e10; --bg-tertiary: #121214;
     --bg-card: #121214; --bg-code: #0b0b0c;
     --text-primary: #f5f5f7; --text-secondary: #c8c8ce; --text-muted: #8a8a92;
@@ -1343,3 +1358,200 @@ body.toc-open { overflow: hidden; }
     .where-path { font-size: 0.78rem; }
     .where-search input { padding-right: 60px; font-size: 0.86rem; }
 }
+
+
+/* ============================================================
+   绝区零主题收尾：文档页正文里写死暖金的强调色，统一换成荧光黄绿
+   （黑底 + 中性灰正文，黄绿只做「当前 / 可点 / 聚焦」）
+   ============================================================ */
+body.zzz-theme ::selection { background: rgba(255, 234, 0, 0.28); color: #0a0a0a; }
+
+body.zzz-theme .docs-brand i {
+    color: #ffea00;
+    background: rgba(255, 234, 0, 0.10);
+    border-color: rgba(255, 234, 0, 0.28);
+}
+
+body.zzz-theme .docs-topbar-nav .nav-primary {
+    color: #ffea00;
+    border-color: rgba(255, 234, 0, 0.35);
+    background: rgba(255, 234, 0, 0.10);
+}
+body.zzz-theme .docs-topbar-nav .nav-primary:hover {
+    background: rgba(255, 234, 0, 0.18);
+    color: #fff45c;
+}
+
+body.zzz-theme .docs-progress {
+    background: linear-gradient(90deg, #ffea00, #91bc00);
+    box-shadow: 0 0 12px rgba(255, 234, 0, 0.55);
+}
+
+body.zzz-theme .docs-search:focus-within {
+    border-color: rgba(255, 234, 0, 0.45);
+    box-shadow: 0 0 0 3px rgba(255, 234, 0, 0.12);
+}
+
+body.zzz-theme .docs-toc a.active {
+    background: linear-gradient(90deg, rgba(255, 234, 0, 0.14), rgba(255, 234, 0, 0.04));
+    color: #fff6b0;
+}
+body.zzz-theme .docs-toc a.active::before {
+    background: #ffea00;
+    box-shadow: 0 0 8px rgba(255, 234, 0, 0.6);
+}
+body.zzz-theme .docs-toc .toc-sub a.active {
+    color: #fff6b0;
+    background: rgba(255, 234, 0, 0.07);
+}
+
+body.zzz-theme .docs-article h1 .doc-h-ico,
+body.zzz-theme .doc-h-ico {
+    color: #ffea00;
+    background: rgba(255, 234, 0, 0.10);
+    border-color: rgba(255, 234, 0, 0.25);
+}
+body.zzz-theme .docs-article h2::after { background: rgba(255, 234, 0, 0.6); }
+body.zzz-theme .docs-article h3::before {
+    background: #ffea00;
+    box-shadow: 0 0 0 3px rgba(255, 234, 0, 0.12);
+}
+body.zzz-theme .docs-article ul > li::before { background: rgba(255, 234, 0, 0.55); }
+body.zzz-theme .docs-article a:hover { border-bottom-color: rgba(255, 234, 0, 0.6); }
+
+body.zzz-theme .info-card {
+    --card-hue: 255, 234, 0;
+    border-color: rgba(255, 234, 0, 0.18);
+}
+body.zzz-theme .docs-article .step-list > li::before {
+    background: rgba(255, 234, 0, 0.12);
+    border-color: rgba(255, 234, 0, 0.35);
+    color: #ffea00;
+}
+body.zzz-theme .docs-article .step-list > li:hover { border-color: rgba(255, 234, 0, 0.3); }
+
+body.zzz-theme .feature-item:hover { border-color: rgba(255, 234, 0, 0.28); }
+body.zzz-theme .feature-item .fi-head i {
+    color: #ffea00;
+    background: rgba(255, 234, 0, 0.11);
+    border-color: rgba(255, 234, 0, 0.18);
+}
+body.zzz-theme .platform-card:hover { border-color: rgba(255, 234, 0, 0.3); }
+body.zzz-theme .platform-card .pc-icon {
+    background: rgba(255, 234, 0, 0.12);
+    border-color: rgba(255, 234, 0, 0.2);
+    color: #ffea00;
+}
+body.zzz-theme .platform-card .pc-tag {
+    background: rgba(255, 234, 0, 0.10);
+    border-color: rgba(255, 234, 0, 0.2);
+    color: #ffea00;
+}
+body.zzz-theme .docs-article tbody tr:hover td { background: rgba(255, 234, 0, 0.05); }
+body.zzz-theme .bill-card ul li::before { background: rgba(255, 234, 0, 0.6); }
+body.zzz-theme .docs-pager a:hover { border-color: rgba(255, 234, 0, 0.35); }
+body.zzz-theme .docs-to-top {
+    border-color: #000;
+    background: linear-gradient(135deg, #ffea00, #91bc00);
+    color: #0a0a0a;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45), 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+body.zzz-theme .where-search input:focus { border-color: rgba(255, 234, 0, 0.5); }
+
+/* ============================================================
+   绝区零·旧版：文档页里写死暖金的强调色，统一换成旧版荧光绿
+   （黑底 + 中性灰正文，黄绿只做「当前 / 可点 / 聚焦」）
+   ============================================================ */
+body.zzz-old-theme ::selection { background: rgba(174, 212, 55, 0.28); color: #10120a; }
+
+body.zzz-old-theme .docs-brand i {
+    color: #aed437;
+    background: rgba(174, 212, 55, 0.10);
+    border-color: rgba(174, 212, 55, 0.28);
+}
+
+body.zzz-old-theme .docs-topbar-nav .nav-primary {
+    color: #aed437;
+    border-color: rgba(174, 212, 55, 0.35);
+    background: rgba(174, 212, 55, 0.10);
+}
+body.zzz-old-theme .docs-topbar-nav .nav-primary:hover {
+    background: rgba(174, 212, 55, 0.18);
+    color: #c6e36a;
+}
+
+body.zzz-old-theme .docs-progress {
+    background: linear-gradient(90deg, #aed437, #91bc00);
+    box-shadow: 0 0 12px rgba(174, 212, 55, 0.55);
+}
+
+body.zzz-old-theme .docs-search:focus-within {
+    border-color: rgba(174, 212, 55, 0.45);
+    box-shadow: 0 0 0 3px rgba(174, 212, 55, 0.12);
+}
+
+body.zzz-old-theme .docs-toc a.active {
+    background: linear-gradient(90deg, rgba(174, 212, 55, 0.14), rgba(174, 212, 55, 0.04));
+    color: #e4f0b6;
+}
+body.zzz-old-theme .docs-toc a.active::before {
+    background: #aed437;
+    box-shadow: 0 0 8px rgba(174, 212, 55, 0.6);
+}
+body.zzz-old-theme .docs-toc .toc-sub a.active {
+    color: #e4f0b6;
+    background: rgba(174, 212, 55, 0.07);
+}
+
+body.zzz-old-theme .docs-article h1 .doc-h-ico,
+body.zzz-old-theme .doc-h-ico {
+    color: #aed437;
+    background: rgba(174, 212, 55, 0.10);
+    border-color: rgba(174, 212, 55, 0.25);
+}
+body.zzz-old-theme .docs-article h2::after { background: rgba(174, 212, 55, 0.6); }
+body.zzz-old-theme .docs-article h3::before {
+    background: #aed437;
+    box-shadow: 0 0 0 3px rgba(174, 212, 55, 0.12);
+}
+body.zzz-old-theme .docs-article ul > li::before { background: rgba(174, 212, 55, 0.55); }
+body.zzz-old-theme .docs-article a:hover { border-bottom-color: rgba(174, 212, 55, 0.6); }
+
+body.zzz-old-theme .info-card {
+    --card-hue: 255, 234, 0;
+    border-color: rgba(174, 212, 55, 0.18);
+}
+body.zzz-old-theme .docs-article .step-list > li::before {
+    background: rgba(174, 212, 55, 0.12);
+    border-color: rgba(174, 212, 55, 0.35);
+    color: #aed437;
+}
+body.zzz-old-theme .docs-article .step-list > li:hover { border-color: rgba(174, 212, 55, 0.3); }
+
+body.zzz-old-theme .feature-item:hover { border-color: rgba(174, 212, 55, 0.28); }
+body.zzz-old-theme .feature-item .fi-head i {
+    color: #aed437;
+    background: rgba(174, 212, 55, 0.11);
+    border-color: rgba(174, 212, 55, 0.18);
+}
+body.zzz-old-theme .platform-card:hover { border-color: rgba(174, 212, 55, 0.3); }
+body.zzz-old-theme .platform-card .pc-icon {
+    background: rgba(174, 212, 55, 0.12);
+    border-color: rgba(174, 212, 55, 0.2);
+    color: #aed437;
+}
+body.zzz-old-theme .platform-card .pc-tag {
+    background: rgba(174, 212, 55, 0.10);
+    border-color: rgba(174, 212, 55, 0.2);
+    color: #aed437;
+}
+body.zzz-old-theme .docs-article tbody tr:hover td { background: rgba(174, 212, 55, 0.05); }
+body.zzz-old-theme .bill-card ul li::before { background: rgba(174, 212, 55, 0.6); }
+body.zzz-old-theme .docs-pager a:hover { border-color: rgba(174, 212, 55, 0.35); }
+body.zzz-old-theme .docs-to-top {
+    border-color: #000;
+    background: linear-gradient(135deg, #aed437, #91bc00);
+    color: #10120a;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.45), inset 0 0 0 2px rgba(0, 0, 0, 0.45), 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+body.zzz-old-theme .where-search input:focus { border-color: rgba(174, 212, 55, 0.5); }

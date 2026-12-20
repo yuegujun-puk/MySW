@@ -2919,6 +2919,12 @@ body.zzz-theme .cc-root .cc-msg.me .cc-bubble{background:var(--zzz-blue);color:#
 body.zzz-theme .cc-root .cc-hero.cc-target{box-shadow:0 0 0 2px var(--cc-accent),0 0 20px rgba(174,212,55,.45);}
 body.zzz-theme .cc-root .cc-turn-pill.me{border-color:rgba(32,80,216,.6);color:#9fb9ff;}
 body.zzz-theme .cc-root .cc-log-item.me{color:#9fb9ff;border-left-color:var(--zzz-blue);}
+/* 绝区零·旧版：同样吃旧版令牌（荧光绿 / 深蓝气泡） */
+body.zzz-old-theme .cc-root{--cc-bg:var(--zzz-black);--cc-bg-2:var(--zzz-shell);--cc-bg-3:var(--zzz-panel-2);--cc-text:var(--zzz-ink);--cc-text-2:var(--zzz-ink-2);--cc-muted:var(--zzz-muted);--cc-accent:var(--zzz-lime);--cc-accent-ink:#10120a;--cc-accent-soft:var(--zzz-lime-dim);--cc-accent-line:rgba(174,212,55,.45);--cc-line:var(--zzz-line);--cc-board-1:var(--zzz-panel);--cc-board-2:var(--zzz-shell);--cc-side-1:var(--zzz-shell);--cc-side-2:var(--zzz-panel);--cc-panel:var(--zzz-panel);--cc-panel-2:var(--zzz-panel);--cc-me:var(--zzz-blue);--cc-opp:var(--zzz-lime);}
+body.zzz-old-theme .cc-root .cc-msg.me .cc-bubble{background:var(--zzz-blue);color:#fff;}
+body.zzz-old-theme .cc-root .cc-hero.cc-target{box-shadow:0 0 0 2px var(--cc-accent),0 0 20px rgba(174,212,55,.45);}
+body.zzz-old-theme .cc-root .cc-turn-pill.me{border-color:rgba(32,80,216,.6);color:#9fb9ff;}
+body.zzz-old-theme .cc-root .cc-log-item.me{color:#9fb9ff;border-left-color:var(--zzz-blue);}
 /* DeepSeek：白底/黑底极简 + 蓝强调 */
 body.ds-theme .cc-root{--cc-bg:var(--ds-bg-base);--cc-bg-2:var(--ds-bg-layer-3);--cc-bg-3:var(--ds-bg-layer-2);--cc-text:var(--ds-ink);--cc-text-2:var(--ds-ink-2);--cc-muted:var(--ds-ink-3);--cc-accent:var(--ds-brand);--cc-accent-ink:#fff;--cc-accent-soft:var(--ds-brand-soft);--cc-accent-line:var(--ds-brand);--cc-line:var(--ds-line-l2);--cc-board-1:var(--ds-bg-base);--cc-board-2:var(--ds-bg-base);--cc-side-1:var(--ds-bg-layer-2);--cc-side-2:var(--ds-bg-layer-2);--cc-panel:var(--ds-brand-tint);--cc-panel-2:var(--ds-brand-tint);--cc-opp:var(--ds-brand-text);--cc-me:var(--ds-brand-text);}
 body.ds-theme.ds-dark-theme .cc-root{--cc-accent-ink:#fff;}

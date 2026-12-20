@@ -737,6 +737,14 @@
      发帖 / 编辑
  */
   /** 发帖/编辑共用的分区下拉；id 由调用方给，避免两个弹窗的字段串味 */
+  /* 勾了「论坛」场景的插件可以改写发出去的正文（与主站聊天同一个 transformUserMessage 钩子） */
+  function pluginText(text) {
+    try {
+      const fn = window.MySWPlugins && window.MySWPlugins.transformUserMessage;
+      return typeof fn === 'function' ? (fn(text) ?? text) : text;
+    } catch (e) { return text; }
+  }
+
   function boardSelectHtml(id, value) {
     return `<select id="${id}">${db.boards.map(b => `<option value="${esc(b)}"${b === value ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select>`;
   }
@@ -753,7 +761,7 @@
       <div class="modal-actions"><button class="forum-secondary" data-close>取消</button><button class="forum-primary" id="publish">发布</button></div>`);
     $('#publish').onclick = async () => {
       const title = $('#p-title').value.trim();
-      const content = $('#p-content').value.trim();
+      const content = pluginText($('#p-content').value.trim());
       if (!title || !content) { toast('标题和内容都不能为空'); return; }
       const board = $('#p-board')?.value || '综合';
       const tags = normalizeTags($('#p-tags')?.value || '');
@@ -782,7 +790,7 @@
       <div class="modal-actions"><button class="forum-secondary" data-close>取消</button><button class="forum-primary" id="save-post">保存修改</button></div>`);
     $('#save-post').onclick = () => {
       const title = $('#e-title').value.trim();
-      const content = $('#e-content').value.trim();
+      const content = pluginText($('#e-content').value.trim());
       if (!title || !content) { toast('标题和内容都不能为空'); return; }
       p.title = title;
       p.content = content;
@@ -841,7 +849,7 @@
       ${canImage() ? '<label>图片</label><input id="c-image" type="file" accept="image/*">' : ''}
       <div class="modal-actions"><button class="forum-secondary" data-close>取消</button><button class="forum-primary" id="send-comment">发送</button></div>`);
     $('#send-comment').onclick = async () => {
-      const content = $('#c-content').value.trim();
+      const content = pluginText($('#c-content').value.trim());
       if (!content) { toast('回复不能为空'); return; }
       const f = $('#c-image')?.files[0];
       addComment(p, content, f ? await fileData(f) : '');
@@ -1976,7 +1984,7 @@
     if (sendCommentBtn) {
       const posting = db.posts.find(p => p.id === sendCommentBtn.dataset.sendComment);
       if (!posting) return;
-      const content = $('#quick-comment')?.value.trim();
+      const content = pluginText($('#quick-comment')?.value.trim() || '');
       if (!content) { toast('回复不能为空'); return; }
       const f = $('#quick-comment-image')?.files[0];
       (async () => {

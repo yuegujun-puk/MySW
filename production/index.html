@@ -15,20 +15,14 @@
 <link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
 </head>
 <body class="production-page">
+<script src="../theme-store.js"></script>
 <script>
-/* 主题引导：与角色卡市场一致，首屏前挂好 body 类名，避免闪一下默认深色。 */
 (function () {
-    try {
-        var m = localStorage.getItem('themeMode') || 'dark';
-        var b = document.body;
-        b.classList.toggle('light-theme', m === 'light' || m === 'sr' || m === 'ds');
-        b.classList.toggle('sr-theme', m === 'sr' || m === 'sr-dark');
-        b.classList.toggle('sr-dark-theme', m === 'sr-dark');
-        b.classList.toggle('zzz-theme', m === 'zzz');
-        b.classList.toggle('ds-theme', m === 'ds' || m === 'ds-dark');
-        b.classList.toggle('ds-dark-theme', m === 'ds-dark');
-        document.documentElement.setAttribute('data-theme-mode', m);
-    } catch (e) { }
+    function applyTheme() {
+        try { window.MySWThemes && window.MySWThemes.applyToBody(); } catch (e) {}
+    }
+    if (document.body) applyTheme();
+    else document.addEventListener('DOMContentLoaded', applyTheme, { once: true });
 })();
 </script>
 

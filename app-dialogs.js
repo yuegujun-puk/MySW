@@ -75,6 +75,17 @@
             'body.zzz-theme .ad-btn:hover{background:var(--zzz-pill-hover,#26262a);}',
             'body.zzz-theme .ad-btn.primary{background:var(--zzz-lime,#aed437);border-color:var(--zzz-lime,#aed437);color:#10120a;}',
             'body.zzz-theme .ad-card.danger .ad-btn.primary{background:var(--zzz-red,#e03b2a);color:#fff;}',
+            // 绝区零·旧版：同一套规则，变量名相同、取旧版令牌（胶囊 / 大圆角 / 荧光绿）
+            'body.zzz-old-theme .ad-overlay{background:rgba(0,0,0,.72);}',
+            'body.zzz-old-theme .ad-card{background:var(--zzz-shell,#0e0e10);color:var(--zzz-ink,#f5f5f7);border:1px solid var(--zzz-line,rgba(255,255,255,.12));border-radius:var(--zzz-r-card,26px);box-shadow:0 24px 60px rgba(0,0,0,.8);}',
+            'body.zzz-old-theme .ad-msg{color:var(--zzz-ink-2,#c8c8ce);}',
+            'body.zzz-old-theme .ad-head i{color:var(--zzz-lime,#aed437);}',
+            'body.zzz-old-theme .ad-body input,body.zzz-old-theme .ad-body textarea{background:#0b0b0c;border-color:var(--zzz-line-2,rgba(255,255,255,.22));color:var(--zzz-ink,#f5f5f7);border-radius:var(--zzz-r-pill,999px);}',
+            'body.zzz-old-theme .ad-body textarea{border-radius:16px;}',
+            'body.zzz-old-theme .ad-btn{background:var(--zzz-pill,#1d1d20);border:1px solid var(--zzz-line,rgba(255,255,255,.12));color:var(--zzz-ink,#f5f5f7);border-radius:var(--zzz-r-pill,999px);}',
+            'body.zzz-old-theme .ad-btn:hover{background:var(--zzz-pill-hover,#26262a);}',
+            'body.zzz-old-theme .ad-btn.primary{background:var(--zzz-lime,#aed437);border-color:var(--zzz-lime,#aed437);color:#10120a;}',
+            'body.zzz-old-theme .ad-card.danger .ad-btn.primary{background:var(--zzz-red,#e03b2a);color:#fff;}',
             '.ad-overlay :focus-visible{outline:2px solid currentColor;outline-offset:2px;}',
             '@media(prefers-reduced-motion:reduce){.ad-overlay,.ad-overlay.show,.ad-card{transition:none;}}',
             // 键盘弹出时把卡片顶到可视区中央，避免被软键盘盖住（iOS/安卓都适用）

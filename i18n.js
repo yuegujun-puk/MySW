@@ -41,7 +41,24 @@
             'card.applyDone': '已替换「角色提示词」,点「保存修改」后生效',
             'card.applyDoneWelcome': '已替换「开场白」,点「保存修改」后生效',
             'card.applyNoTarget': '当前没有可写入的角色编辑框:请先打开该角色的编辑窗口再替换',
-            'card.applyTitle': 'English 译文'
+            'card.applyTitle': 'English 译文',
+            'api.previewLabel': '实际请求',
+            'api.local.title': '本地模型接入',
+            'api.local.checkBtn': '检查权限并探测',
+            'api.local.badge.granted': '已允许',
+            'api.local.badge.denied': '已拒绝',
+            'api.local.badge.prompt': '待授权',
+            'api.local.badge.unsupported': '无此权限项',
+            'api.local.hintLocalOrigin': '本站就开在本机，浏览器不会拦截本地请求，直接点「测试连接」即可。',
+            'api.local.hintHttps': '当前页面是 HTTPS。Chrome 142 起会先问一次「本地网络访问」权限：弹窗点「允许」；点过「拒绝」就要到站点设置里改回来。',
+            'api.local.hintHttp': '当前页面是 HTTP，Chrome 不会要求本地网络权限；以后换成 HTTPS 部署就需要授权了。',
+            'api.local.checking': '正在检查权限…',
+            'api.local.notLocal': '当前地址不是本机或局域网地址。',
+            'api.local.noModule': '当前页面缺少权限查询模块，刷新后再试。',
+            'api.local.okList': '✅ 服务可用，共 {n} 个模型：{list}。点「获取模型」可从列表里选。',
+            'api.local.okNoList': '✅ 服务可用（/models 没有返回列表，直接点「测试连接」试试）。',
+            'api.local.timeout': '⏱ 6 秒没有响应：服务可能没启动，或被浏览器拦在门外。',
+            'api.local.httpStatus': '服务有响应，但 /models 返回 HTTP {status}'
         },
         en: {
             'switch.toEn': 'English',
@@ -65,7 +82,24 @@
             'card.applyDone': 'Character prompt replaced - click Save changes to apply.',
             'card.applyDoneWelcome': 'Opening message replaced - click Save changes to apply.',
             'card.applyNoTarget': 'No character editor is open. Open the character edit dialog first, then replace.',
-            'card.applyTitle': 'English translation'
+            'card.applyTitle': 'English translation',
+            'api.previewLabel': 'Actual request',
+            'api.local.title': 'Local model access',
+            'api.local.checkBtn': 'Check permission & probe',
+            'api.local.badge.granted': 'Allowed',
+            'api.local.badge.denied': 'Blocked',
+            'api.local.badge.prompt': 'Not asked yet',
+            'api.local.badge.unsupported': 'No such permission',
+            'api.local.hintLocalOrigin': 'This page is served from your own machine, so the browser will not block local requests. Just click Test connection.',
+            'api.local.hintHttps': 'This page is HTTPS. From Chrome 142 the browser asks for Local network access first: choose Allow in the prompt; if you chose Block, change it back in the site settings.',
+            'api.local.hintHttp': 'This page is HTTP, so Chrome will not ask for local network permission. It will, once the site is served over HTTPS.',
+            'api.local.checking': 'Checking permission…',
+            'api.local.notLocal': 'This address is not a local or LAN address.',
+            'api.local.noModule': 'The permission module is missing on this page. Reload and try again.',
+            'api.local.okList': '✅ Service is up: {n} model(s) — {list}. Click Fetch models to pick one.',
+            'api.local.okNoList': '✅ Service is up (/models returned no list — just click Test connection).',
+            'api.local.timeout': '⏱ No response in 6 seconds: the server may not be running, or the browser is blocking it.',
+            'api.local.httpStatus': 'The server responded, but /models returned HTTP {status}'
         }
     };
 
@@ -1743,8 +1777,8 @@ window.SiteI18n && window.SiteI18n.addPhrases({
     '你创建或导入的角色卡、世界书、插件、帖子等内容由你自行负责,其合法性由你保证。': 'You are responsible for the character cards, world books, plugins, posts and other content you create or import, and you guarantee their legality.',
     '如你将内容投稿至插件市场等公共区域,即表示你授予本站在展示、分发该内容所必需的范围内的非独占使用许可。': 'If you submit content to public areas such as the plugin marketplace, you grant this site a non-exclusive license to display and distribute that content to the extent necessary.',
     '如发现违规内容,本站维护者有权将其下架或删除。': 'If violating content is found, the maintainer may take it down or delete it.',
-    '禁止商用，也禁止分发：预置和内置角色卡、MySW 官网、作者个人网站及 Code 工作台。即使免费，也不得转发副本、分享这些角色卡的导出口令、打包发布或搭建公开镜像。': 'No commercial use or redistribution: preset and built-in character cards, the MySW official site, the author’s personal site and the Code workspace. Even for free, do not circulate copies, share export codes for these cards, redistribute bundles containing them, or host public mirrors.',
-    '仅限非商业使用：使用文档、GAL 工作室 · 做视觉小说、隐私政策与用户协议、角色卡工坊、所有市场功能（包括角色卡市场和插件市场）及论坛。非商业分享其中的 MySW 自有部分时，须保留版权声明及项目许可证，且不得夹带前项禁止分发的内容。': 'Non-commercial use only: the user documentation, GAL Studio visual-novel tools, privacy policy and terms of service, character card workshop, all marketplace features (including character and plugin markets), and the forum. Non-commercial sharing of MySW-owned portions requires retaining the copyright notice and project license and excluding the items barred from redistribution above.',
+    '禁止商用，也禁止分发：预置和内置角色卡、MySW 官网、作者个人网站、Code 工作台及 AI 论坛（含 forum.html、forum.js、forum.css 等论坛页面与脚本）。即使免费，也不得转发副本、分享这些角色卡的导出口令、打包发布或搭建公开镜像。': 'No commercial use or redistribution: preset and built-in character cards, the MySW official site, the author’s personal site, the Code workspace and the AI forum (forum.html, forum.js, forum.css and the forum’s dedicated pages and scripts). Even for free, do not circulate copies, share export codes for these cards, redistribute bundles containing them, or host public mirrors.',
+    '仅限非商业使用：使用文档、GAL 工作室 · 做视觉小说、隐私政策与用户协议、角色卡工坊、所有市场功能（包括角色卡市场和插件市场）。非商业分享其中的 MySW 自有部分时，须保留版权声明及项目许可证，且不得夹带前项禁止分发的内容。': 'Non-commercial use only: the user documentation, GAL Studio visual-novel tools, privacy policy and terms of service, character card workshop, and all marketplace features (including character and plugin markets). Non-commercial sharing of MySW-owned portions requires retaining the copyright notice and project license and excluding the items barred from redistribution above.',
     '上述限制也适用于各部分专用的代码、页面和素材；其余 MySW 自有源代码仍按 MIT 许可证授权。你独立创作的作品不会仅因使用本工具而归 MySW 所有。': 'These restrictions also apply to each component’s dedicated code, pages and assets. The remaining MySW-owned source code is MIT-licensed. Using these tools does not give MySW ownership of your independent creations.',
     '原作素材、角色形象与商标的权利归其各自权利人所有。如权利人认为本站内容侵犯其权利,请发送邮件至 yuegujun-yg@outlook.com 说明情况,我们将核实后及时处理。': 'Rights to original assets, character likenesses and trademarks belong to their respective owners. If a rights holder believes content on this site infringes their rights, please email yuegujun-yg@outlook.com with details; we will verify and handle it promptly.',
     '在法律允许的最大范围内,本站不对因使用或无法使用本站而产生的任何直接或间接损失承担责任,包括但不限于数据丢失、费用支出、业务中断或第三方接口造成的损害。': 'To the maximum extent permitted by law, this site is not liable for any direct or indirect losses arising from use of, or inability to use, the site, including but not limited to data loss, expenses, business interruption or damage caused by third-party endpoints.',
@@ -4138,4 +4172,80 @@ window.SiteI18n && window.SiteI18n.addPhrases({
     "卡牌对战小游戏，参考三国杀与七圣召唤：回合制出牌、随从攻击、法术、关键词（嘲讽 / 冲锋 / 吸血 / 圣盾 / 连击）和奥义充能。界面左聊天、中战场、右信息；对手可以直接从主站角色列表里选（内置、自定义和角色卡市场导入的角色都在列表里），也可以「让 AI 滚蛋」自己和自己打。自带卡牌工坊：卡面（表情 / 图片直链 / 配色 / 稀有度）、费用、攻血、关键词、战吼 / 亡语 / 法术效果都能自定义；牌组可自由编辑；支持单局、三局两胜和积分赛（比分先到 N 分）。AI 出牌走本地策略，没配 API 也能完整打完；对局和自定义卡都存在本机，刷新后可继续。": "A card battle mini-game, drawing on Sanguosha and Genius Invokation TCG: turn-based card play, minion attacks, spells, keywords (Taunt / Charge / Lifesteal / Divine Shield / Windfury) and Ultimate charge. Three columns — left chat, middle board, right info. Pick an opponent straight from your main-site characters (built-in, custom, or imported from the character market), or kick the AI out and play against yourself. Comes with a Card Workshop: art (emoji / image link / color / rarity), cost, attack & health, keywords, and Battlecry / Deathrattle / spell effects are all customizable; decks are freely editable; single round, best of three and score matches (first to N points). AI plays with a local heuristic, so a full match works without an API; matches and custom cards are stored on this device and survive a refresh.",
     "入口按钮由 catgirl-cards.js 接管；若点了没反应，请确认「设置 → 导入导出 → 加载 JS 文件设置」里的「猫娘！牌の奥义！」处于开启状态并刷新。": "The entry button is wired up by catgirl-cards.js; if clicking does nothing, make sure “Catgirl! Secret Art of Cards!” is switched on under Settings → Import / Export → Load JS files and refresh.",
     "实验室的「猫娘！牌の奥义！」卡牌对战入口失效。自定义卡牌、牌组与对局存档留在本机，不会被删除。": "The Catgirl! Secret Art of Cards! card-battle entry in the lab stops working. Custom cards, decks and match saves stay on this device and are not deleted."
+});
+
+/* 批次 60：自由对话表情包 / 上传附件，插件生效场景，PPT 自定义排版 */
+window.SiteI18n && window.SiteI18n.addPhrases({
+    "表情": "Stickers",
+    "表情包": "Stickers",
+    "上传": "Upload",
+    "上传图片或文件": "Upload image or file",
+    "移除": "Remove",
+    "搜索表情": "Search stickers",
+    "我的表情": "My stickers",
+    "崩铁表情": "Star Rail",
+    "未分组": "Ungrouped",
+    "原词条": "Source",
+    "生效场景": "Active scenes",
+    "生效场景：": "Active scenes:",
+    "主站聊天": "Main chat",
+    "使用文档": "Docs",
+    "角色市场": "Character market",
+    "Code 工作台": "Code workbench",
+    "自定义排版": "Custom layouts",
+    "我的自定义排版": "My custom layouts",
+    "内置版式": "Built-in layouts",
+    "选择样式": "Choose a layout",
+    "新建页面 · 选择样式": "New slide · choose a layout",
+    "管理自定义排版": "Manage custom layouts",
+    "自定义排版样式": "Custom layout styles",
+    "我的排版": "My layout",
+    "新建样式": "New style",
+    "样式名称": "Style name",
+    "保存样式": "Save style",
+    "另存为副本": "Save as copy",
+    "删除样式": "Delete style",
+    "显示": "Show",
+    "宽": "Width",
+    "高": "Height",
+    "字号": "Font size",
+    "对齐": "Align",
+    "颜色": "Colour",
+    "左对齐": "Left",
+    "居中": "Center",
+    "右对齐": "Right",
+    "正文": "Text",
+    "次要": "Muted",
+    "强调色": "Accent"
+});
+
+/* ============================================================
+   界面短语补全 · 本地模型接入（地址预览 / 本地网络访问提示）
+   ============================================================ */
+window.SiteI18n && window.SiteI18n.addPhrases({
+    "系统会按协议自动补全请求路径，但": "The request path is filled in for the protocol, but ",
+    "不会改写你填的地址": "the address you type is never rewritten",
+    "。修改后点「保存设置」会写回当前站点。": ". Click Save settings to write the change back to the current site.",
+    "，系统会自动跳过 Key 校验。": ", and the key check is skipped automatically.",
+    "Chrome 提示连不上 127.0.0.1 怎么办？": "Chrome refuses to reach 127.0.0.1 — what now?",
+    "点地址栏左侧的图标（锁或调节图标）→「网站设置」。": "Click the icon on the left of the address bar (lock or sliders) → Site settings.",
+    "找到「本地网络访问」（Local network access）→ 选「允许」。": "Find “Local network access” → Allow.",
+    "回到本页刷新，再点上面的「检查权限并探测」。": "Reload this page, then click “Check permission & probe” again.",
+    "Chrome 138–141 默认不拦，开了": "Chrome 138–141 does not block by default; only after enabling",
+    "才会拦；Chrome 142 起默认就会先问一次。": "does it block. From Chrome 142 it asks once by default.",
+    "在响应里补": "Adding",
+    "没用：旧的 PNA 已经停摆，现在只认用户授权。": "to the response does not help: the old PNA is on hold and only the user grant counts now.",
+    "不想授权也行：把本站用 HTTP 打开（": "Prefer not to grant it? Open this site over HTTP (",
+    "或局域网地址），本机页面不需要这个权限。": "or a LAN address) — local pages need no such permission."
+});
+
+/* ============================================================
+   界面短语补全 · 绝区零旧版主题
+   ============================================================ */
+window.SiteI18n && window.SiteI18n.addPhrases({
+    "绝区零·旧": "Zenless · Legacy",
+    "绝区零·旧版": "Zenless Legacy",
+    "绳网·荧光黄": "Hollow · yellow",
+    "初版·荧光绿": "Original · lime green",
+    "点一下就换，主站和论坛同步生效。星铁、绝区零（含旧版）、鸣潮、DeepSeek是整站换肤（版式、气泡、按钮一起变，DeepSeek 有浅色/深色两版）。最后一张「自定义」可以定制专属配色、聊天背景和界面贴纸：点卡片使用当前自定义主题，点右上角小笔进入主题工坊；下面还能存好几套自定义主题随时切换。": "One click to switch; the main site and the forum change together. Star Rail, Zenless (including Legacy), Wuthering Waves and DeepSeek are full re-skins (layout, bubbles and buttons all change; DeepSeek has light and dark versions). The last card, Custom, lets you build your own palette, chat background and UI stickers: click it to use the current custom theme, or the small pencil in its corner to open the theme workshop; you can keep several custom themes below and switch between them."
 });

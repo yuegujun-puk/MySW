@@ -8,8 +8,8 @@
 // 逐版本的变更记录不再写进代码（此前堆了 126 条、占了本文件八成篇幅）。
 // Cache Storage 是同源共享的；无法确定归属的旧版无 scope 缓存不自动删除。
 const CACHE_PREFIX = 'mysw:' + encodeURIComponent(new URL('./', self.location.href).pathname) + ':';
-const STATIC_CACHE = CACHE_PREFIX + 'static-v285';
-const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v277';
+const STATIC_CACHE = CACHE_PREFIX + 'static-v291';
+const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v283';
 async function matchAsset(request) {
   return await caches.match(request, {cacheName: DYNAMIC_CACHE}) || caches.match(request, {cacheName: STATIC_CACHE});
 }
@@ -76,6 +76,8 @@ const STATIC_ASSETS = [
   './image-preview.js',
   './mysw-core.js',
   './mysw-core.css',
+  // 自定义主题仓库（多套）：主站与论坛/市场/Code/生图等独立页首屏都要用
+  './theme-store.js',
   // 站点标识定制（设置 → 界面外观）：首屏就要生效，必须预缓存
   './brand-customize.js',
   // 选中文本配色（设置 → 界面外观）：所有页面首屏都要生效，必须预缓存
@@ -95,6 +97,7 @@ const STATIC_ASSETS = [
   './code/api-bridge.js?v=5',
   './free-chat.js',
   './free-chat.css',
+  './plugin-host.js',
   './code-lab.js?v=9',
   // Code 工作台的可选依赖（Markdown 渲染 / HTML 清洗 / ZIP 打包）：
   // 本地 vendor 版本，与主站 CDN 上的文件字节一致（SRI 相同），离线也能导入 ZIP。
@@ -208,8 +211,9 @@ const STATIC_ASSETS = [
   './sr-assets/cast/pns_vera.jpg',
   './sr-assets/cast/pns_watanabe.jpg',
   './sr-assets/cast/pns_xxi.jpg',
-  // 绝区零主题（只有深色版，纯 CSS 无素材）：主站 / 论坛 / 角色市场共用
+  // 绝区零主题（新版 + 旧版，均只有深色版，纯 CSS 无素材）：主站 / 论坛 / 角色市场共用
   './zzz-theme.css',
+  './zzz-old-theme.css',
   './wuwa-theme.css',
   // DeepSeek 主题（浅色 ds / 深色 ds-dark 两版，纯 CSS 无素材）
   './ds-theme.css',

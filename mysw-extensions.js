@@ -13057,6 +13057,63 @@
     ];
     const DEFAULT_PERMISSIONS = PERMISSION_KEYS.reduce((acc, key) => { acc[key] = false; return acc; }, {});
 
+    /* ============================================================
+       生效场景（v3）
+       插件可以同时在多个场景生效：主站角色聊天、自由对话、论坛、文档、角色市场…
+       每个插件记录自己勾了哪些 scene；旧插件没有该字段时按 ['chat'] 处理（行为不变）。
+       子页面由 plugin-host.js 读取同一份 localStorage 后挂载，ctx.scene 会告诉插件
+       自己当前跑在哪个场景。
+       ============================================================ */
+    const SCENE_IDS = ['chat', 'freechat', 'forum', 'docs', 'market', 'plugin-market', 'code'];
+    const SCENE_LABELS = {
+        chat: '主站聊天',
+        freechat: '自由对话',
+        forum: '论坛',
+        docs: '使用文档',
+        market: '角色市场',
+        'plugin-market': '插件市场',
+        code: 'Code 工作台'
+    };
+    const SCENE_ICONS = {
+        chat: 'ri-chat-3-line',
+        freechat: 'ri-chat-smile-2-line',
+        forum: 'ri-discuss-line',
+        docs: 'ri-book-open-line',
+        market: 'ri-store-2-line',
+        'plugin-market': 'ri-puzzle-line',
+        code: 'ri-code-s-slash-line'
+    };
+
+    function currentScene() {
+        try {
+            if (window.__MYSW_SCENE__ && SCENE_IDS.includes(window.__MYSW_SCENE__)) return window.__MYSW_SCENE__;
+        } catch (e) { /* 忽略 */ }
+        const free = document.getElementById('free-chat');
+        if (free && !free.hidden) return 'freechat';
+        return 'chat';
+    }
+
+    /* 插件声明的场景，先协议成数组；未声明或非法时保守回到 ['chat'] */
+    function normalizeScenes(list) {
+        if (!Array.isArray(list)) return ['chat'];
+        const out = [];
+        list.forEach(item => {
+            const key = String(item || '').trim();
+            if (key === '*' || key === 'all') {
+                SCENE_IDS.forEach(id => { if (!out.includes(id)) out.push(id); });
+                return;
+            }
+            if (SCENE_IDS.includes(key) && !out.includes(key)) out.push(key);
+        });
+        return out.length ? out : ['chat'];
+    }
+
+    function getPluginScenes(plugin) {
+        const runtime = runtimePlugins.get(plugin?.id);
+        const declared = plugin && plugin.scenes !== undefined ? plugin.scenes : runtime?.scenes;
+        return normalizeScenes(declared);
+    }
+
     /* 筛选下拉的显示名（也用于「没命中」时的提示文案） */
     const PLUGIN_FILTER_LABELS = {
         all: '全部插件',
@@ -13943,15 +14000,18 @@
     }
 
     function applyPlugins() {
+        const scene = currentScene();
         getPlugins().forEach(plugin => {
             const runtime = runtimePlugins.get(plugin.id);
             if (!runtime) return;
             const params = Object.fromEntries((plugin.params || []).map(param => [param.key, param.value]));
             const missing = getMissingPermissions(plugin);
+            // 场景闸门：只在该插件勾选的场景里生效，切换场景（如 主站聊天 ↔ 自由对话）立即停用 / 重新激活
+            const inScene = getPluginScenes(plugin).includes(scene);
 
             // 权限闸门：即使插件被启用，只要缺少必要授权就不激活，
             // 并调用 deactivate 清理它可能已插入的元素（避免关权限后界面残留）。
-            if (plugin.enabled && missing.length === 0) {
+            if (plugin.enabled && missing.length === 0 && inScene) {
                 // ZIP 插件包的约定资源 style.css：启用且界面权限生效时注入（幂等）
                 injectPluginStyle(plugin);
                 try {
@@ -13966,6 +14026,8 @@
                 } catch (error) {
                     console.warn(`插件 ${plugin.name || plugin.id} 停用失败:`, error);
                 }
+                // 切换场景 / 停用 / 收回权限时，把它通过受控通道挂过的节点一并清掉，避免界面留残影
+                cleanupPluginNodes(plugin.id);
             }
         });
         // 插件列表是动态渲染的，介绍卡片出现后再补一次「喵」
@@ -14639,8 +14701,11 @@
     }
 
     function buildPluginContext(plugin) {
+        const scene = currentScene();
         return {
             pluginId: plugin.id,
+            scene,
+            isScene: id => id === scene,
             permissions: readPermissions(),
             api: createPluginApi(plugin),
             dom: createPluginDom(plugin),
@@ -14818,6 +14883,18 @@
                 </label>`;
             }).join('');
 
+            /* 生效场景：勾哪个场景，插件就在哪个场景运行；全部取消时退回「主站聊天」，不会彻底失联 */
+            const pluginScenes = getPluginScenes(plugin);
+            const sceneNow = currentScene();
+            const sceneControls = SCENE_IDS.map(id => `
+                <label class="plugin-scene-chk${pluginScenes.includes(id) ? ' on' : ''}" title="${escapeAttr(SCENE_LABELS[id])}">
+                    <input type="checkbox" data-plugin-scene="${id}" ${pluginScenes.includes(id) ? 'checked' : ''}>
+                    <span><i class="${SCENE_ICONS[id] || 'ri-pin-line'}"></i>${escapeHtml(SCENE_LABELS[id])}</span>
+                </label>`).join('');
+            const sceneMismatchTip = (plugin.enabled && !missingInfo.length && !pluginScenes.includes(sceneNow))
+                ? `<div class="plugin-scene-tip"><i class="ri-map-pin-line"></i> 已启用，但当前是「${escapeHtml(SCENE_LABELS[sceneNow] || sceneNow)}」场景，没有勾选它，所以这里暂不运行。</div>`
+                : '';
+
             const blockedTip = (plugin.enabled && missingInfo.length)
                 ? `<div class="plugin-blocked-tip"><i class="ri-error-warning-line"></i> 此插件已启用但暂未运行：${
                     missingInfo.map(m => m.blockedByGlobal
@@ -14858,6 +14935,11 @@
                     <span class="plugin-grants-title"><i class="ri-key-2-line"></i> 授予此插件：</span>
                     ${grantControls}
                 </div>` : '<div class="plugin-grants"><span class="plugin-grants-title">无需特殊权限</span></div>'}
+                <div class="plugin-scenes">
+                    <span class="plugin-grants-title"><i class="ri-map-pin-2-line"></i> 生效场景：</span>
+                    <div class="plugin-scene-list">${sceneControls}</div>
+                </div>
+                ${sceneMismatchTip}
                 ${blockedTip}
                 ${scanTip}
                 ${auditTip}
@@ -15005,6 +15087,24 @@
 
         // 插件级授权勾选：用 change 事件委托，独立于原有的 click 逻辑
         document.getElementById('plugin-settings-list')?.addEventListener('change', event => {
+            const sceneInput = event.target.closest('[data-plugin-scene]');
+            if (sceneInput) {
+                const card = sceneInput.closest('.plugin-card');
+                if (!card) return;
+                const id = card.dataset.pluginId;
+                const plugin = getPlugins().find(item => item.id === id);
+                if (!plugin) return;
+                const next = new Set(getPluginScenes(plugin));
+                const sceneKey = sceneInput.dataset.pluginScene;
+                if (sceneInput.checked) next.add(sceneKey); else next.delete(sceneKey);
+                /* 至少保留一个场景：全部取消等于悄悄把插件关了，用户会以为坏了 */
+                if (!next.size) { next.add(sceneKey); sceneInput.checked = true; toast('至少要保留一个生效场景', 'ri-error-warning-line'); }
+                updatePlugin(id, { scenes: Array.from(next) });
+                renderPluginSettings();
+                applyPlugins();
+                toast(`${sceneInput.checked ? '已在「' + (SCENE_LABELS[sceneKey] || sceneKey) + '」生效' : '已从「' + (SCENE_LABELS[sceneKey] || sceneKey) + '」停用'}`);
+                return;
+            }
             const input = event.target.closest('[data-plugin-grant]');
             if (!input) return;
             const card = event.target.closest('.plugin-card');
@@ -15593,7 +15693,7 @@
         const permissions = Array.isArray(plugin.permissions)
             ? plugin.permissions.filter(key => PERMISSION_KEYS.includes(key))
             : ['useDom'];
-        const normalized = { ...plugin, permissions };
+        const normalized = { ...plugin, permissions, scenes: normalizeScenes(plugin.scenes) };
         runtimePlugins.set(plugin.id, normalized);
         const exists = getPlugins().some(item => item.id === plugin.id);
         if (!exists) {
@@ -15627,8 +15727,10 @@
         transformUserMessage(text) {
             let result = String(text ?? '');
             if (!result.trim()) return result;
+            const scene = currentScene();
             getPlugins().forEach(plugin => {
                 if (!plugin.enabled) return;
+                if (!getPluginScenes(plugin).includes(scene)) return;
                 if (plugin.id === 'not-a-catgirl' && getMissingPermissions(plugin).length) return;
                 const runtime = runtimePlugins.get(plugin.id);
                 if (typeof runtime?.transformText !== 'function') return;
@@ -15648,8 +15750,10 @@
          */
         transformSystemPrompt(text) {
             let result = String(text ?? '');
+            const scene = currentScene();
             getPlugins().forEach(plugin => {
                 if (!plugin.enabled) return;
+                if (!getPluginScenes(plugin).includes(scene)) return;
                 const runtime = runtimePlugins.get(plugin.id);
                 if (typeof runtime?.transformPrompt !== 'function') return;
                 try {
@@ -15681,7 +15785,20 @@
             const plugin = getPlugins().find(item => item.id === pluginId);
             return plugin ? isPermissionEffective(plugin, key) : false;
         },
-        PERMISSION_LABELS
+        PERMISSION_LABELS,
+        /* 场景（v3）：当前页面 / 模式属于哪个场景，以及场景清单 */
+        currentScene,
+        SCENES: SCENE_IDS.map(id => ({ id, label: SCENE_LABELS[id] })),
+        getPluginScenes(pluginId) {
+            const plugin = getPlugins().find(item => item.id === pluginId);
+            return plugin ? getPluginScenes(plugin) : [];
+        },
+        isPluginActiveInScene(pluginId, scene) {
+            const plugin = getPlugins().find(item => item.id === pluginId);
+            if (!plugin || !plugin.enabled) return false;
+            if (getMissingPermissions(plugin).length) return false;
+            return getPluginScenes(plugin).includes(scene || currentScene());
+        }
     };
 
         /**
@@ -15858,6 +15975,10 @@
 
     function initPluginUi() {
         loadImportedPluginCode();
+        // 主站切换模式（角色聊天 ↔ 自由对话）时按场景重新激活插件
+        window.addEventListener('mysw-scene-change', () => {
+            try { applyPlugins(); } catch (e) { /* 忽略 */ }
+        });
         // 插件市场「一键导入」通道：市场页把源码发过来，这里弹确认后导入
         setupPluginInstallBridge();
         bindPluginSettings();
@@ -17055,6 +17176,23 @@ window.addEventListener('advancedfeatures:toggle', syncAdvancedFeatureVisibility
         body.zzz-theme .branch-close { background: rgba(255,255,255,.06); color: var(--zzz-muted,#8a8a92); }
         body.zzz-theme .branch-close:hover { background: rgba(224,59,42,.18); color: #ff8f8f; }
         body.zzz-theme #branch-manager-backdrop { background: rgba(0,0,0,.74); }
+        /* ---------- 绝区零·旧版：同样的面板规则，变量取旧版令牌 ---------- */
+        body.zzz-old-theme #branch-manager-panel { background: var(--zzz-shell,#0e0e10) !important;
+            border-color: var(--zzz-line,rgba(255,255,255,.12)) !important; color: var(--zzz-ink,#f5f5f7) !important;
+            border-radius: var(--zzz-r-panel,22px) !important; box-shadow: 0 24px 60px rgba(0,0,0,.8) !important; }
+        body.zzz-old-theme #branch-manager-panel > div:first-child { border-bottom-color: var(--zzz-line,rgba(255,255,255,.12)) !important; }
+        body.zzz-old-theme #branch-manager-panel h3 { color: var(--zzz-lime,#aed437) !important; }
+        body.zzz-old-theme #branch-tree-container > div { color: var(--zzz-muted,#8a8a92) !important; }
+        body.zzz-old-theme .branch-node { background: var(--zzz-panel,#121214); border-color: var(--zzz-line,rgba(255,255,255,.12)); border-radius: var(--zzz-r-card,26px); }
+        body.zzz-old-theme .branch-node:hover { background: var(--zzz-pill,#1d1d20); border-color: var(--zzz-line-2,rgba(255,255,255,.22)); }
+        body.zzz-old-theme .branch-node.active { background: rgba(174,212,55,.12); border-color: var(--zzz-lime,#aed437); }
+        body.zzz-old-theme .branch-name { color: var(--zzz-ink,#f5f5f7); }
+        body.zzz-old-theme .branch-node.active .branch-name { color: var(--zzz-lime,#aed437); }
+        body.zzz-old-theme .branch-meta, body.zzz-old-theme .branch-foot-hint { color: var(--zzz-muted,#8a8a92); }
+        body.zzz-old-theme .branch-foot { border-top-color: var(--zzz-line,rgba(255,255,255,.12)); }
+        body.zzz-old-theme .branch-close { background: rgba(255,255,255,.06); color: var(--zzz-muted,#8a8a92); }
+        body.zzz-old-theme .branch-close:hover { background: rgba(224,59,42,.18); color: #ff8f8f; }
+        body.zzz-old-theme #branch-manager-backdrop { background: rgba(0,0,0,.74); }
     `;
     document.head.appendChild(style);
     
@@ -17931,7 +18069,11 @@ function isPerfFixEnabled() {
             'body.zzz-theme .sh-menu { background: var(--zzz-panel,#121214); border-color: var(--zzz-line,rgba(255,255,255,.12)); color: var(--zzz-ink,#f5f5f7); box-shadow: 0 12px 28px rgba(0,0,0,.7); }',
             'body.zzz-theme .sh-head, body.zzz-theme .sh-empty, body.zzz-theme .sh-item i { color: var(--zzz-muted,#8a8a92); }',
             'body.zzz-theme .sh-clear { color: var(--zzz-lime,#aed437); }',
-            'body.zzz-theme .sh-item:hover { background: var(--zzz-pill,#1d1d20); }'
+            'body.zzz-theme .sh-item:hover { background: var(--zzz-pill,#1d1d20); }',
+            'body.zzz-old-theme .sh-menu { background: var(--zzz-panel,#121214); border-color: var(--zzz-line,rgba(255,255,255,.12)); color: var(--zzz-ink,#f5f5f7); box-shadow: 0 12px 28px rgba(0,0,0,.7); }',
+            'body.zzz-old-theme .sh-head, body.zzz-old-theme .sh-empty, body.zzz-old-theme .sh-item i { color: var(--zzz-muted,#8a8a92); }',
+            'body.zzz-old-theme .sh-clear { color: var(--zzz-lime,#aed437); }',
+            'body.zzz-old-theme .sh-item:hover { background: var(--zzz-pill,#1d1d20); }'
         ].join('\n');
         document.head.appendChild(style);
     }

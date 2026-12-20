@@ -20,7 +20,7 @@
 <script type="application/ld+json">
 [{"@context":"https://schema.org","@type":"WebPage","name":"MySW 插件市场","inLanguage":"zh-CN","url":"https://mysw-yg.pages.dev/plugin-marketplace.html","dateModified":"2026-10-18"}]
 </script>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https:; object-src 'none'; base-uri 'self'; form-action 'self'">
 <script>
 /* 毛玻璃开关：市场页是独立打开的标签页，必须自己读一次设置，
    否则主站关了毛玻璃、这里仍旧一片模糊。 */
@@ -97,6 +97,19 @@ body.sr-theme.sr-dark-theme {
     background-image: none;
 }
 body.zzz-theme {
+    --bg-primary: #0a0a0a; --bg-secondary: #0e0e0e; --bg-tertiary: #141414; --bg-card: #141414;
+    --text-primary: #f5f5f5; --text-secondary: #c2c2c2; --text-muted: #808080;
+    --accent-gold: #ffea00; --accent-gold-rgb: 255, 234, 0;
+    --accent-blue: #008bff; --accent-green: #91bc00;
+    --border-color: rgba(255, 255, 255, .12); --border-soft: rgba(255, 255, 255, .22);
+    --shadow-md: 0 10px 28px rgba(0, 0, 0, .65); --shadow-lg: 0 24px 60px rgba(0, 0, 0, .8);
+    background-image:
+        radial-gradient(ellipse 46% 40% at 84% 12%, rgba(0, 139, 255, .18), transparent 68%),
+        radial-gradient(ellipse 40% 44% at 12% 84%, rgba(145, 188, 0, .14), transparent 70%),
+        repeating-linear-gradient(40deg, transparent 0 5px, rgba(255, 255, 255, .05) 5px 10px);
+    background-attachment: fixed;
+}
+body.zzz-old-theme {
     --bg-primary: #0a0a0b; --bg-secondary: #0e0e10; --bg-tertiary: #121214; --bg-card: #121214;
     --text-primary: #f5f5f7; --text-secondary: #c8c8ce; --text-muted: #8a8a92;
     --accent-gold: #aed437; --accent-gold-rgb: 174, 212, 55;
@@ -600,6 +613,20 @@ a:hover { color: var(--accent-gold); }
 
 .btn-primary:active { transform: translateY(0); filter: brightness(.98); }
 
+/* 绝区零：主按钮统一成荧光黄绿渐变块 + 黑字 + 双层描边 */
+body.zzz-theme .btn-primary {
+    background: linear-gradient(135deg, #ffea00, #91bc00);
+    border: 1px solid #000;
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, .45), inset 0 0 0 2px rgba(0, 0, 0, .45);
+    color: #0a0a0a;
+    font-weight: 800;
+}
+body.zzz-theme .btn-primary:hover {
+    box-shadow: inset 0 1px 2px rgba(255, 255, 255, .45), inset 0 0 0 2px rgba(0, 0, 0, .45);
+    filter: brightness(1.08);
+    transform: none;
+}
+
 .btn-ghost {
     flex: 0 0 auto;
     background: transparent;
@@ -962,6 +989,47 @@ body.light-theme.sr-theme { background-color: #ebe8e2; background-image: none; }
 .light-theme .pc-import-status.info, .light-theme .search-box input::placeholder { color: var(--text-secondary); }
 .light-theme .tag.gold { color: #70501e; }
 :focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 2px; }
+
+/* ---------------- 绝区零收尾：把写死的深蓝灰 / 暖金渐变换成中性黑灰 + 荧光黄绿 ---------------- */
+body.zzz-theme .topbar {
+    background: rgba(10, 10, 10, .94);
+    border-bottom-color: var(--border-color);
+}
+body.zzz-theme .hero h1 .grad {
+    background: linear-gradient(100deg, #ffea00, #d9e600 45%, #91bc00);
+    -webkit-background-clip: text;
+    background-clip: text;
+}
+body.zzz-theme .plugin-card {
+    background: #141414;
+    border: 1px solid #000;
+    border-radius: 20px 20px 4px 20px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 10px 28px rgba(0, 0, 0, .65);
+}
+@media (hover: hover) and (pointer: fine) {
+    body.zzz-theme .plugin-card:hover {
+        border-color: rgba(255, 234, 0, .55);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), 0 18px 38px rgba(0, 0, 0, .55);
+    }
+}
+body.zzz-theme .plugin-card:focus-within { border-color: rgba(255, 234, 0, .55); }
+body.zzz-theme .search-box input {
+    background: #1c1c1c;
+    border-color: rgba(255, 255, 255, .22);
+}
+body.zzz-theme .search-box input:focus {
+    border-color: rgba(255, 234, 0, .55);
+    box-shadow: 0 0 0 3px rgba(255, 234, 0, .12);
+}
+body.zzz-theme .modal {
+    background: #141414;
+    border: 1px solid #000;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14), 0 24px 60px rgba(0, 0, 0, .8);
+}
+body.zzz-theme .modal-body pre { background: #0c0c0c; color: #c2c2c2; }
+body.zzz-theme kbd { background: #1c1c1c; border-color: #3a3a3a; color: #ffea00; }
+body.zzz-theme .step-list li b { color: #f5f5f5; }
+body.zzz-theme .toast, body.zzz-theme .guide { background: #141414; }
 </style>
 <script src="i18n.js"></script><script src="ad-lab.js" defer></script>
 <!-- 自定义选中文本配色（设置 → 界面外观）：全站同一份配色 -->
@@ -969,8 +1037,16 @@ body.light-theme.sr-theme { background-color: #ebe8e2; background-image: none; }
 <link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
 </head>
 <body>
-<script>/* 主题引导：插件市场是独立页，按 themeMode 挂 body 类名，与主站一致。 */
-(function(){try{var m=localStorage.getItem('themeMode')||'dark';var b=document.body;b.classList.toggle('light-theme',m==='light'||m==='sr');b.classList.toggle('sr-theme',m==='sr'||m==='sr-dark');b.classList.toggle('sr-dark-theme',m==='sr-dark');b.classList.toggle('zzz-theme',m==='zzz');document.documentElement.setAttribute('data-theme-mode',m);}catch(e){}})();</script>
+<script src="theme-store.js"></script>
+<script>
+(function () {
+    function applyTheme() {
+        try { window.MySWThemes && window.MySWThemes.applyToBody(); } catch (e) {}
+    }
+    if (document.body) applyTheme();
+    else document.addEventListener('DOMContentLoaded', applyTheme, { once: true });
+})();
+</script>
 
 <!-- ============ 顶栏 ============ -->
 <header class="topbar">
@@ -1607,6 +1683,7 @@ body.light-theme.sr-theme { background-color: #ebe8e2; background-image: none; }
             <li>带参数的插件（虚假记忆 / AI 角色性转 / 和AI玩跳一跳 / 角色一致性守卫 / 去AI味 / 提示词体检 / 设定速记本 / 回复长度限幅 / 快捷短语板）可在插件设置里调整参数。</li>
             <li>「和AI玩跳一跳」需要 <b>useApi</b> 权限才能让 AI 帮你跳，关掉它仍可手动玩；「提示词体检」「设定速记本」「快捷短语板」需要 <b>useDom</b> 权限才能挂悬浮按钮。</li>
             <li>只改提示词的三个插件（角色一致性守卫 / 去AI味 / 回复长度限幅）<b>不需要任何权限</b>，装上打开开关就生效。</li>
+            <li><b>生效场景</b>：插件卡片上有「生效场景」勾选框，可以选在主站聊天、自由对话、论坛、使用文档、角色市场、插件市场或 Code 工作台生效。默认只勾主站聊天；想在论坛或自由对话里用，把对应场景勾上即可（界面类插件还需要打开「添加按钮 / 面板」或「直接修改页面」权限）。</li>
         </ol>
     </section>
 
@@ -4081,6 +4158,7 @@ MySWPlugins.register({
 </script>
 
 <script src="dialog-focus.js"></script>
+<script src="plugin-host.js"></script>
 <script src="modal-resize.js"></script>
 <script>
 /* —— 插件市场「查看源码」弹窗拉板：底部拉杆调高、右下角调宽+高，双击恢复，大小记住 —— */

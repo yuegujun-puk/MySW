@@ -8,37 +8,23 @@
 <title>AI 生图工作室 · My SW</title>
 <link rel="icon" type="image/png" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css">
+<script src="theme-store.js"></script>
 <script>
 /* 主题预置：与主站同一套 themeMode，首屏前挂好 body 类名，避免先闪一下深色。 */
 (function () {
     function applyTheme() {
         try {
-            var m = localStorage.getItem('themeMode') || 'dark';
-            var b = document.body;
-            var custom = null;
-            if (m === 'custom') {
-                try { custom = JSON.parse(localStorage.getItem('myCustomTheme') || 'null'); } catch (e) {}
-                b.classList.add('custom-theme');
-                if (custom && custom.base === 'light') b.classList.add('light-theme');
-                var vars = (custom && custom.vars) || {};
-                var safe = function (v) { return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : ''; };
-                var map = ['bgPrimary','bgSecondary','bgTertiary','bgSidebar','textPrimary','textSecondary','textMuted','borderColor','accent'];
-                var names = ['--bg-primary','--bg-secondary','--bg-tertiary','--bg-sidebar','--text-primary','--text-secondary','--text-muted','--border-color','--accent-gold'];
-                map.forEach(function (k, i) { var val = safe(vars[k]); if (val) document.documentElement.style.setProperty(names[i], val); });
+            var t = window.MySWThemes ? window.MySWThemes.applyToBody() : null;
+            if (t) {
+                // 自定义主题的强调色由 body.custom-theme 接管，清掉 html 上可能残留的全局色
+                document.documentElement.style.removeProperty('--accent-gold');
+            } else {
+                try {
+                    var accent = localStorage.getItem('accentColor') || '';
+                    if (/^#[0-9a-f]{6}$/i.test(accent)) document.documentElement.style.setProperty('--accent-gold', accent);
+                    else document.documentElement.style.removeProperty('--accent-gold');
+                } catch (e) {}
             }
-            b.classList.toggle('light-theme', m === 'light' || m === 'sr' || m === 'ds');
-            b.classList.toggle('sr-theme', m === 'sr' || m === 'sr-dark');
-            b.classList.toggle('sr-dark-theme', m === 'sr-dark');
-            b.classList.toggle('zzz-theme', m === 'zzz');
-            b.classList.toggle('wuwa-theme', m === 'wuwa');
-            b.classList.toggle('ds-theme', m === 'ds' || m === 'ds-dark');
-            b.classList.toggle('ds-dark-theme', m === 'ds-dark');
-            b.classList.toggle('custom-theme', m === 'custom');
-            try {
-                var accent = localStorage.getItem('accentColor') || '';
-                if (/^#[0-9a-f]{6}$/i.test(accent)) document.documentElement.style.setProperty('--accent-gold', accent);
-            } catch (e) {}
-            document.documentElement.setAttribute('data-theme-mode', m);
         } catch (e) {}
     }
     document.addEventListener('DOMContentLoaded', applyTheme, { once: true });
@@ -47,6 +33,7 @@
 <link rel="stylesheet" href="mysw-core.css">
 <link rel="stylesheet" href="sr-theme.css">
 <link rel="stylesheet" href="zzz-theme.css">
+<link rel="stylesheet" href="zzz-old-theme.css">
 <link rel="stylesheet" href="wuwa-theme.css">
 <link rel="stylesheet" href="ds-theme.css">
 <style>
