@@ -3598,6 +3598,9 @@ ${dialogueText}`;
                 bubbleWidthPercentInput.value = settings.bubbleWidthPercent !== undefined ? settings.bubbleWidthPercent : 85;
                 bubbleWidthSlider.value = settings.bubbleWidthPercent !== undefined ? settings.bubbleWidthPercent : 85;
                 enableMessageSegmentationCheckbox.checked = settings.enableMessageSegmentation !== undefined ? settings.enableMessageSegmentation : false;
+                if (messageSegmentationModeSelect) messageSegmentationModeSelect.value = settings.messageSegmentationMode === 'ai' ? 'ai' : 'system';
+                if (messageSegmentationModelInput) messageSegmentationModelInput.value = settings.messageSegmentationModel || '';
+                try { syncSegmentationOptionsUI(); } catch (e) { /* 控件还没挂好时忽略 */ }
                 if (enableCompatibilityModeCheckbox) enableCompatibilityModeCheckbox.checked = settings.enableCompatibilityMode === true;
                 if (enableMysteryModeCheckbox) enableMysteryModeCheckbox.checked = settings.enableMysteryMode === true;
                 // 动效等级：老用户没有这个字段时按 standard 兜底
@@ -3722,6 +3725,13 @@ ${dialogueText}`;
                 // 同上；额外限住上限 100（滑杆最大值就是 100，手输却可能超出）
                 bubbleWidthPercent: Math.min(100, parsePositiveIntegerInput(bubbleWidthPercentInput, 85)),
                 enableMessageSegmentation: enableMessageSegmentationCheckbox.checked,
+                // 分段方式：system = 按标点/段落规则本地切；ai = 让模型判断在哪断开
+                messageSegmentationMode: (() => {
+                    const el = messageSegmentationModeSelect || document.getElementById('message-segmentation-mode');
+                    return el && el.value === 'ai' ? 'ai' : 'system';
+                })(),
+                // AI 分段用的模型：留空 = 用当前对话模型
+                messageSegmentationModel: String((messageSegmentationModelInput || document.getElementById('message-segmentation-model'))?.value || '').trim().slice(0, 120),
                 enableCompatibilityMode: enableCompatibilityModeCheckbox?.checked === true,
                 enableMysteryMode: enableMysteryModeCheckbox?.checked === true,
                 motionLevel: (() => {
@@ -3928,6 +3938,8 @@ ${dialogueText}`;
                 disableThinkingMode: false,
                 bubbleWidthPercent: 85,
                 enableMessageSegmentation: false,
+                messageSegmentationMode: 'system',
+                messageSegmentationModel: '',
                 enableCompatibilityMode: false,
                 enableMysteryMode: false,
                 motionLevel: 'standard',
@@ -8470,6 +8482,21 @@ ${dialogueText}`;
         const bubbleRadiusSlider = document.getElementById('bubble-radius-slider');
         const bubbleRadiusValue = document.getElementById('bubble-radius-value');
         const enableMessageSegmentationCheckbox = document.getElementById('enable-message-segmentation');
+        const messageSegmentationModeSelect = document.getElementById('message-segmentation-mode');
+        const messageSegmentationModelInput = document.getElementById('message-segmentation-model');
+        const messageSegmentationOptions = document.getElementById('message-segmentation-options');
+        const messageSegmentationAiRow = document.getElementById('message-segmentation-ai-row');
+        // 分段开关关着就收起下面的细项；选了系统分段就收起「AI 分段模型」
+        function syncSegmentationOptionsUI() {
+            if (messageSegmentationOptions) messageSegmentationOptions.hidden = !enableMessageSegmentationCheckbox?.checked;
+            const isAi = (messageSegmentationModeSelect?.value || 'system') === 'ai';
+            if (messageSegmentationAiRow) messageSegmentationAiRow.hidden = !isAi;
+        }
+        enableMessageSegmentationCheckbox?.addEventListener('change', syncSegmentationOptionsUI);
+        messageSegmentationModeSelect?.addEventListener('change', syncSegmentationOptionsUI);
+        // 首次进页面时 localStorage 里可能还没有设置，loadChatSettings 会整段跳过，
+        // 这里补一次初始同步，避免细项和「AI 分段模型」一开始就摊开着
+        try { syncSegmentationOptionsUI(); } catch (e) { }
         const enableDisplayLimitCheckbox = document.getElementById('enable-display-limit');
         const displayLimitRoundsInput = document.getElementById('display-limit-rounds');
         const hideMultiThreadStatusCheckbox = document.getElementById('hide-multi-thread-status');
@@ -13028,6 +13055,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                 renderMessagesSimple(messages, friend, friendId);
                 restoreChatScroll(scrollState.scrollPosition || 0, Boolean(scrollState.shouldStayAtBottom));
                 if (chatSearchInput?.value) updateChatSearch();
+                try { maybeAutoSegmentLatest(friendId); } catch (e) { /* AI 分段失败不影响渲染 */ }
                 return;
             }
 
@@ -13039,6 +13067,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             // 贴底由 renderMessagesVirtual 收尾贴底，非贴底由 vsMeasureAndReconcile 锚点补偿。
             renderMessagesVirtual(messages, friend, friendId);
             if (chatSearchInput?.value) updateChatSearch();
+            try { maybeAutoSegmentLatest(friendId); } catch (e) { /* AI 分段失败不影响渲染 */ }
         }
 
         /**
@@ -13893,6 +13922,439 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
         }
 
 
+        /* ============================================================
+           消息分段：系统分段 / AI 分段 / 手动分段
+           ------------------------------------------------------------
+           · 系统分段：splitMessageByPunctuation，本地规则，随改随算（不落盘）
+           · AI 分段：只把「这一条」消息正文单独发给模型，让它给出断点；
+             结果存在 message.aiSegments 上，不写进对话上下文，也不改原文
+           · 手动分段：用户在分段编辑器里自己拆 / 合，存在 message.userSegments
+           优先级：手动 > （AI 模式下）AI > 系统规则。
+           结果跟着消息对象存，所以关掉分段再打开、刷新页面、切走再切回来都还在。
+           ============================================================ */
+        const SEG_AI_SYSTEM_PROMPT = [
+            '你是聊天消息的分段助手。用户会给你「一条」聊天回复的原文，请把它拆成几条适合依次发送的短消息。',
+            '要求：',
+            '1. 只在自然的语义停顿处断开：段落之间、话锋转折、动作描写与台词之间；连续短句可以并成一段。',
+            '2. 一个字都不要改：不要增删改标点，不要改写、翻译、总结，不要补全。',
+            '3. 每段尽量 15~80 字，别切得太碎（不要把一句话拆开），也别整段原样返回（除非它本来就短到不用分）。',
+            '4. 代码块、Markdown 表格、列表保持完整，不要从中间切断。',
+            '5. 只输出一个 JSON 字符串数组，例如 ["第一段","第二段"]；不要 markdown 代码块，不要解释。'
+        ].join('\n');
+
+        function getSegmentationMode() {
+            try {
+                const s = getChatSettings();
+                return s && s.messageSegmentationMode === 'ai' ? 'ai' : 'system';
+            } catch (e) { return 'system'; }
+        }
+
+        /* AI 分段用的 API 配置：模型栏留空就用当前对话模型 */
+        function getSegmentationApiSettings() {
+            let base = null;
+            try { base = typeof getMainApiSettings === 'function' ? getMainApiSettings() : null; } catch (e) { base = null; }
+            if (!base || !base.apiUrl) return null;
+            try {
+                if (typeof ApiModule === 'undefined' || typeof ApiModule.hasUsableApiCredential !== 'function') return null;
+                if (!ApiModule.hasUsableApiCredential(base.apiUrl, base.apiKey)) return null;
+            } catch (e) { return null; }
+            const settings = Object.assign({}, base);
+            const override = String(getChatSettings().messageSegmentationModel || '').trim();
+            if (override) settings.modelName = override;
+            if (!settings.modelName) return null;
+            return settings;
+        }
+
+        const segTextNormalize = s => String(s || '').replace(/\s+/g, '');
+        function segTextHash(s) {
+            const text = String(s || '');
+            let h = 5381;
+            for (let i = 0; i < text.length; i++) h = ((h * 33) ^ text.charCodeAt(i)) >>> 0;
+            return h.toString(36) + ':' + text.length;
+        }
+
+        /* 模型返回的 JSON 数组 → 按「非空白字符数」把断点映射回原文：
+           原文里的换行 / 空格不会因为模型重排而丢掉。
+           只要有一个字符对不上（模型改了原文）就返回 null，调用方退回系统分段。 */
+        function parseAiSegmentList(raw, original) {
+            const src = String(original || '');
+            const total = segTextNormalize(src).length;
+            if (total < 2) return null;
+            let text = String(raw || '').trim();
+            text = text.replace(/<think(?:ing)?[\s\S]*?<\/think(?:ing)?>/gi, '').trim();
+            const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/i);
+            if (fence) text = fence[1].trim();
+            const start = text.indexOf('[');
+            const end = text.lastIndexOf(']');
+            if (start < 0 || end <= start) return null;
+            let arr;
+            try { arr = JSON.parse(text.slice(start, end + 1)); } catch (e) { return null; }
+            if (!Array.isArray(arr)) return null;
+            const list = arr.map(item => typeof item === 'string' ? item.trim() : '').filter(Boolean);
+            if (list.length < 1 || list.length > 40) return null;
+            const lens = list.map(item => segTextNormalize(item).length);
+            if (lens.some(n => n === 0)) return null;
+            if (lens.reduce((a, b) => a + b, 0) !== total) return null;
+
+            const cuts = [];
+            let acc = 0;
+            for (let i = 0; i < lens.length - 1; i++) { acc += lens[i]; cuts.push(acc); }
+            const out = [];
+            let seen = 0, startIdx = 0, ci = 0;
+            for (let i = 0; i < src.length && ci < cuts.length; i++) {
+                if (!/\s/.test(src[i])) seen++;
+                if (seen === cuts[ci]) {
+                    let cut = i + 1;
+                    while (cut < src.length && /\s/.test(src[cut])) cut++;
+                    const piece = src.slice(startIdx, cut).trim();
+                    if (piece) out.push(piece);
+                    startIdx = cut;
+                    ci++;
+                    i = cut - 1;
+                }
+            }
+            const tail = src.slice(startIdx).trim();
+            if (tail) out.push(tail);
+            if (!out.length) return null;
+            if (segTextNormalize(out.join('')) !== segTextNormalize(src)) return null;
+            return out;
+        }
+
+        const SEG_PENDING = new Set();
+        const SEG_FAILED = new Set();
+        let SEG_API_WARNED = false;
+
+        function segKey(friendId, threadId, msg) {
+            return `${friendId}::${threadId}::${msg && (msg.id != null ? msg.id : msg.timestamp)}`;
+        }
+
+        function findThreadById(friendId, threadId) {
+            const fd = threadManager[friendId];
+            if (!fd || !Array.isArray(fd.threads)) return null;
+            return fd.threads.find(t => String(t.id) === String(threadId)) || null;
+        }
+
+        /* 让 AI 给一条消息分段。
+           opts.force：忽略之前的失败记录重试；opts.manual：用户手动触发（失败会弹提示）。 */
+        async function requestAiSegments(friendId, threadId, msg, opts = {}) {
+            if (!msg || msg.role !== 'other' || (msg.type && msg.type !== 'text')) return { ok: false, reason: 'unsupported' };
+            const text = getDisplayableAiText(String(msg.content || ''), getChatSettings());
+            if (!text.trim()) return { ok: false, reason: 'empty' };
+            if (/\[\s*sticker\s*:/i.test(text)) return { ok: false, reason: 'sticker' };   // 带表情包占位符的走原有流程
+            const key = segKey(friendId, threadId, msg);
+            if (SEG_PENDING.has(key)) return { ok: false, reason: 'pending' };
+            if (!opts.force && SEG_FAILED.has(key)) return { ok: false, reason: 'failed' };
+            const settings = getSegmentationApiSettings();
+            if (!settings) {
+                SEG_FAILED.add(key);
+                if (!SEG_API_WARNED || opts.manual) {
+                    SEG_API_WARNED = true;
+                    showToast('AI 分段用不了：先在「设置 → AI 配置」填好 API 地址和 Key（模型留空就用当前对话模型）', 'ri-key-2-line');
+                }
+                return { ok: false, reason: 'no-api' };
+            }
+            SEG_PENDING.add(key);
+            try {
+                const raw = await ApiModule.requestSmallTask(settings, SEG_AI_SYSTEM_PROMPT, text, {
+                    maxTokens: 1200,
+                    temperature: 0.2,
+                    label: '消息分段'
+                });
+                const list = parseAiSegmentList(raw, text);
+                if (!list) throw new Error('模型返回的分段对不上原文（可能改写了内容），已退回系统分段');
+                msg.aiSegments = list;
+                msg.aiSegmentsHash = segTextHash(text);
+                msg.aiSegmentModel = settings.modelName || '';
+                msg.aiSegmentedAt = Date.now();
+                SEG_FAILED.delete(key);
+                try { saveThreadManager(); } catch (e) { }
+                if (typeof currentFriendId !== 'undefined' && friendId === currentFriendId) {
+                    const cur = threadManager[friendId] && threadManager[friendId].currentThreadId;
+                    if (String(cur) === String(threadId)) {
+                        try { renderMessages(friendId, { preserveScroll: true }); } catch (e) { }
+                    }
+                }
+                return { ok: true, segments: list };
+            } catch (e) {
+                SEG_FAILED.add(key);
+                const message = String(e && e.message || e || '未知错误');
+                if (opts.manual) showToast('AI 分段失败：' + message, 'ri-error-warning-line');
+                return { ok: false, error: message };
+            } finally {
+                SEG_PENDING.delete(key);
+            }
+        }
+
+        /* 自动分段只针对「最新一条还没分过的 AI 文字消息」：
+           不翻旧账、不把整段对话发出去，也不会连发好几个请求。 */
+        function maybeAutoSegmentLatest(friendId, threadId) {
+            try {
+                const chatSettings = getChatSettings();
+                if (!chatSettings.enableMessageSegmentation) return;
+                if (getSegmentationMode() !== 'ai') return;
+                if (window.CodeMode && window.CodeMode.isEnabled && window.CodeMode.isEnabled()) return;
+                if (SWIPE_SINGLE_MODE) return;
+                const fid = friendId || (typeof currentFriendId !== 'undefined' ? currentFriendId : null);
+                if (!fid) return;
+                if (typeof isGroupChat === 'function' && isGroupChat(fid)) return;   // 群聊先不自动分
+                const fd = threadManager[fid];
+                if (!fd || !Array.isArray(fd.threads)) return;
+                const tid = threadId != null ? threadId : fd.currentThreadId;
+                const thread = findThreadById(fid, tid);
+                if (!thread || !Array.isArray(thread.messages)) return;
+                for (let i = thread.messages.length - 1; i >= 0; i--) {
+                    const m = thread.messages[i];
+                    if (!m || m.role !== 'other' || (m.type && m.type !== 'text')) continue;
+                    const text = getDisplayableAiText(String(m.content || ''), chatSettings);
+                    if (!text.trim()) continue;
+                    // 用户手动分过 / 已经 AI 分过：这条就是最新的，到此为止
+                    if (Array.isArray(m.userSegments) && m.userSegments.length) return;
+                    if (Array.isArray(m.aiSegments) && m.aiSegments.length && m.aiSegmentsHash === segTextHash(text)) return;
+                    if (/\[\s*sticker\s*:/i.test(text)) return;
+                    requestAiSegments(fid, thread.id, m);
+                    return;
+                }
+            } catch (e) { /* 自动分段失败不该影响聊天 */ }
+        }
+
+        /* 渲染时取这条消息该用的分段：手动 > AI（AI 模式下）> 返回 null 走系统规则 */
+        function getStoredSegmentsForRender(msg, text) {
+            if (!msg || typeof msg !== 'object') return null;
+            const hash = segTextHash(text);
+            const clean = list => Array.isArray(list) ? list.filter(s => typeof s === 'string' && s.trim()) : null;
+            const user = clean(msg.userSegments);
+            if (user && user.length && (!msg.userSegmentsHash || msg.userSegmentsHash === hash)) return user;
+            if (getSegmentationMode() === 'ai') {
+                const ai = clean(msg.aiSegments);
+                if (ai && ai.length && msg.aiSegmentsHash === hash) return ai;
+            }
+            return null;
+        }
+
+        /* ---------------- 手动分段编辑器 ---------------- */
+        let segEditorEl = null;
+
+        function ensureSegStyle() {
+            if (document.getElementById('seg-editor-style')) return;
+            const st = document.createElement('style');
+            st.id = 'seg-editor-style';
+            st.textContent = [
+                '.seg-list{display:flex;flex-direction:column;gap:8px}',
+                '.seg-item{display:flex;gap:8px;align-items:stretch;border:1px solid rgba(255,255,255,.1);border-radius:10px;padding:8px;background:#1b1e25}',
+                '.seg-item textarea{flex:1;min-width:0;min-height:56px;resize:vertical;padding:8px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.1);background:#14171c;color:#e9ecf4;font-size:.82rem;line-height:1.65;font-family:inherit;box-sizing:border-box}',
+                '.seg-ops{display:flex;flex-direction:column;gap:5px;flex:0 0 auto}',
+                '.seg-ops button{border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:#c9cfda;border-radius:7px;padding:4px 8px;font-size:.72rem;cursor:pointer;white-space:nowrap}',
+                '.seg-ops button:hover{background:rgba(255,255,255,.12);color:#fff}',
+                '.seg-ops button:disabled{opacity:.4;cursor:default}',
+                '.seg-ops button.danger:hover{background:rgba(224,92,92,.2);border-color:rgba(224,92,92,.5);color:#ff9a9a}'
+            ].join('\n');
+            document.head.appendChild(st);
+        }
+
+        function openSegmentEditor(messageId) {
+            const found = findMessageById(messageId);
+            if (!found) return;
+            const msg = found.message;
+            if (!msg || msg.role !== 'other' || (msg.type && msg.type !== 'text')) {
+                showToast('只有 AI 的文字消息能分段', 'ri-information-line');
+                return;
+            }
+            ensureTciStyle();
+            ensureSegStyle();
+            const friendId = currentFriendId;
+            const thread = found.thread;
+            const chatSettings = getChatSettings();
+            const text = getDisplayableAiText(String(msg.content || ''), chatSettings);
+            if (!text.trim()) return;
+            if (segEditorEl) { segEditorEl.remove(); segEditorEl = null; }
+
+            const stored = getStoredSegmentsForRender(msg, text);
+            const current = (stored && stored.length ? stored : splitMessageByPunctuation(text)).slice();
+            if (!current.length) current.push(text);
+
+            const overlay = document.createElement('div');
+            overlay.className = 'tci-ovl';
+            overlay.id = 'seg-editor';
+            overlay.innerHTML = `
+                <div class="tci-box" role="dialog" aria-modal="true" aria-label="消息分段" style="width:min(720px,100%);">
+                    <div class="tci-head">
+                        <h3><i class="ri-scissors-cut-line"></i> 消息分段</h3>
+                        <button type="button" data-close aria-label="关闭">✕</button>
+                    </div>
+                    <div class="tci-body">
+                        <p class="tci-tip">把这条回复拆成几条气泡。每段都能单独改字；把光标放到某段里点「在此拆开」就能一分为二，点「并入下一段」把两段接回去。保存后这份分段会跟着消息存下来，关掉分段功能再打开也还在。</p>
+                        <div class="seg-list" id="seg-list"></div>
+                        <div class="tci-row" style="margin-top:10px;">
+                            <button type="button" class="tci-btn" id="seg-add">＋ 加一段</button>
+                            <button type="button" class="tci-btn" id="seg-ai"><i class="ri-magic-line"></i> 让 AI 帮我分</button>
+                            <button type="button" class="tci-btn" id="seg-system">按系统规则重排</button>
+                            <button type="button" class="tci-btn" id="seg-reset" hidden>清除手动分段</button>
+                        </div>
+                        <div class="tci-status" id="seg-status"></div>
+                    </div>
+                    <div class="tci-foot">
+                        <span class="sp"></span>
+                        <button type="button" class="tci-btn" data-close>取消</button>
+                        <button type="button" class="tci-btn primary" id="seg-save">保存分段</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(overlay);
+            segEditorEl = overlay;
+
+            const listEl = overlay.querySelector('#seg-list');
+            const statusEl = overlay.querySelector('#seg-status');
+            const setStatus = (message, ok) => {
+                statusEl.className = 'tci-status' + (ok === true ? ' ok' : (ok === false ? ' err' : ''));
+                statusEl.textContent = message || '';
+            };
+            if (Array.isArray(msg.userSegments) && msg.userSegments.length) {
+                overlay.querySelector('#seg-reset').hidden = false;
+            }
+
+            const renderList = () => {
+                listEl.innerHTML = '';
+                current.forEach((segText, i) => {
+                    const row = document.createElement('div');
+                    row.className = 'seg-item';
+                    const ta = document.createElement('textarea');
+                    ta.value = segText;
+                    ta.rows = 2;
+                    ta.spellcheck = false;
+                    ta.addEventListener('input', () => { current[i] = ta.value; });
+                    const ops = document.createElement('div');
+                    ops.className = 'seg-ops';
+
+                    const splitBtn = document.createElement('button');
+                    splitBtn.type = 'button';
+                    splitBtn.textContent = '在此拆开';
+                    splitBtn.title = '把光标放到要断开的位置，再点这里';
+                    splitBtn.addEventListener('click', () => {
+                        const value = ta.value;
+                        const pos = ta.selectionStart;
+                        if (!(pos > 0 && pos < value.length)) { setStatus('先把光标放到这一段中间要断开的位置'); return; }
+                        const left = value.slice(0, pos).trim();
+                        const right = value.slice(pos).trim();
+                        if (!left || !right) { setStatus('这个位置拆不开（一边是空的）'); return; }
+                        current.splice(i, 1, left, right);
+                        setStatus('');
+                        renderList();
+                    });
+
+                    const mergeBtn = document.createElement('button');
+                    mergeBtn.type = 'button';
+                    mergeBtn.textContent = '并入下一段';
+                    mergeBtn.disabled = i === current.length - 1;
+                    mergeBtn.addEventListener('click', () => {
+                        if (i >= current.length - 1) return;
+                        current.splice(i, 2, joinMessageSegments(String(current[i] || '').trim(), String(current[i + 1] || '').trim()));
+                        setStatus('');
+                        renderList();
+                    });
+
+                    const delBtn = document.createElement('button');
+                    delBtn.type = 'button';
+                    delBtn.className = 'danger';
+                    delBtn.textContent = '删除';
+                    delBtn.addEventListener('click', () => {
+                        if (current.length <= 1) { setStatus('至少留一段'); return; }
+                        current.splice(i, 1);
+                        setStatus('');
+                        renderList();
+                    });
+
+                    ops.append(splitBtn, mergeBtn, delBtn);
+                    row.append(ta, ops);
+                    listEl.appendChild(row);
+                });
+            };
+            renderList();
+
+            const close = () => {
+                overlay.remove();
+                if (segEditorEl === overlay) segEditorEl = null;
+                document.removeEventListener('keydown', onEsc, true);
+            };
+            const onEsc = (e) => {
+                if (e.key !== 'Escape') return;
+                e.preventDefault();
+                e.stopPropagation();
+                close();
+            };
+            document.addEventListener('keydown', onEsc, true);
+            overlay.addEventListener('click', (e) => {
+                if (e.target === overlay || e.target.closest('[data-close]')) close();
+            });
+
+            overlay.querySelector('#seg-add').addEventListener('click', () => {
+                current.push('');
+                renderList();
+                const areas = listEl.querySelectorAll('textarea');
+                const last = areas[areas.length - 1];
+                if (last) last.focus();
+            });
+
+            overlay.querySelector('#seg-system').addEventListener('click', () => {
+                const sys = splitMessageByPunctuation(text);
+                current.length = 0;
+                current.push(...(sys.length ? sys : [text]));
+                renderList();
+                setStatus('已按系统规则重排。点「保存分段」才会生效', true);
+            });
+
+            overlay.querySelector('#seg-ai').addEventListener('click', async (e) => {
+                const btn = e.currentTarget;
+                const old = btn.innerHTML;
+                btn.disabled = true;
+                btn.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> 正在分…';
+                setStatus('正在让模型给这一条消息分段（只发这一条，不带聊天上下文）');
+                try {
+                    const res = await requestAiSegments(friendId, thread.id, msg, { force: true, manual: true });
+                    if (res.ok && Array.isArray(res.segments)) {
+                        current.length = 0;
+                        current.push(...res.segments);
+                        renderList();
+                        setStatus('AI 分好了。可以再手改，点「保存分段」后以你的版本为准', true);
+                    } else if (res && res.error) {
+                        setStatus('AI 分段失败：' + res.error, false);
+                    } else if (res && res.reason === 'sticker') {
+                        setStatus('这条消息带表情包占位符，不走 AI 分段', false);
+                    }
+                } finally {
+                    btn.disabled = false;
+                    btn.innerHTML = old;
+                }
+            });
+
+            overlay.querySelector('#seg-reset').addEventListener('click', () => {
+                delete msg.userSegments;
+                delete msg.userSegmentsHash;
+                delete msg.segmentUpdatedAt;
+                try { saveThreadManager(); } catch (err) { }
+                close();
+                try { renderMessages(currentFriendId, { preserveScroll: true }); } catch (err) { }
+                showToast('已清除手动分段，恢复自动分段', 'ri-arrow-go-back-line');
+            });
+
+            overlay.querySelector('#seg-save').addEventListener('click', () => {
+                const segs = current.map(s => String(s || '').trim()).filter(Boolean);
+                if (!segs.length) { setStatus('至少要有一段内容'); return; }
+                if (segs.length === 1 && segs[0] === text.trim()) {
+                    // 只有一段、和原文一模一样 = 没分段：清掉手动结果，回到自动
+                    delete msg.userSegments;
+                    delete msg.userSegmentsHash;
+                } else {
+                    msg.userSegments = segs;
+                    msg.userSegmentsHash = segTextHash(text);
+                    msg.segmentUpdatedAt = Date.now();
+                }
+                try { saveThreadManager(); } catch (err) { }
+                close();
+                try { renderMessages(currentFriendId, { preserveScroll: true }); } catch (err) { }
+                showToast('分段已保存', 'ri-check-line');
+            });
+        }
+
+
         // 聊天图片在当前页面内预览，避免点击后跳转到浏览器的图片页面。
         let previewScale = 1;
         let previewRotation = 0;
@@ -14300,9 +14762,13 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             if (type === 'text' && role === 'other' && typeof splitAiOutputWithStickers === 'function') {
                 const stickerList = typeof loadMyStickers === 'function' ? loadMyStickers() : [];
                 const parsed = splitAiOutputWithStickers(text, stickerList, enableSegmentation);
-                // 纯文本且无占位符 → 走旧路径（保留原有 splitMessageByPunctuation 分段）
+                // 纯文本且无占位符 → 优先用手动 / AI 存下来的分段，没有才按系统规则现算
                 if (parsed.length === 1 && parsed[0].type === 'text' && enableSegmentation) {
-                    segments = splitMessageByPunctuation(parsed[0].content).map(t => ({ kind: 'text', value: t }));
+                    const storedSegments = (typeof getStoredSegmentsForRender === 'function')
+                        ? getStoredSegmentsForRender(messageRef, parsed[0].content)
+                        : null;
+                    segments = (storedSegments && storedSegments.length ? storedSegments : splitMessageByPunctuation(parsed[0].content))
+                        .map(t => ({ kind: 'text', value: t }));
                 } else if (parsed.length === 1 && parsed[0].type === 'text') {
                     segments = [{ kind: 'text', value: parsed[0].content }];
                 } else {
@@ -14564,6 +15030,15 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                             regenerateAIResponse(msgDiv.dataset.messageId);
                         });
                         actionsDiv.appendChild(regenerateBtn);
+                    }
+                    if (role === 'other' && type === 'text' && enableSegmentation) {
+                        // 分段入口：手动拆 / 合，或让 AI 重分这一条（只在开了消息分段时出现）
+                        const segBtn = document.createElement('div');
+                        segBtn.className = 'regenerate-btn';
+                        segBtn.innerHTML = '<i class="ri-scissors-cut-line"></i>';
+                        segBtn.title = '编辑这条消息的分段（手动拆 / 合，或让 AI 分）';
+                        segBtn.addEventListener('click', () => openSegmentEditor(msgDiv.dataset.messageId));
+                        actionsDiv.appendChild(segBtn);
                     }
                     if (getFeatureToggles().showMessageTts && type === 'text') {
                         const ttsBtn = document.createElement('div');
@@ -29838,6 +30313,9 @@ ${stickerListText}
                 if (enableQwenModeCheckbox) enableQwenModeCheckbox.checked = false;
                 if (disableThinkingModeCheckbox) disableThinkingModeCheckbox.checked = false;
                 enableMessageSegmentationCheckbox.checked = false;
+                if (messageSegmentationModeSelect) messageSegmentationModeSelect.value = 'system';
+                if (messageSegmentationModelInput) messageSegmentationModelInput.value = '';
+                try { syncSegmentationOptionsUI(); } catch (e) { }
                 // 按需取餐（Beta）也回到「关 + 3 轮」
                 if (enableChatBuffetCheckbox) enableChatBuffetCheckbox.checked = false;
                 if (chatBuffetRoundsInput) chatBuffetRoundsInput.value = 3;
@@ -32354,6 +32832,14 @@ ${list}
                             });
                             actionsDiv.appendChild(regenerateBtn);
                         }
+                        if (segOn()) {
+                            const segBtn = document.createElement('div');
+                            segBtn.className = 'regenerate-btn';
+                            segBtn.innerHTML = '<i class="ri-scissors-cut-line"></i>';
+                            segBtn.title = '编辑这条消息的分段（手动拆 / 合，或让 AI 分）';
+                            segBtn.addEventListener('click', () => openSegmentEditor(finalMsgId));
+                            actionsDiv.appendChild(segBtn);
+                        }
                         if (getFeatureToggles().showMessageTts) {
                             const ttsBtn = document.createElement('div');
                             ttsBtn.className = 'regenerate-btn';
@@ -32535,6 +33021,8 @@ ${list}
                 /* 「急死我了」插件：这一轮回复已经完整入库并渲染，记下「AI 说完的时刻」。
                    流式 / 非流式两条分支在这里汇合，所以只挂一处即可。 */
                 try { window.MySWPlugins?.notifyReplyDone?.(replyFriendId, replyThreadId); } catch (e) { /* 记录失败不影响对话 */ }
+                // AI 分段模式下，新回复落库后让模型给它分一次段（只发这一条，不带上下文）
+                try { maybeAutoSegmentLatest(replyFriendId, replyThreadId); } catch (e) { /* 分段失败不影响对话 */ }
 
             } catch (error) {
                 if (stillViewingReply()) window.Laboratory3D?.setThinking?.(false);

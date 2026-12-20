@@ -1757,7 +1757,7 @@
                                oninput="document.getElementById('bubble-width-slider').value = this.value">
                     </div>
                     
-                    <!-- 新增：消息分段开关 -->
+                    <!-- 消息分段：开关 + 分段方式（系统规则 / AI）+ AI 分段模型 -->
                     <div class="form-group" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
                         <label style="display: flex; align-items: center; gap: 10px; font-size: 1.1em; color: #e6c78a;">
                             <input type="checkbox" id="enable-message-segmentation" style="width: 18px; height: 18px;">
@@ -1767,6 +1767,22 @@
                             开启后，AI 长回复会按自然段落和句末标点分段显示，尽量保持语义完整。
                         </p>
 
+                        <div id="message-segmentation-options" style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #3a3a3a;">
+                            <label for="message-segmentation-mode" style="display: block; margin-bottom: 6px; color: #e6c78a; font-size: 0.95em;">分段方式</label>
+                            <select id="message-segmentation-mode" style="width: 100%;">
+                                <option value="system">系统分段（按标点 / 段落规则，本地完成）</option>
+                                <option value="ai">AI 分段（让模型判断在哪里断开）</option>
+                            </select>
+
+                            <div id="message-segmentation-ai-row" style="margin-top: 12px;">
+                                <label for="message-segmentation-model" style="display: block; margin-bottom: 6px; color: #e6c78a; font-size: 0.95em;">AI 分段用的模型</label>
+                                <input type="text" id="message-segmentation-model" placeholder="留空 = 用当前对话模型"
+                                       style="width: 100%; padding: 8px; background: #2a2a2a; border: 1px solid #444; border-radius: 5px; color: #fff; box-sizing: border-box;">
+                                <p style="font-size: 0.8em; color: #999; margin-top: 6px; line-height: 1.7;">只把「最新一条需要分段的回复」发给模型，不带聊天上下文；模型要是改动了原文，这份结果会直接作废、退回系统分段。留空就用「AI 配置」里当前对话的模型。</p>
+                            </div>
+
+                            <p style="font-size: 0.8em; color: #999; margin-top: 8px; line-height: 1.7;">每条 AI 文字消息的操作栏里还有个 ✂ 按钮：可以在那里自己拆 / 合段落，也可以让 AI 重分。手动分段和 AI 分段的结果会跟着消息存下来，关掉分段再打开还在。</p>
+                        </div>
                     </div>
                     
                     <!-- 新增：聊天内容显示限制开关 -->
@@ -3101,10 +3117,17 @@
                         <details class="plugin-ai-writer" id="plugin-ai-writer">
                             <summary><i class="ri-magic-line"></i> 用 AI 编写插件 <em>默认使用当前聊天模型</em></summary>
                             <div class="plugin-ai-writer-body">
-                                <p class="plugin-ai-hint">用一句话描述你想要的插件。生成后先看代码，确认再导入；导入过的插件可以导出成 JS 文件。</p>
+                                <p class="plugin-ai-hint">用一句话描述你想要的插件。生成后先看代码，确认再导入；导入过的插件可以导出成 JS 文件。写一半的草稿会自动存在本机，刷新页面也不会丢。</p>
                                 <label class="plugin-ai-field">想要什么样的插件
                                     <textarea id="plugin-ai-idea" rows="3" placeholder="例如：把我发出的消息末尾都加上一个波浪号"></textarea>
                                 </label>
+                                <div class="plugin-ai-samples" id="plugin-ai-samples" aria-label="灵感示例">
+                                    <span class="plugin-ai-samples-label">没想法？点一个试试：</span>
+                                    <button type="button" class="plugin-ai-chip" data-idea="把我发出的每条消息末尾都加上一个波浪号">句尾加波浪号</button>
+                                    <button type="button" class="plugin-ai-chip" data-idea="在发给 AI 的系统提示词末尾追加一句「回答尽量简短，不超过三句话」，已经包含就不要重复追加">让回答更简短</button>
+                                    <button type="button" class="plugin-ai-chip" data-idea="在聊天区加一个悬浮小面板，显示当前角色的名字和今天的日期">悬浮小面板</button>
+                                    <button type="button" class="plugin-ai-chip" data-idea="统计当前对话里我和角色各说了多少条消息，点按钮时用 toast 显示出来">统计消息条数</button>
+                                </div>
                                 <div class="plugin-ai-row">
                                     <label class="plugin-ai-field">模型名称
                                         <input type="text" id="plugin-ai-model" placeholder="留空则使用当前聊天模型">
@@ -3117,9 +3140,11 @@
                                 <div class="plugin-ai-actions">
                                     <button type="button" class="btn btn-outline" id="plugin-ai-import" disabled><i class="ri-download-2-line"></i> 导入到 MySW</button>
                                     <button type="button" class="btn btn-outline" id="plugin-ai-export" disabled><i class="ri-upload-2-line"></i> 导出 JS</button>
+                                    <button type="button" class="btn btn-outline" id="plugin-ai-copy" disabled><i class="ri-file-copy-line"></i> 复制代码</button>
                                     <button type="button" class="btn btn-secondary" id="plugin-ai-clear">清空</button>
                                 </div>
-                                <p class="plugin-ai-status" id="plugin-ai-status"></p>
+                                <div class="plugin-ai-meta" id="plugin-ai-meta" hidden></div>
+                                <p class="plugin-ai-status" id="plugin-ai-status" role="status" aria-live="polite"></p>
                             </div>
                         </details>
 

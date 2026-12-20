@@ -3536,6 +3536,24 @@ body.light-theme .search-result-item:hover {
 	.plugin-ai-row, .plugin-ai-actions { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 	.plugin-ai-status { margin: 0; min-height: 1.2em; font-size: 0.8em; color: #f0b27a; line-height: 1.5; }
 	.plugin-ai-status.is-ok { color: #9dca8c; }
+	/* 灵感示例 + 生成结果摘要：给「不知道写什么」和「生成完先看什么」各留一个落点 */
+	.plugin-ai-samples { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+	.plugin-ai-samples-label { font-size: 0.76em; color: #8b90a0; }
+	.plugin-ai-chip {
+	    border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.04);
+	    color: #c9cfda; border-radius: 999px; padding: 3px 10px; font-size: 0.76em;
+	    cursor: pointer; transition: all 0.16s;
+	}
+	.plugin-ai-chip:hover { border-color: rgba(230,199,138,0.45); color: #f0d9a8; background: rgba(230,199,138,0.1); }
+	.plugin-ai-chip:focus-visible { outline: 2px solid #e6c78a; outline-offset: 2px; }
+	.plugin-ai-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.76em; color: #8b90a0; line-height: 1.6; }
+	.plugin-ai-meta[hidden] { display: none; }
+	.plugin-ai-tag {
+	    border: 1px solid rgba(255,255,255,0.12); border-radius: 999px;
+	    padding: 1px 8px; background: rgba(255,255,255,0.04); color: #c1c6d1;
+	}
+	.plugin-ai-tag.warn { border-color: rgba(240,178,122,0.42); color: #f0b27a; background: rgba(240,178,122,0.08); }
+	.plugin-ai-tag.ok { border-color: rgba(157,202,140,0.42); color: #9dca8c; background: rgba(157,202,140,0.08); }
 
 	.more-links { display: flex; flex-direction: column; gap: 10px; }
 	.more-link {

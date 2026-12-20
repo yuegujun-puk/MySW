@@ -15544,11 +15544,64 @@
     }
 
     function syncAiWriterButtons() {
-        const hasCode = !!document.getElementById('plugin-ai-code')?.value.trim();
+        const code = document.getElementById('plugin-ai-code')?.value || '';
+        const hasCode = !!code.trim();
         const importBtn = document.getElementById('plugin-ai-import');
         const exportBtn = document.getElementById('plugin-ai-export');
+        const copyBtn = document.getElementById('plugin-ai-copy');
         if (importBtn) importBtn.disabled = !hasCode;
         if (exportBtn) exportBtn.disabled = !hasCode;
+        if (copyBtn) copyBtn.disabled = !hasCode;
+        renderAiPluginSummary();
+    }
+
+    /* 从生成结果里读出「会装成什么」：id / 名字 / 申请了哪些权限 / 多大。
+       只做正则粗读，不执行代码 —— 让用户在点导入之前先看清它要什么权限。 */
+    function parseAiPluginSummary(code) {
+        const src = String(code || '');
+        if (!src.trim()) return null;
+        const pick = re => { const m = src.match(re); return m ? String(m[1] || '').trim() : ''; };
+        const id = pick(/id\s*:\s*['"]([\w.-]+)['"]/);
+        const name = pick(/name\s*:\s*['"]([^'"]{1,40})['"]/);
+        let permissions = [];
+        const permMatch = src.match(/permissions\s*:\s*\[([^\]]*)\]/);
+        if (permMatch) {
+            permissions = (permMatch[1].match(/['"]([\w]+)['"]/g) || [])
+                .map(s => s.replace(/['"]/g, ''))
+                .filter(k => PERMISSION_KEYS.includes(k));
+        }
+        const lines = src.split('\n').length;
+        const chars = src.length;
+        return { id, name, permissions, lines, chars, hasRegister: /MySWPlugins\s*\.\s*register\s*\(/.test(src) };
+    }
+
+    function renderAiPluginSummary() {
+        const box = document.getElementById('plugin-ai-meta');
+        if (!box) return;
+        const info = parseAiPluginSummary(document.getElementById('plugin-ai-code')?.value);
+        if (!info) { box.hidden = true; box.innerHTML = ''; return; }
+        const tags = [];
+        if (info.name || info.id) {
+            tags.push(`<span class="plugin-ai-tag ok">${escapeHtmlLocal(info.name || info.id)}${info.id && info.name ? ` · ${escapeHtmlLocal(info.id)}` : ''}</span>`);
+        }
+        if (!info.hasRegister) {
+            tags.push('<span class="plugin-ai-tag warn">缺少 MySWPlugins.register(...)，现在导入不了</span>');
+        } else if (info.permissions.length) {
+            const label = key => PERMISSION_LABELS[key] || key;
+            const risky = info.permissions.some(k => k === 'dom' || k === 'chatWrite' || k === 'network');
+            tags.push(`<span class="plugin-ai-tag${risky ? ' warn' : ''}">申请权限：${info.permissions.map(k => escapeHtmlLocal(label(k))).join(' / ')}</span>`);
+        } else if (info.hasRegister) {
+            tags.push('<span class="plugin-ai-tag">纯文本变换，不需要额外权限</span>');
+        }
+        tags.push(`<span class="plugin-ai-tag">${info.lines} 行 · ${info.chars} 字符</span>`);
+        box.innerHTML = tags.join('');
+        box.hidden = false;
+    }
+
+    function escapeHtmlLocal(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
     function extractPluginCode(raw) {
@@ -15622,6 +15675,28 @@
         return code;
     }
 
+    const AI_PLUGIN_DRAFT_KEY = 'mySWAiPluginDraft_v1';
+
+    function saveAiPluginDraft() {
+        try {
+            const idea = document.getElementById('plugin-ai-idea')?.value || '';
+            const code = document.getElementById('plugin-ai-code')?.value || '';
+            if (!idea && !code) { localStorage.removeItem(AI_PLUGIN_DRAFT_KEY); return; }
+            localStorage.setItem(AI_PLUGIN_DRAFT_KEY, JSON.stringify({ idea, code, at: Date.now() }));
+        } catch (e) { /* 存不下就算了，不影响生成 */ }
+    }
+
+    function restoreAiPluginDraft(ideaInput, codeInput) {
+        try {
+            const raw = localStorage.getItem(AI_PLUGIN_DRAFT_KEY);
+            if (!raw) return;
+            const draft = JSON.parse(raw);
+            if (!draft || typeof draft !== 'object') return;
+            if (typeof draft.idea === 'string' && draft.idea) ideaInput.value = draft.idea;
+            if (typeof draft.code === 'string' && draft.code) codeInput.value = draft.code;
+        } catch (e) { /* 草稿坏了就当没有 */ }
+    }
+
     function bindAiPluginWriter() {
         const modelInput = document.getElementById('plugin-ai-model');
         const ideaInput = document.getElementById('plugin-ai-idea');
@@ -15629,23 +15704,57 @@
         if (!modelInput || !ideaInput || !codeInput || modelInput.dataset.bound === '1') return;
         modelInput.dataset.bound = '1';
         modelInput.value = localStorage.getItem(AI_PLUGIN_MODEL_KEY) || '';
+        restoreAiPluginDraft(ideaInput, codeInput);
         modelInput.addEventListener('change', () => {
             try { localStorage.setItem(AI_PLUGIN_MODEL_KEY, modelInput.value.trim()); } catch (e) {}
         });
-        codeInput.addEventListener('input', syncAiWriterButtons);
+
+        // 草稿自动保存：写一半关掉页面 / 刷新也不会白写
+        let draftTimer = null;
+        const queueDraft = () => {
+            clearTimeout(draftTimer);
+            draftTimer = setTimeout(saveAiPluginDraft, 400);
+        };
+        ideaInput.addEventListener('input', queueDraft);
+        codeInput.addEventListener('input', () => { syncAiWriterButtons(); queueDraft(); });
+
+        // 灵感示例：点一下直接填进输入框
+        document.getElementById('plugin-ai-samples')?.querySelectorAll('.plugin-ai-chip').forEach(chip => {
+            chip.addEventListener('click', () => {
+                ideaInput.value = chip.dataset.idea || '';
+                ideaInput.focus();
+                try { ideaInput.setSelectionRange(ideaInput.value.length, ideaInput.value.length); } catch (e) {}
+                saveAiPluginDraft();
+                setAiWriterStatus('示例已填好，可以直接点「生成插件」，也可以先改改再生成', true);
+            });
+        });
+
+        // Ctrl / ⌘ + Enter 直接生成
+        ideaInput.addEventListener('keydown', (e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                e.preventDefault();
+                document.getElementById('plugin-ai-generate')?.click();
+            }
+        });
 
         document.getElementById('plugin-ai-generate')?.addEventListener('click', async () => {
             const idea = ideaInput.value.trim();
-            if (!idea) { setAiWriterStatus('先写一下你想要的插件'); return; }
+            if (!idea) { setAiWriterStatus('先写一下你想要的插件'); ideaInput.focus(); return; }
             const button = document.getElementById('plugin-ai-generate');
             const old = button.innerHTML;
             button.disabled = true;
+            ideaInput.disabled = true;
+            modelInput.disabled = true;
             button.innerHTML = '<i class="ri-loader-4-line ri-spin"></i> 编写中...';
-            setAiWriterStatus('正在让模型写插件，请稍等');
+            setAiWriterStatus('正在让模型写插件，请稍等（一般十几秒）');
             try {
                 codeInput.value = await generatePluginWithAi(idea);
                 syncAiWriterButtons();
-                setAiWriterStatus('写好了。看一眼代码，没问题再点「导入到 MySW」', true);
+                saveAiPluginDraft();
+                const info = parseAiPluginSummary(codeInput.value);
+                setAiWriterStatus(info
+                    ? `写好了（${info.lines} 行）。先看上面的权限摘要和代码，没问题再点「导入到 MySW」`
+                    : '写好了。看一眼代码，没问题再点「导入到 MySW」', true);
             } catch (error) {
                 const message = typeof ApiModule?.handleApiError === 'function'
                     ? ApiModule.handleApiError(error, 'AI 编写插件')
@@ -15653,6 +15762,8 @@
                 setAiWriterStatus(message);
             } finally {
                 button.disabled = false;
+                ideaInput.disabled = false;
+                modelInput.disabled = false;
                 button.innerHTML = old;
             }
         });
@@ -15677,9 +15788,30 @@
             }
         });
 
+        document.getElementById('plugin-ai-copy')?.addEventListener('click', async () => {
+            const code = codeInput.value;
+            if (!code.trim()) return;
+            try {
+                if (!navigator.clipboard?.writeText) throw new Error('no clipboard api');
+                await navigator.clipboard.writeText(code);
+                setAiWriterStatus('代码已复制到剪贴板', true);
+            } catch (e) {
+                // 退路：选中文本框内容再走 execCommand（老浏览器 / 非 https 环境）
+                codeInput.focus();
+                codeInput.select();
+                try {
+                    document.execCommand('copy');
+                    setAiWriterStatus('代码已复制到剪贴板', true);
+                } catch (err) {
+                    setAiWriterStatus('复制失败，请手动选中代码复制');
+                }
+            }
+        });
+
         document.getElementById('plugin-ai-clear')?.addEventListener('click', () => {
             ideaInput.value = '';
             codeInput.value = '';
+            try { localStorage.removeItem(AI_PLUGIN_DRAFT_KEY); } catch (e) {}
             syncAiWriterButtons();
             setAiWriterStatus('');
         });
