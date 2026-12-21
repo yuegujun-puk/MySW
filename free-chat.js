@@ -441,6 +441,16 @@
         root.classList.remove('fc-st-open');
         $('fc-emoji')?.classList.remove('active');
     }
+    /* 表情面板从输入框上沿向上展开：窗口矮的时候要收住高度，
+       否则面板会顶到标题栏上面、被容器裁掉，看着像「错位」。 */
+    function fitStickerPanel() {
+        const box = $('fc-stickers');
+        if (!box || box.hidden) return;
+        const topBar = root.querySelector('.fc-top');
+        const limit = topBar ? topBar.getBoundingClientRect().bottom + 8 : 8;
+        const bottom = box.getBoundingClientRect().bottom;
+        box.style.maxHeight = Math.max(180, Math.floor(bottom - limit)) + 'px';
+    }
     function openStickerPanel() {
         const box = $('fc-stickers');
         if (!box) return;
@@ -454,6 +464,7 @@
             q.addEventListener('input', () => { st.q = q.value; renderStickerBody(); });
         }
         renderStickerBody();
+        fitStickerPanel();
     }
 
     /* ================= 请求 ================= */
@@ -651,6 +662,7 @@
     });
 
     window.addEventListener('sitelangchange', () => { if (!root.hidden) { render(); if (!$('fc-stickers')?.hidden) openStickerPanel(); } });
+    window.addEventListener('resize', () => { if ($('fc-stickers')?.hidden === false) fitStickerPanel(); });
     let initialMode = 'role';
     try { if (!new URLSearchParams(location.search).has('friend')) initialMode = localStorage.getItem(modeKey); } catch { /* 默认角色聊天 */ }
     applyMode(initialMode, false);

@@ -10,6 +10,8 @@
 #chat-mode-help { margin-top: .6rem; }
 #app-container.fc-away, #free-chat[hidden], #free-chat [hidden] { display: none !important; }
 #free-chat { width: min(95vw, 1400px); height: 90vh; height: 90dvh; display: flex; flex-direction: column; min-width: 0; overflow: hidden; color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); box-shadow: var(--shadow-md); }
+/* 界面铺满模式：主界面会去掉留白，自由对话也跟着铺满，否则会被 body 的 stretch 顶到左上角、右边和底下留一条空带 */
+body.fullscreen-mode #free-chat { width: 100vw; height: 100vh; height: 100dvh; max-width: none; border: 0; border-radius: 0; box-shadow: none; }
 #free-chat .fc-top { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .5rem; padding: .8rem clamp(.75rem, 3vw, 2rem); border-bottom: 1px solid var(--border-color); background: var(--bg-secondary); }
 #free-chat h1 { display: flex; align-items: center; gap: .55em; font-size: 1.05rem; }
 .fc-tools, .fc-actions { display: flex; align-items: center; gap: .45rem; }
@@ -56,11 +58,12 @@
 .fc-pending-item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
 .fc-pending-item button { flex: none; min-height: 22px !important; width: 22px; height: 22px; padding: 0 !important; border-radius: 50% !important; display: inline-flex; align-items: center; justify-content: center; font-size: 13px !important; line-height: 1; }
 .fc-pending-item button:hover:not(:disabled) { border-color: #ff7b7b; color: #ff7b7b; }
-.fc-stickers { position: absolute; left: 1rem; right: 1rem; bottom: calc(100% - .35rem); z-index: 30; display: flex; flex-direction: column; gap: 8px; max-height: min(62vh, 430px); padding: 10px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-secondary); box-shadow: var(--shadow-md, 0 16px 44px rgba(0,0,0,.45)); }
+.fc-stickers { position: absolute; left: 1rem; right: 1rem; bottom: calc(100% + .4rem); z-index: 30; display: flex; flex-direction: column; gap: 8px; max-height: min(62vh, 430px); padding: 10px; border: 1px solid var(--border-color); border-radius: 14px; background: var(--bg-secondary); box-shadow: var(--shadow-md, 0 16px 44px rgba(0,0,0,.45)); overflow: hidden; }
 .fc-stickers[hidden] { display: none; }
 /* 空态下把输入区贴到底部，表情面板才有足够空间向上展开 */
 .fc-empty.fc-st-open .fc-main { justify-content: flex-end; }
-.fc-empty.fc-st-open #fc-welcome { margin-bottom: .8rem; }
+/* 面板打开时收起欢迎语：面板紧贴输入框上沿展开，中间不会空出一段 */
+.fc-empty.fc-st-open #fc-welcome { display: none; }
 .fc-st-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .fc-st-tabs { display: flex; gap: 4px; }
 .fc-st-tab { min-height: 30px !important; padding: .2rem .7rem !important; font-size: .82rem !important; }
@@ -71,7 +74,7 @@
 .fc-st-chips { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
 .fc-st-chip { flex: none; min-height: 26px !important; padding: .1rem .6rem !important; border-radius: 999px !important; font-size: .76rem !important; color: var(--text-secondary); }
 .fc-st-chip.active { border-color: var(--accent-gold); color: var(--accent-gold); background: rgba(var(--accent-gold-rgb), .1); }
-.fc-st-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; overflow-y: auto; min-height: 90px; max-height: 252px; padding: 2px; scrollbar-width: thin; }
+.fc-st-grid { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)); gap: 6px; overflow-y: auto; min-height: 72px; max-height: 252px; padding: 2px; scrollbar-width: thin; }
 .fc-st-tile { position: relative; display: flex; align-items: center; justify-content: center; aspect-ratio: 1 / 1; padding: 4px; border: 1px solid transparent; border-radius: 9px; background: transparent; cursor: pointer; }
 .fc-st-tile:hover { background: var(--bg-tertiary); border-color: var(--border-color); }
 .fc-st-tile img { width: 100%; height: 100%; object-fit: contain; display: block; pointer-events: none; }
