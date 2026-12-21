@@ -3253,10 +3253,29 @@ body.light-theme .mention-menu-text small { color: #8a7760; }
 	}
 	.group-manage-panel textarea { min-height: 72px; resize: vertical; margin: 0 0 9px; }
 	.group-manage-panel > input { margin: 0 0 9px; }
-	.group-feature-list { display: grid; gap: 8px; max-height: 190px; overflow-y: auto; margin-top: 12px; }
+	.group-feature-list { display: grid; gap: 8px; max-height: 260px; overflow-y: auto; margin-top: 12px; }
 	.group-feature-item { padding: 10px; border-left: 3px solid var(--accent-gold); background: #2b2f3a; border-radius: 6px; }
+	.group-feature-item.is-ai-off { opacity: .72; }
 	.group-feature-item strong, .group-feature-item small { display: block; }
+	.group-feature-item strong { white-space: pre-wrap; overflow-wrap: anywhere; }
 	.group-feature-item small { color: #999; margin-top: 6px; font-size: .78em; }
+	.group-feature-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+	.group-feature-head strong { flex: 1; min-width: 0; }
+	.group-feature-badge { flex-shrink: 0; font-size: .72em; padding: 2px 7px; border-radius: 999px; border: 1px solid currentColor; line-height: 1.4; }
+	.group-feature-badge.is-open { color: #7fd39a; }
+	.group-feature-badge.is-stopped { color: #d9a25f; }
+	.group-feature-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+	.group-feature-toggle { display: inline-flex; align-items: center; gap: 5px; color: #b9bec9; font-size: .78em; cursor: pointer; user-select: none; }
+	.group-feature-toggle input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent-gold); }
+	.group-feature-actions { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+	.group-feature-controls .group-feature-actions { margin-top: 0; }
+	.group-feature-editing textarea,
+	.group-feature-editing input[type="text"] {
+	    width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px;
+	    border: 1px solid #444; background: var(--bg-sidebar); color: #eee; margin-bottom: 8px;
+	}
+	.group-feature-editing textarea { min-height: 64px; resize: vertical; }
+	.group-feature-editing .group-feature-toggle { margin-bottom: 2px; }
 	.poll-result-row { display: flex; justify-content: space-between; gap: 10px; margin-top: 6px; color: #ddd; font-size: .9em; }
 
 	.group-activity-row input[type="range"] {

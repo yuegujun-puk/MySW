@@ -17228,8 +17228,38 @@ ${memoryText}
             group.mutedUntil = group.mutedUntil || {};
             group.memberActivity = group.memberActivity || {};
             group.memberTitles = group.memberTitles || {};
-            group.announcements = Array.isArray(group.announcements) ? group.announcements : [];
-            group.polls = Array.isArray(group.polls) ? group.polls : [];
+            group.announcements = (Array.isArray(group.announcements) ? group.announcements : [])
+                .filter(item => item && typeof item === 'object')
+                .map(item => ({
+                    ...item,
+                    id: item.id || `announcement_${item.createdAt || Date.now()}`,
+                    content: String(item.content || '').slice(0, 500),
+                    createdAt: Number(item.createdAt) || Date.now(),
+                    aiContext: item.aiContext !== false
+                }));
+            group.polls = (Array.isArray(group.polls) ? group.polls : [])
+                .filter(poll => poll && typeof poll === 'object')
+                .map(poll => {
+                    const options = (Array.isArray(poll.options) ? poll.options : [])
+                        .map(v => String(v || '').trim())
+                        .filter(Boolean)
+                        .slice(0, 8);
+                    const votes = {};
+                    Object.entries(poll.votes || {}).forEach(([memberId, choice]) => {
+                        const index = Number(choice);
+                        if (Number.isInteger(index) && index >= 0 && index < options.length) votes[memberId] = index;
+                    });
+                    return {
+                        ...poll,
+                        id: poll.id || `poll_${poll.createdAt || Date.now()}`,
+                        question: String(poll.question || '').slice(0, 120),
+                        options,
+                        votes,
+                        createdAt: Number(poll.createdAt) || Date.now(),
+                        status: poll.status === 'stopped' ? 'stopped' : 'open',
+                        aiContext: poll.aiContext !== false
+                    };
+                });
             Object.keys(group.memberTitles).forEach(id => {
                 if (!group.memberIds.includes(id)) delete group.memberTitles[id];
                 else group.memberTitles[id] = String(group.memberTitles[id] || '').trim().slice(0, 20);
@@ -17284,6 +17314,62 @@ ${memoryText}
                 used += line.length;
             }
             return lines.join('\n');
+        }
+
+        /* 把群公告与群投票整理成给 AI 的上下文块。
+           每条公告 / 每个投票都能单独关掉「写入 AI 上下文」：
+           关掉的公告不会出现在提示词里，也不会在发布时通知 AI；
+           关掉的投票不会出现在提示词里，也不会在创建时作为群内通报发给 AI，
+           但投票本身（包括 AI 随机投票和票数展示）照常运行，方便用户单纯玩玩。 */
+        function buildGroupFeatureContext(group) {
+            if (!group) return '';
+            const sections = [];
+
+            const announcements = (group.announcements || []).filter(item => item && item.content && item.aiContext !== false);
+            if (announcements.length) {
+                const picked = [];
+                let used = 0;
+                const budget = 1800;
+                for (let i = announcements.length - 1; i >= 0; i--) {
+                    const text = String(announcements[i].content || '').replace(/\r/g, '').trim().slice(0, 500);
+                    if (!text) continue;
+                    const line = `- ${text.replace(/\n/g, '\n  ')}`;
+                    if (picked.length && used + line.length > budget) break;
+                    picked.unshift(line);
+                    used += line.length;
+                }
+                if (picked.length) {
+                    sections.push(`【群公告｜群主置顶，请当作群规或背景设定遵守】\n${picked.join('\n')}`);
+                }
+            }
+
+            const polls = (group.polls || []).filter(poll => poll && poll.question && Array.isArray(poll.options) && poll.options.length >= 2 && poll.aiContext !== false);
+            if (polls.length) {
+                const picked = [];
+                let used = 0;
+                const budget = 1400;
+                for (let i = polls.length - 1; i >= 0; i--) {
+                    const poll = polls[i];
+                    const votes = poll.votes || {};
+                    const counts = poll.options.map((_, index) => Object.values(votes).filter(v => Number(v) === index).length);
+                    const optionText = poll.options.map((option, index) => `${option}（${counts[index]}票）`).join(' / ');
+                    const voterText = Object.entries(votes).slice(0, 12).map(([memberId, index]) => {
+                        const choice = poll.options[Number(index)];
+                        return choice ? `${getFriendDisplayName(memberId)}→${choice}` : '';
+                    }).filter(Boolean).join('、');
+                    const status = poll.status === 'stopped' ? '已叫停' : '进行中';
+                    const line = `- [${status}] ${poll.question}：${optionText}${voterText ? `；已投票：${voterText}` : '；暂无 AI 投票'}`;
+                    if (picked.length && used + line.length > budget) break;
+                    picked.unshift(line);
+                    used += line.length;
+                }
+                if (picked.length) {
+                    sections.push(`【群投票｜群内正在或曾经进行的投票】\n${picked.join('\n')}`);
+                }
+            }
+
+            if (!sections.length) return '';
+            return `${sections.join('\n\n')}\n以上群公告与群投票是群主维护的群内信息，请当作已知背景自然使用；群公告里的群规 / 设定需要遵守，不要声称自己没看到。`;
         }
 
         /* 成员私有上下文只用于「这位成员记得什么」。不裁剪的话每人一份完整对话，
@@ -18000,14 +18086,14 @@ ${memoryText}
                             </section>
                             <section class="group-manage-panel">
                                 <h3><i class="ri-megaphone-line"></i> 群公告</h3>
-                                <p class="group-manage-hint">发布后会作为群内通报展示，AI 将自行决定是否回应。</p>
+                                <p class="group-manage-hint">发布后会作为群内通报展示。打开「写入 AI 上下文」的公告会一直提供给所有 AI（适合群规、设定、小作文）；可随时编辑或删除。</p>
                                 <textarea id="group-announcement-input" maxlength="500" placeholder="输入群公告内容..."></textarea>
                                 <button class="btn btn-outline" id="group-publish-announcement" type="button"><i class="ri-send-plane-line"></i> 发布公告</button>
                                 <div id="group-announcement-list" class="group-feature-list"></div>
                             </section>
                             <section class="group-manage-panel">
                                 <h3><i class="ri-bar-chart-box-line"></i> 群投票</h3>
-                                <p class="group-manage-hint">创建投票后，AI 会按活跃值概率参与，每名 AI 仅投一次。</p>
+                                <p class="group-manage-hint">创建后 AI 会按活跃值概率参与，每名 AI 仅投一次。可编辑、删除或叫停；关闭「写入 AI 上下文」后投票照常进行，但 AI 不会收到通知、也不会在对话里知道它。</p>
                                 <input id="group-poll-question" maxlength="120" placeholder="投票问题">
                                 <textarea id="group-poll-options" maxlength="500" placeholder="投票选项，每行一个（2～8 项）"></textarea>
                                 <button class="btn btn-outline" id="group-create-poll" type="button"><i class="ri-add-circle-line"></i> 发起投票</button>
@@ -18118,6 +18204,10 @@ ${memoryText}
             const pollOptions = modal.querySelector('#group-poll-options');
             const pollList = modal.querySelector('#group-poll-list');
             const pendingNotices = [];
+            const newAnnouncementIds = new Set();
+            const newPollIds = new Set();
+            let editingAnnouncement = null; // { id, content }
+            let editingPoll = null; // { id, question, optionsText, revote }
 
             const syncRhythmReadouts = () => {
                 const r = draft.rhythm;
@@ -18159,11 +18249,61 @@ ${memoryText}
                     <span>${escapeHtml(getFriendDisplayName(id))}</span>
                     <input type="text" maxlength="20" value="${escapeHtml(draft.memberTitles[id] || '')}" placeholder="未设置头衔" data-title-id="${escapeHtml(id)}">
                 </div>`).join('') || '<div class="empty-state">暂无成员</div>';
-                announcementList.innerHTML = (draft.announcements || []).slice(-3).reverse().map(item => `<div class="group-feature-item"><strong>${escapeHtml(item.content)}</strong><small>${new Date(item.createdAt).toLocaleString()}</small></div>`).join('') || '<div class="group-manage-hint">暂未发布公告</div>';
-                pollList.innerHTML = (draft.polls || []).slice(-3).reverse().map(poll => {
+                announcementList.innerHTML = (draft.announcements || []).slice().reverse().map(item => {
+                    if (editingAnnouncement && editingAnnouncement.id === item.id) {
+                        return `<div class="group-feature-item group-feature-editing" data-announcement-id="${escapeHtml(item.id)}">
+                            <textarea data-announcement-edit-input maxlength="500" placeholder="输入群公告内容...">${escapeHtml(editingAnnouncement.content)}</textarea>
+                            <div class="group-feature-actions">
+                                <button class="btn btn-primary btn-sm" type="button" data-announcement-edit-save><i class="ri-check-line"></i> 保存修改</button>
+                                <button class="btn btn-secondary btn-sm" type="button" data-announcement-edit-cancel>取消</button>
+                            </div>
+                        </div>`;
+                    }
+                    const aiOn = item.aiContext !== false;
+                    return `<div class="group-feature-item${aiOn ? '' : ' is-ai-off'}" data-announcement-id="${escapeHtml(item.id)}">
+                        <strong>${escapeHtml(item.content)}</strong>
+                        <small>${new Date(item.createdAt).toLocaleString()}${item.updatedAt ? ' · 已编辑' : ''}</small>
+                        <div class="group-feature-controls">
+                            <label class="group-feature-toggle" title="开启后这条公告会一直出现在所有 AI 的提示词里；关闭后只在群内展示，AI 不会知道"><input type="checkbox" data-announcement-ai="${escapeHtml(item.id)}" ${aiOn ? 'checked' : ''}> 写入 AI 上下文</label>
+                            <div class="group-feature-actions">
+                                <button class="btn btn-outline btn-sm" type="button" data-announcement-edit="${escapeHtml(item.id)}"><i class="ri-edit-2-line"></i> 编辑</button>
+                                <button class="btn btn-danger btn-sm" type="button" data-announcement-delete="${escapeHtml(item.id)}"><i class="ri-delete-bin-line"></i> 删除</button>
+                            </div>
+                        </div>
+                    </div>`;
+                }).join('') || '<div class="group-manage-hint">暂未发布公告</div>';
+                pollList.innerHTML = (draft.polls || []).slice().reverse().map(poll => {
+                    if (editingPoll && editingPoll.id === poll.id) {
+                        return `<div class="group-feature-item group-feature-editing" data-poll-id="${escapeHtml(poll.id)}">
+                            <input type="text" maxlength="120" data-poll-edit-question value="${escapeHtml(editingPoll.question)}" placeholder="投票问题">
+                            <textarea maxlength="500" data-poll-edit-options placeholder="投票选项，每行一个（2～8 项）">${escapeHtml(editingPoll.optionsText)}</textarea>
+                            <label class="group-feature-toggle" title="勾选后保存设置时会清空现有票数并重新让 AI 投一次；不勾选则保留现有票数（改选项时票按原序号保留）"><input type="checkbox" data-poll-edit-revote ${editingPoll.revote ? 'checked' : ''}> 保存设置后让 AI 重新投一次（清空当前票数）</label>
+                            <div class="group-feature-actions">
+                                <button class="btn btn-primary btn-sm" type="button" data-poll-edit-save><i class="ri-check-line"></i> 保存修改</button>
+                                <button class="btn btn-secondary btn-sm" type="button" data-poll-edit-cancel>取消</button>
+                            </div>
+                        </div>`;
+                    }
                     const total = Object.keys(poll.votes || {}).length;
                     const counts = poll.options.map((_, i) => Object.values(poll.votes || {}).filter(v => v === i).length);
-                    return `<div class="group-feature-item"><strong>${escapeHtml(poll.question)}</strong>${poll.options.map((option, i) => `<div class="poll-result-row"><span>${escapeHtml(option)}</span><b>${counts[i]} 票</b></div>`).join('')}<small>已有 ${total} 名 AI 参与</small></div>`;
+                    const stopped = poll.status === 'stopped';
+                    const aiOn = poll.aiContext !== false;
+                    return `<div class="group-feature-item${aiOn ? '' : ' is-ai-off'}" data-poll-id="${escapeHtml(poll.id)}">
+                        <div class="group-feature-head">
+                            <strong>${escapeHtml(poll.question)}</strong>
+                            <span class="group-feature-badge ${stopped ? 'is-stopped' : 'is-open'}">${stopped ? '已叫停' : '进行中'}</span>
+                        </div>
+                        ${poll.options.map((option, i) => `<div class="poll-result-row"><span>${escapeHtml(option)}</span><b>${counts[i]} 票</b></div>`).join('')}
+                        <small>已有 ${total} 名 AI 参与${poll.updatedAt ? ' · 已编辑' : ''}</small>
+                        <div class="group-feature-controls">
+                            <label class="group-feature-toggle" title="开启后投票内容与票数会写进 AI 的提示词；关闭后 AI 不会收到通知，也不会在对话里知道这个投票"><input type="checkbox" data-poll-ai="${escapeHtml(poll.id)}" ${aiOn ? 'checked' : ''}> 写入 AI 上下文</label>
+                            <div class="group-feature-actions">
+                                <button class="btn btn-outline btn-sm" type="button" data-poll-toggle-status="${escapeHtml(poll.id)}"><i class="${stopped ? 'ri-play-circle-line' : 'ri-stop-circle-line'}"></i> ${stopped ? '重新开启' : '叫停'}</button>
+                                <button class="btn btn-outline btn-sm" type="button" data-poll-edit="${escapeHtml(poll.id)}"><i class="ri-edit-2-line"></i> 编辑</button>
+                                <button class="btn btn-danger btn-sm" type="button" data-poll-delete="${escapeHtml(poll.id)}"><i class="ri-delete-bin-line"></i> 删除</button>
+                            </div>
+                        </div>
+                    </div>`;
                 }).join('') || '<div class="group-manage-hint">暂未发起投票</div>';
                 activityList.innerHTML = draft.memberIds.map(id => {
                     const value = Math.min(1, Math.max(0, Number(draft.memberActivity[id] ?? 0.5)));
@@ -18198,8 +18338,9 @@ ${memoryText}
                 modal.querySelector('#group-publish-announcement').onclick = () => {
                     const content = announcementInput.value.trim();
                     if (!content) return showToast('请输入公告内容', 'ri-error-warning-line');
-                    draft.announcements.push({ id: `announcement_${Date.now()}`, content: content.slice(0, 500), createdAt: Date.now() });
-                    pendingNotices.push(`📢 群公告：${content.slice(0, 500)}`);
+                    const id = `announcement_${Date.now()}`;
+                    draft.announcements.push({ id, content: content.slice(0, 500), createdAt: Date.now(), aiContext: true });
+                    newAnnouncementIds.add(id);
                     announcementInput.value = '';
                     render();
                 };
@@ -18207,12 +18348,155 @@ ${memoryText}
                     const question = pollQuestion.value.trim();
                     const options = pollOptions.value.split('\n').map(v => v.trim()).filter(Boolean).slice(0, 8);
                     if (!question || options.length < 2) return showToast('请填写投票问题和至少 2 个选项', 'ri-error-warning-line');
-                    const poll = { id: `poll_${Date.now()}`, question: question.slice(0, 120), options, votes: {}, createdAt: Date.now() };
+                    const id = `poll_${Date.now()}`;
+                    const poll = { id, question: question.slice(0, 120), options, votes: {}, createdAt: Date.now(), status: 'open', aiContext: true, participationStarted: false };
                     draft.polls.push(poll);
-                    pendingNotices.push(`📊 群投票：${poll.question}\n${poll.options.map((v, i) => `${i + 1}. ${v}`).join('\n')}`);
+                    newPollIds.add(id);
                     pollQuestion.value = '';
                     pollOptions.value = '';
                     render();
+                };
+                // 群公告列表：编辑 / 删除 / 切换是否写入 AI 上下文（用事件委托，重绘后不用重新绑定）
+                announcementList.onclick = (event) => {
+                    const target = event.target.closest('button, [data-announcement-edit], [data-announcement-delete]');
+                    if (!target) return;
+                    const id = target.dataset.announcementEdit || target.dataset.announcementDelete;
+                    if (!id) {
+                        if (target.hasAttribute('data-announcement-edit-save')) {
+                            if (!editingAnnouncement) return;
+                            const content = String(editingAnnouncement.content || '').trim();
+                            if (!content) return showToast('公告内容不能为空', 'ri-error-warning-line');
+                            const item = draft.announcements.find(a => a.id === editingAnnouncement.id);
+                            if (item) {
+                                item.content = content.slice(0, 500);
+                                item.updatedAt = Date.now();
+                            }
+                            editingAnnouncement = null;
+                            render();
+                        } else if (target.hasAttribute('data-announcement-edit-cancel')) {
+                            editingAnnouncement = null;
+                            render();
+                        }
+                        return;
+                    }
+                    const item = draft.announcements.find(a => a.id === id);
+                    if (!item) return;
+                    if (target.dataset.announcementDelete) {
+                        draft.announcements = draft.announcements.filter(a => a.id !== id);
+                        newAnnouncementIds.delete(id);
+                        editingAnnouncement = null;
+                        render();
+                        return;
+                    }
+                    if (target.dataset.announcementEdit) {
+                        editingAnnouncement = { id: item.id, content: item.content || '' };
+                        editingPoll = null;
+                        render();
+                        const input = announcementList.querySelector('[data-announcement-edit-input]');
+                        if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+                    }
+                };
+                announcementList.oninput = (event) => {
+                    const input = event.target.closest('[data-announcement-edit-input]');
+                    if (input && editingAnnouncement) editingAnnouncement.content = input.value;
+                };
+                announcementList.onchange = (event) => {
+                    const input = event.target.closest('[data-announcement-ai]');
+                    if (!input) return;
+                    const item = draft.announcements.find(a => a.id === input.dataset.announcementAi);
+                    if (!item) return;
+                    item.aiContext = input.checked;
+                    input.closest('.group-feature-item')?.classList.toggle('is-ai-off', !input.checked);
+                };
+                // 群投票列表：编辑 / 删除 / 叫停或重新开启 / 切换是否写入 AI 上下文
+                pollList.onclick = (event) => {
+                    const target = event.target.closest('button');
+                    if (!target) return;
+                    if (target.hasAttribute('data-poll-edit-save')) {
+                        if (!editingPoll) return;
+                        const question = String(editingPoll.question || '').trim();
+                        const options = String(editingPoll.optionsText || '').split('\n').map(v => v.trim()).filter(Boolean).slice(0, 8);
+                        if (!question || options.length < 2) return showToast('请填写投票问题和至少 2 个选项', 'ri-error-warning-line');
+                        const poll = draft.polls.find(p => p.id === editingPoll.id);
+                        if (poll) {
+                            poll.question = question.slice(0, 120);
+                            poll.options = options;
+                            poll.updatedAt = Date.now();
+                            // 选项变少时，指向已不存在选项的票直接作废，避免显示错位
+                            Object.keys(poll.votes || {}).forEach(memberId => {
+                                const index = Number(poll.votes[memberId]);
+                                if (!Number.isInteger(index) || index < 0 || index >= options.length) delete poll.votes[memberId];
+                            });
+                            if (editingPoll.revote) {
+                                poll.votes = {};
+                                poll.status = 'open';
+                                poll.participationStarted = false;
+                            }
+                        }
+                        editingPoll = null;
+                        render();
+                        return;
+                    }
+                    if (target.hasAttribute('data-poll-edit-cancel')) {
+                        editingPoll = null;
+                        render();
+                        return;
+                    }
+                    const editId = target.dataset.pollEdit;
+                    const deleteId = target.dataset.pollDelete;
+                    const toggleId = target.dataset.pollToggleStatus;
+                    if (editId) {
+                        const poll = draft.polls.find(p => p.id === editId);
+                        if (!poll) return;
+                        editingPoll = {
+                            id: poll.id,
+                            question: poll.question || '',
+                            optionsText: (poll.options || []).join('\n'),
+                            revote: false
+                        };
+                        editingAnnouncement = null;
+                        render();
+                        const input = pollList.querySelector('[data-poll-edit-question]');
+                        if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+                        return;
+                    }
+                    if (deleteId) {
+                        draft.polls = draft.polls.filter(p => p.id !== deleteId);
+                        newPollIds.delete(deleteId);
+                        editingPoll = null;
+                        render();
+                        return;
+                    }
+                    if (toggleId) {
+                        const poll = draft.polls.find(p => p.id === toggleId);
+                        if (!poll) return;
+                        if (poll.status === 'stopped') {
+                            poll.status = 'open';
+                            poll.participationStarted = false;
+                            showToast('已重新开启，保存后未投票的 AI 会继续参与', 'ri-play-circle-line');
+                        } else {
+                            poll.status = 'stopped';
+                            showToast('已标记叫停，保存后生效', 'ri-stop-circle-line');
+                        }
+                        render();
+                    }
+                };
+                pollList.oninput = (event) => {
+                    if (!editingPoll) return;
+                    if (event.target.matches('[data-poll-edit-question]')) editingPoll.question = event.target.value;
+                    else if (event.target.matches('[data-poll-edit-options]')) editingPoll.optionsText = event.target.value;
+                };
+                pollList.onchange = (event) => {
+                    if (event.target.matches('[data-poll-edit-revote]') && editingPoll) {
+                        editingPoll.revote = event.target.checked;
+                        return;
+                    }
+                    const input = event.target.closest('[data-poll-ai]');
+                    if (!input) return;
+                    const poll = draft.polls.find(p => p.id === input.dataset.pollAi);
+                    if (!poll) return;
+                    poll.aiContext = input.checked;
+                    input.closest('.group-feature-item')?.classList.toggle('is-ai-off', !input.checked);
                 };
                 activityList.querySelectorAll('[data-activity-id]').forEach(input => input.addEventListener('input', () => {
                     draft.memberActivity[input.dataset.activityId] = Number(input.value);
@@ -18294,28 +18578,85 @@ ${memoryText}
                     const nextName = nameInput.value.trim();
                     if (!nextName) return showToast('群名不能为空', 'ri-error-warning-line');
                     if (draft.memberIds.length < 2) return showToast('群聊至少需要 2 个成员', 'ri-error-warning-line');
+
+                    const prevAnnouncements = group.announcements || [];
+                    const prevPolls = group.polls || [];
+                    const nextAnnouncements = (draft.announcements || []).map(item => ({
+                        ...item,
+                        content: String(item.content || '').trim().slice(0, 500),
+                        aiContext: item.aiContext !== false
+                    })).filter(item => item.content);
+                    const nextPolls = (draft.polls || []).map(poll => ({
+                        ...poll,
+                        question: String(poll.question || '').trim().slice(0, 120),
+                        options: (Array.isArray(poll.options) ? poll.options : []).map(v => String(v || '').trim()).filter(Boolean).slice(0, 8),
+                        votes: { ...(poll.votes || {}) },
+                        status: poll.status === 'stopped' ? 'stopped' : 'open',
+                        aiContext: poll.aiContext !== false
+                    })).filter(poll => poll.question && poll.options.length >= 2);
+
+                    // 被删除 / 改过的公告与投票：同步清理或更新群聊里的通报与投票记录
+                    let chatMessagesChanged = false;
+                    prevAnnouncements.forEach(prev => {
+                        if (!nextAnnouncements.some(item => item.id === prev.id)) {
+                            if (removeGroupAnnouncementMessages(group.id, prev)) chatMessagesChanged = true;
+                        }
+                    });
+                    prevPolls.forEach(prev => {
+                        if (!nextPolls.some(poll => poll.id === prev.id)) {
+                            invalidateGroupPollRun(prev.id);
+                            if (removeGroupPollMessages(group.id, prev)) chatMessagesChanged = true;
+                        }
+                    });
+                    nextAnnouncements.forEach(next => {
+                        const prev = prevAnnouncements.find(item => item.id === next.id);
+                        if (prev && prev.content !== next.content) {
+                            if (updateGroupAnnouncementNotice(group.id, next, prev.content)) chatMessagesChanged = true;
+                        }
+                    });
+                    nextPolls.forEach(next => {
+                        const prev = prevPolls.find(poll => poll.id === next.id);
+                        if (syncGroupPollMessages(group.id, next, prev || null)) chatMessagesChanged = true;
+                        if (prev && next.status === 'stopped' && prev.status !== 'stopped') {
+                            invalidateGroupPollRun(next.id);
+                        }
+                    });
+
                     group.name = nextName.slice(0, 40);
                     group.memberIds = draft.memberIds;
                     group.adminIds = draft.adminIds;
                     group.mutedUntil = draft.mutedUntil;
                     group.memberActivity = draft.memberActivity;
                     group.memberTitles = draft.memberTitles;
-                    group.announcements = draft.announcements;
-                    group.polls = draft.polls;
+                    group.announcements = nextAnnouncements;
+                    group.polls = nextPolls;
                     group.rhythm = getGroupRhythm(draft);
                     ensureGroupThreadData(group);
                     registerGroupFriend(group);
                     saveGroupManager();
                     renderFriendList();
                     if (currentFriendId === group.id) currentFriendNameElement.textContent = getFriendDisplayName(group.id);
-                    showToast('群聊设置已更新', 'ri-group-settings-line');
-                    const noticesToSend = pendingNotices.splice(0);
-                    const newPolls = (group.polls || []).filter(poll => !poll.participationStarted);
-                    newPolls.forEach(poll => { poll.participationStarted = true; });
+
+                    const noticesToSend = pendingNotices.splice(0).map(text => ({ text }));
+                    nextAnnouncements.forEach(item => {
+                        if (newAnnouncementIds.has(item.id) && item.aiContext !== false) {
+                            noticesToSend.push({ text: `📢 群公告：${item.content}`, extra: { announcementId: item.id } });
+                        }
+                    });
+                    nextPolls.forEach(poll => {
+                        if (newPollIds.has(poll.id) && poll.aiContext !== false) {
+                            noticesToSend.push({ text: buildGroupPollNoticeText(poll), extra: { pollId: poll.id } });
+                        }
+                    });
+
+                    const pollsToRun = (group.polls || []).filter(poll => !poll.participationStarted && poll.status !== 'stopped');
+                    pollsToRun.forEach(poll => { poll.participationStarted = true; });
                     saveGroupManager();
+                    showToast('群聊设置已更新', 'ri-group-settings-line');
                     cleanup(true);
-                    noticesToSend.forEach(notice => appendGroupManagementNotice(group.id, notice));
-                    newPolls.forEach(poll => runGroupPollParticipation(group.id, poll.id));
+                    if (chatMessagesChanged && currentFriendId === group.id) renderMessages(group.id, { preserveScroll: true });
+                    noticesToSend.forEach(notice => appendGroupManagementNotice(group.id, notice.text, notice.extra || {}));
+                    pollsToRun.forEach(poll => runGroupPollParticipation(group.id, poll.id));
                 };
                 const onDisband = () => {
                     // 先关闭管理弹窗，避免确认框被管理界面的遮罩层覆盖。
@@ -18390,15 +18731,130 @@ ${memoryText}
             modal.classList.add('show');
         }
 
-        async function appendGroupManagementNotice(groupId, noticeText) {
+        /* ============ 群公告 / 群投票：聊天记录同步与运行控制 ============ */
+
+        // 每个投票的参与流程都有一个递增令牌：叫停 / 删除 / 重投时换令牌，旧的异步流程会自己退出。
+        const GROUP_POLL_RUN_TOKENS = new Map();
+        function invalidateGroupPollRun(pollId) {
+            if (!pollId) return;
+            GROUP_POLL_RUN_TOKENS.set(pollId, (GROUP_POLL_RUN_TOKENS.get(pollId) || 0) + 1);
+        }
+
+        function buildGroupPollNoticeText(poll) {
+            return `📊 群投票：${poll.question}\n${(poll.options || []).map((v, i) => `${i + 1}. ${v}`).join('\n')}`;
+        }
+
+        function removeGroupAnnouncementMessages(groupId, announcement) {
+            const friendData = threadManager[groupId];
+            if (!friendData || !announcement) return false;
+            const legacyText = `📢 群公告：${announcement.content}`;
+            let changed = false;
+            (friendData.threads || []).forEach(thread => {
+                const before = (thread.messages || []).length;
+                thread.messages = (thread.messages || []).filter(msg => {
+                    if (msg.announcementId === announcement.id) return false;
+                    if (msg.isManagementNotice && !msg.announcementId && msg.content === legacyText) return false;
+                    return true;
+                });
+                if ((thread.messages || []).length !== before) changed = true;
+            });
+            if (changed) saveThreadManager();
+            return changed;
+        }
+
+        function updateGroupAnnouncementNotice(groupId, announcement, previousContent) {
+            const friendData = threadManager[groupId];
+            if (!friendData || !announcement) return false;
+            const newText = `📢 群公告：${announcement.content}`;
+            const oldText = previousContent ? `📢 群公告：${previousContent}` : null;
+            let changed = false;
+            (friendData.threads || []).forEach(thread => {
+                (thread.messages || []).forEach(msg => {
+                    if (msg.announcementId === announcement.id) {
+                        if (msg.content !== newText) { msg.content = newText; changed = true; }
+                    } else if (oldText && msg.isManagementNotice && !msg.announcementId && msg.content === oldText) {
+                        msg.content = newText;
+                        msg.announcementId = announcement.id;
+                        changed = true;
+                    }
+                });
+            });
+            if (changed) saveThreadManager();
+            return changed;
+        }
+
+        function removeGroupPollMessages(groupId, poll) {
+            const friendData = threadManager[groupId];
+            if (!friendData || !poll) return false;
+            const legacyText = buildGroupPollNoticeText(poll);
+            let changed = false;
+            (friendData.threads || []).forEach(thread => {
+                const before = (thread.messages || []).length;
+                thread.messages = (thread.messages || []).filter(msg => {
+                    if (msg.pollId === poll.id) return false;
+                    if (msg.isManagementNotice && !msg.pollId && msg.content === legacyText) return false;
+                    return true;
+                });
+                if ((thread.messages || []).length !== before) changed = true;
+            });
+            if (changed) saveThreadManager();
+            return changed;
+        }
+
+        /* 把投票的群内通报和投票记录同步成最新状态：
+           改了题目/选项就更新通报文案，作废或清空的票对应记录一并移除。 */
+        function syncGroupPollMessages(groupId, poll, previousPoll = null) {
+            const friendData = threadManager[groupId];
+            const group = groupManager[groupId];
+            if (!friendData || !group || !poll) return false;
+            const noticeText = buildGroupPollNoticeText(poll);
+            const oldNoticeText = previousPoll ? buildGroupPollNoticeText(previousPoll) : null;
+            let changed = false;
+            (friendData.threads || []).forEach(thread => {
+                const before = (thread.messages || []).length;
+                const next = [];
+                (thread.messages || []).forEach(msg => {
+                    if (msg.pollId === poll.id && msg.isManagementNotice) {
+                        if (msg.content !== noticeText) { msg.content = noticeText; changed = true; }
+                        next.push(msg);
+                    } else if (oldNoticeText && msg.isManagementNotice && !msg.pollId && msg.content === oldNoticeText) {
+                        msg.content = noticeText;
+                        msg.pollId = poll.id;
+                        changed = true;
+                        next.push(msg);
+                    } else if (msg.pollId === poll.id && msg.isPollVote) {
+                        const choice = (poll.options || [])[Number(poll.votes?.[msg.friendId])];
+                        if (!choice) { changed = true; return; }
+                        const text = `📊 投票参与：${getGroupMemberLabel(group, msg.friendId)} 投给了「${choice}」`;
+                        if (msg.content !== text) { msg.content = text; changed = true; }
+                        next.push(msg);
+                    } else {
+                        next.push(msg);
+                    }
+                });
+                if (next.length !== before) thread.messages = next;
+            });
+            if (changed) saveThreadManager();
+            return changed;
+        }
+
+        async function appendGroupManagementNotice(groupId, noticeText, extra = {}) {
             const group = groupManager[groupId];
             if (!group) return;
-            addMessageToFriendThread(groupId, 'system', noticeText, 'text', false, { groupId, isManagementNotice: true });
+            addMessageToFriendThread(groupId, 'system', noticeText, 'text', false, { groupId, isManagementNotice: true, ...extra });
             saveGroupManager();
             if (currentFriendId === groupId) renderMessages(groupId, { preserveScroll: true });
             const responders = pickGroupSpeakers(group, '').filter(id => !isGroupMemberMuted(group, id));
+            // 投票通报在 AI 回应过程中被叫停 / 删除时，后续成员不再继续接话
+            const noticePollId = extra?.pollId;
+            const noticeStillAlive = () => {
+                if (!noticePollId) return true;
+                const livePoll = groupManager[groupId]?.polls?.find(item => item.id === noticePollId);
+                return !!livePoll && livePoll.status !== 'stopped';
+            };
             // 不再限制群内通报后最多 2 个 AI 回应
             for (const responderId of responders) {
+                if (!noticeStillAlive()) return;
                 if (Math.random() < Number(group.memberActivity?.[responderId] ?? 0.5)) {
                     await callGroupMemberAI(`群内通报：${noticeText}。你可以自主选择是否简短回应这条通报；如果不想回应，请回复“（不回应）”。`, groupId, responderId);
                 }
@@ -18407,20 +18863,38 @@ ${memoryText}
 
         async function runGroupPollParticipation(groupId, pollId) {
             const group = groupManager[groupId];
-            const poll = group?.polls?.find(item => item.id === pollId);
-            if (!group || !poll) return;
+            if (!group) return;
             normalizeGroupState(group);
+            const initialPoll = group.polls?.find(item => item.id === pollId);
+            if (!initialPoll || initialPoll.status === 'stopped') return;
+            const runToken = (GROUP_POLL_RUN_TOKENS.get(pollId) || 0) + 1;
+            GROUP_POLL_RUN_TOKENS.set(pollId, runToken);
+            const alive = () => {
+                if (GROUP_POLL_RUN_TOKENS.get(pollId) !== runToken) return false;
+                const liveGroup = groupManager[groupId];
+                const livePoll = liveGroup?.polls?.find(item => item.id === pollId);
+                return !!livePoll && livePoll.status !== 'stopped' && Array.isArray(livePoll.options) && livePoll.options.length >= 2;
+            };
             for (const memberId of group.memberIds) {
-                if (isGroupMemberMuted(group, memberId) || poll.votes?.[memberId] !== undefined) continue;
+                if (!alive()) return;
+                const liveGroup = groupManager[groupId];
+                const livePoll = liveGroup?.polls?.find(item => item.id === pollId);
+                if (!liveGroup || !livePoll) return;
+                if (isGroupMemberMuted(liveGroup, memberId) || livePoll.votes?.[memberId] !== undefined) continue;
                 // 活跃度越高，参与投票概率越高；最低仍保留少量参与可能。
-                const probability = 0.15 + 0.65 * Number(group.memberActivity?.[memberId] ?? 0.5);
+                const probability = 0.15 + 0.65 * Number(liveGroup.memberActivity?.[memberId] ?? 0.5);
                 if (Math.random() >= probability) continue;
                 await new Promise(resolve => setTimeout(resolve, 250));
-                poll.votes[memberId] = Math.floor(Math.random() * poll.options.length);
+                if (!alive()) return;
+                const targetGroup = groupManager[groupId];
+                const targetPoll = targetGroup?.polls?.find(item => item.id === pollId);
+                if (!targetGroup || !targetPoll) return;
+                targetPoll.votes = targetPoll.votes || {};
+                targetPoll.votes[memberId] = Math.floor(Math.random() * targetPoll.options.length);
                 saveGroupManager();
-                const choice = poll.options[poll.votes[memberId]];
-                const text = `📊 投票参与：${getGroupMemberLabel(group, memberId)} 投给了「${choice}」`;
-                const saved = addMessageToFriendThread(groupId, 'system', text, 'text', false, { groupId, isPollVote: true, friendId: memberId });
+                const choice = targetPoll.options[targetPoll.votes[memberId]];
+                const text = `📊 投票参与：${getGroupMemberLabel(targetGroup, memberId)} 投给了「${choice}」`;
+                addMessageToFriendThread(groupId, 'system', text, 'text', false, { groupId, isPollVote: true, friendId: memberId, pollId });
                 if (currentFriendId === groupId) renderMessages(groupId, { preserveScroll: true });
             }
         }
@@ -18772,10 +19246,12 @@ ${stickerListText}
                旧实现只给最后 6 条、每条截 80 字，等于「只听见最后半句」，
                成员常常接不上别人的话，或者把别人刚说过的内容重说一遍。 */
             const recentRoom = buildGroupRoomTranscript(groupId, sourceThreadId, { limit: 24, perLine: 160, maxChars: 1800 });
+            const groupFeatureContext = buildGroupFeatureContext(group);
             const messagesContext = [
                 { role: 'system', content: '你正在参加一个真实的多角色群聊。保持你自己的性格，只说你自己会说的话；可以接别人的话茬、表达不同意见、偶尔用表情或短句，但不要代替任何人发言，也不要写成剧本或旁白。多数时候一两句就够，不必每人总结全场。' },
                 { role: 'system', content: groupPersonaPrompt },
                 { role: 'system', content: `群聊名称：${group.name}。群成员（含群头衔）：${group.memberIds.map(id => getGroupMemberLabel(group, id)).join('、')}。${getChatSettings().sendUserName !== false ? `当前用户名字：${myUserName}。` : '当前用户是一位真人玩家，你不知道 TA 的名字，不要凭空称呼名字。'}最近群聊实录（按时间顺序，含你和别人的发言）：\n${recentRoom || '（刚开场）'}\n${group.adminIds?.includes(memberId) ? '你是 AI 群管，可以基于群聊情况自主判断是否需要建议禁言或踢出成员，但不要假装用户下达了手动命令。' : ''}${group.allowMentions ? '只有真正在叫某个人时才使用 @名字。' : '不要 @ 或点名其他 AI 成员。'}如果你这次没什么想补充的，只回复“（不回应）”。${groupStickerInstruction}` },
+                ...(groupFeatureContext ? [{ role: 'system', content: groupFeatureContext }] : []),
                 ...contextHistory
             ];
             // 群聊同样支持变量宏与状态栏提示（作用域按「这个群」算）
