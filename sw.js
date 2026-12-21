@@ -8,8 +8,20 @@
 // 逐版本的变更记录不再写进代码（此前堆了 126 条、占了本文件八成篇幅）。
 // Cache Storage 是同源共享的；无法确定归属的旧版无 scope 缓存不自动删除。
 const CACHE_PREFIX = 'mysw:' + encodeURIComponent(new URL('./', self.location.href).pathname) + ':';
-const STATIC_CACHE = CACHE_PREFIX + 'static-v293';
-const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v285';
+const STATIC_CACHE = CACHE_PREFIX + 'static-v294';
+const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v286';
+
+/* 「设置 → 更多 → 刷新网站」的第 2/3/4 档会在地址后带一个 _mysw 时间戳再重载。
+   见到这个参数就进入「强制走网络」窗口：
+   · 导航请求用 cache: 'no-store'，不吃浏览器 HTTP 缓存；
+   · 之后的 HTML / JS / CSS 用 cache: 'reload' 重新要，并且不再走
+     「3 秒没回来就先给旧缓存」的兜底 —— 否则慢网下点了刷新拿到的还是旧脚本。
+   窗口只开 2 分钟，过后自动回到平时的网络优先策略。 */
+let FORCE_FRESH_UNTIL = 0;
+const FORCE_FRESH_WINDOW_MS = 120000;
+function isForceFresh() {
+  return Date.now() < FORCE_FRESH_UNTIL;
+}
 async function matchAsset(request) {
   return await caches.match(request, {cacheName: DYNAMIC_CACHE}) || caches.match(request, {cacheName: STATIC_CACHE});
 }
@@ -412,6 +424,10 @@ self.addEventListener('fetch', (event) => {
 
     // 整页导航单独走兜底:网络失败时回退到缓存的 index.html,绝不让导航请求直接报错(ERR_FAILED)
     if (request.mode === 'navigate') {
+      if (url.searchParams.has('_mysw')) {
+        FORCE_FRESH_UNTIL = Date.now() + FORCE_FRESH_WINDOW_MS;
+        log('用户主动刷新：接下来 2 分钟静态资源强制走网络');
+      }
       event.respondWith(navigateWithFallback(request));
       return;
     }
@@ -438,7 +454,8 @@ self.addEventListener('fetch', (event) => {
 // 整页导航:优先网络;网络失败则回退缓存的入口页(忽略查询参数,兼容 ?_mysw=...),再不行给离线页
 async function navigateWithFallback(request) {
   try {
-    return await fetch(request);
+    // 强制刷新时明确不吃 HTTP 缓存；平时保持默认（让浏览器自己协商）
+    return isForceFresh() ? await fetch(request, { cache: 'no-store' }) : await fetch(request);
   } catch (error) {
     logWarn('Navigation fetch failed, falling back:', request.url, error);
     const exact = await matchAsset(request);
@@ -474,8 +491,9 @@ async function networkFirstWithDynamicFallback(request) {
 }
 
 // 辅助函数：获取并缓存
-async function fetchAndCacheStatic(request) {
-  const response = await fetch(request);
+// forceNetwork：用户主动刷新时传 true，绕过浏览器 HTTP 缓存（cache: 'reload'）
+async function fetchAndCacheStatic(request, forceNetwork = false) {
+  const response = await fetch(request, forceNetwork ? { cache: 'reload' } : undefined);
   const url = new URL(request.url);
   if (response.ok && !isApiRequest(request, url)) {
     try { const cache = await caches.open(DYNAMIC_CACHE); await cache.put(request, response.clone()); } catch (error) { logWarn('Cache put failed:', request.url, error); }
@@ -577,6 +595,20 @@ function mustStayFresh(request) {
 
 async function networkFirstFresh(request) {
   const cached = await matchAsset(request);
+  if (isForceFresh()) {
+    // 用户刚点过刷新：宁可多等一会儿，也不要把旧缓存交回去
+    try {
+      return await fetchAndCacheStatic(request, true);
+    } catch (error) {
+      logWarn('Force fresh fetch failed, falling back to cache:', request.url, error);
+      if (cached) return cached;
+      if (request.mode === 'navigate') {
+        const fallbackPage = await matchAsset(getAssetPath('./index.html'));
+        return fallbackPage || offlineResponse(request);
+      }
+      return offlineResponse(request);
+    }
+  }
   try {
     // 首次加载没有可回退副本，慢网也必须等真实响应。
     if (!cached) return await fetchAndCacheStatic(request);

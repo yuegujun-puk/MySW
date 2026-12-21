@@ -3574,6 +3574,26 @@ body.light-theme .search-result-item:hover {
 	.more-refresh h4 { margin: 0 0 8px; color: #e6c78a; font-size: 1em; display: flex; align-items: center; gap: 6px; }
 	.more-refresh > p { margin: 0 0 12px; color: #9a9a9a; font-size: .82em; line-height: 1.65; }
 	.more-refresh > p strong { color: #d7dbe6; font-weight: 600; }
+	/* 离线服务状态行 + 刷新进度：点之前能看出「是不是还在跑旧版本」，点之后知道卡在哪一步 */
+	.more-refresh-state {
+	    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+	    margin: 0 0 10px; padding: 8px 12px; border-radius: 10px;
+	    border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.025);
+	}
+	.more-refresh-state-line { flex: 1; min-width: 180px; color: #b7bcc8; font-size: .76em; line-height: 1.65; word-break: break-word; }
+	.more-refresh-recheck {
+	    flex: 0 0 auto; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04);
+	    color: #c9cfda; border-radius: 999px; padding: 3px 10px; font-size: .72em; cursor: pointer;
+	    transition: all .16s;
+	}
+	.more-refresh-recheck:hover { border-color: rgba(230,199,138,.45); color: #f0d9a8; background: rgba(230,199,138,.1); }
+	.more-refresh-recheck:disabled { opacity: .5; cursor: default; }
+	.more-refresh-progress {
+	    display: flex; align-items: center; gap: 8px; margin: 0 0 10px;
+	    color: #e6c78a; font-size: .8em; line-height: 1.5;
+	}
+	.more-refresh-progress[hidden] { display: none; }
+	.more-refresh-progress i { font-size: 1em; }
 	.more-refresh-btn {
 	    width: 100%; display: flex; align-items: center; gap: 12px; text-align: left;
 	    padding: 12px 14px; margin-bottom: 8px; border-radius: 12px; cursor: pointer;

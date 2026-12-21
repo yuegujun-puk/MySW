@@ -15186,7 +15186,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
 
 
 
-        function showToast(message, iconClass = 'ri-information-line') {
+        function showToast(message, iconClass = 'ri-information-line', duration = 2000) {
             const toastContainer = document.getElementById('toast-container');
             const toastMessage = document.getElementById('toast-message');
             // 容器尚未挂载（如启动早期存储迁移触发提示）时静默跳过，避免报错
@@ -15201,9 +15201,10 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             toastContainer.classList.add('show');
 
 
-            setTimeout(() => {
+            clearTimeout(showToast._timer);
+            showToast._timer = setTimeout(() => {
                 toastContainer.classList.remove('show');
-            }, 2000);
+            }, Math.max(800, Number(duration) || 2000));
         }
 
 
@@ -29349,6 +29350,7 @@ ${stickerListText}
             contextListLimit = CONTEXT_LIST_PAGE;
             renderContextEditList();
             applySettingsSearch();
+            try { refreshSiteStatusPanel(); } catch (e) { }
         });
         closeSettingsBtn?.addEventListener('click', () => aiSettingsModal.classList.remove('show'));
         aiSettingsModal?.addEventListener('click', (e) => { if (e.target === aiSettingsModal) aiSettingsModal.classList.remove('show'); });
@@ -29513,16 +29515,81 @@ ${stickerListText}
                 } else if (btn.dataset.tab === 'worldbook') {
                     // 世界书列表可能因聊天/角色变化而过期，切回时重建
                     window.WorldBook?.renderWorldBookList?.();
+                } else if (btn.dataset.tab === 'more') {
+                    // 打开「更多」时刷新一次离线服务状态（缓存版本 / 有没有等待中的新版本）
+                    try { refreshSiteStatusPanel(); } catch (e) { }
                 }
                 applySettingsSearch();
             });
         });
         settingsSearchInput?.addEventListener('input', applySettingsSearch);
         // ========== 设置 → 更多 → 刷新网站 ==========
-        // 四档按钮此前只有 HTML / CSS，没有点击监听，所以点了完全没反应。
-        // 按按钮上的 data-refresh 分档执行，并且都不碰聊天记录、角色和设置
-        // （那些在 localStorage / IndexedDB，不在 Cache Storage 里）。
+        // 四档刷新，都不碰聊天记录、角色和设置（那些在 localStorage / IndexedDB，不在 Cache Storage 里）。
+        //
+        // 旧实现只是把页面重载一遍，用户点完常觉得「刷新了个寂寞」：
+        //   · 浏览器平时不会主动去查 sw.js 有没有新版本，等了半天还是旧离线服务在发旧文件；
+        //   · 就算重载，子资源仍可能命中浏览器 HTTP 缓存，慢网时还会因为
+        //     「3 秒没回来就先给旧缓存」的兜底拿回旧脚本；
+        //   · 点完没有任何反馈，不知道到底清没清、更没更新。
+        // 现在每一档都会：
+        //   1. 主动向服务器查一次离线服务更新（有等待中的新版本就让它接管）；
+        //   2. 第 2/3/4 档带 _mysw 参数重载，SW 见到它就强制走网络、不再超时回退旧缓存；
+        //   3. 把这次做了什么记下来，重载后弹提示，并在面板里显示状态与上次刷新记录。
+        const REFRESH_REPORT_KEY = 'myswLastRefreshReport_v1';
+        const REFRESH_LAST_KEY = 'myswLastRefreshRecord_v1';
+        const REFRESH_MODE_NAMES = {
+            soft: '第 1 档 · 重新加载',
+            bypass: '第 2 档 · 绕过页面缓存',
+            caches: '第 3 档 · 清缓存后重载',
+            reinstall: '第 4 档 · 卸载并重新安装'
+        };
         const moreRefreshRoot = document.getElementById('more-refresh');
+
+        function withTimeout(promise, ms, fallback) {
+            return Promise.race([
+                promise,
+                new Promise((resolve) => setTimeout(() => resolve(fallback), ms))
+            ]);
+        }
+
+        function readRefreshReport() {
+            try { return JSON.parse(sessionStorage.getItem(REFRESH_REPORT_KEY) || 'null'); } catch (e) { return null; }
+        }
+        function clearRefreshReport() {
+            try { sessionStorage.removeItem(REFRESH_REPORT_KEY); } catch (e) { }
+        }
+        function readLastRefreshRecord() {
+            try { return JSON.parse(localStorage.getItem(REFRESH_LAST_KEY) || 'null'); } catch (e) { return null; }
+        }
+        function writeRefreshReport(report) {
+            try { sessionStorage.setItem(REFRESH_REPORT_KEY, JSON.stringify(report)); } catch (e) { }
+            try { localStorage.setItem(REFRESH_LAST_KEY, JSON.stringify(report)); } catch (e) { }
+        }
+        function formatRefreshTime(at) {
+            const d = new Date(at);
+            const pad = (n) => String(n).padStart(2, '0');
+            return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        }
+        function describeRefreshReport(report) {
+            if (!report) return '';
+            const name = REFRESH_MODE_NAMES[report.mode] || '刷新网站';
+            const bits = [];
+            if (report.reinstalled) bits.push('已卸载并重新安装离线服务');
+            else if (report.swUpdated) bits.push('已启用新版本离线服务');
+            else if (report.swPending) bits.push('新版本还在后台安装，稍后再刷新一次即可用上');
+            if (report.cleared) bits.push(`清掉 ${report.cleared} 个离线缓存`);
+            if (!bits.length) bits.push('已重新加载页面');
+            return `${name}：${bits.join('，')}`;
+        }
+
+        // 清掉 _mysw 参数，避免用户自己按 F5 时又带上旧时间戳
+        try {
+            const cleanUrl = new URL(window.location.href);
+            if (cleanUrl.searchParams.has('_mysw')) {
+                cleanUrl.searchParams.delete('_mysw');
+                history.replaceState(null, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+            }
+        } catch (e) { /* 地址栏处理失败不影响页面 */ }
 
         function reloadBypassingPageCache() {
             // 去掉旧的 hash 与旧的 _mysw 参数,只保留一个干净的时间戳参数,避免 URL 越叠越长
@@ -29557,66 +29624,219 @@ ${stickerListText}
             });
         }
 
-        /* 让「已装好、正在等待」的新版本 SW 立刻接管。
-           只在用户主动刷新时调用：如果不调用，它会一直 waiting 到所有标签页关闭，
-           用户就一直用旧缓存（但至少不会被打断）。 */
-        async function activateWaitingServiceWorker(waitMs = 1500) {
-            if (!('serviceWorker' in navigator)) return false;
-            try {
-                const registration = await navigator.serviceWorker.getRegistration();
-                if (!registration) return false;
-                let waiting = registration.waiting;
-                if (!waiting && registration.installing) {
-                    waiting = await new Promise((resolve) => {
-                        const timer = setTimeout(() => resolve(null), 3000);
-                        registration.installing.addEventListener('statechange', (event) => {
-                            if (event.target.state !== 'installed') return;
-                            clearTimeout(timer);
-                            resolve(registration.waiting || event.target);
-                        });
-                    });
-                }
-                if (!waiting) return false;
-                const switched = new Promise((resolve) => {
-                    const timer = setTimeout(resolve, waitMs);
-                    navigator.serviceWorker.addEventListener('controllerchange', () => {
-                        clearTimeout(timer);
-                        resolve();
-                    }, { once: true });
-                });
-                waiting.postMessage({ type: 'SKIP_WAITING' });
-                await switched;
-                return true;
-            } catch (error) {
-                console.warn('[刷新网站] 激活新版本 Service Worker 失败:', error);
-                return false;
+        /* 刚检查完更新时，安装可能刚好从 installing 切到 installed，
+           这一瞬间 registration.waiting / installing 都可能是空的。
+           稍等几拍再取，避免把「已经装好、正在等接管」的新版本漏掉。 */
+        async function waitForPendingWorker(registration, waitMs = 400) {
+            const deadline = Date.now() + waitMs;
+            for (;;) {
+                if (registration.waiting) return registration.waiting;
+                if (registration.installing) return registration.installing;
+                if (Date.now() >= deadline) return null;
+                await new Promise((resolve) => setTimeout(resolve, 50));
             }
+        }
+
+        /* 主动查一次离线服务（sw.js）有没有新版本：
+           · 浏览器自己不会及时查（页面开着时可能几小时都不查），这里显式 reg.update()；
+           · 找到新版本就等它装好（最多等 8 秒，预缓存多时先不挡刷新），
+             再发 SKIP_WAITING 让它立刻接管，返回 updated: true。 */
+        async function nudgeServiceWorkerUpdate(onProgress) {
+            if (!('serviceWorker' in navigator)) return { supported: false, updated: false };
+            let registration = null;
+            try { registration = await navigator.serviceWorker.getRegistration(); } catch (e) { }
+            if (!registration) return { supported: true, registered: false, updated: false };
+            if (typeof onProgress === 'function') onProgress('正在向服务器检查离线服务是否有新版本…');
+            try {
+                await withTimeout(registration.update(), 4000, null);
+            } catch (error) {
+                console.warn('[刷新网站] 检查离线服务更新失败:', error);
+            }
+            let worker = await waitForPendingWorker(registration);
+            if (!worker) return { supported: true, registered: true, updated: false };
+            if (worker.state === 'installing') {
+                if (typeof onProgress === 'function') onProgress('发现新版本，正在等它装好（装不完也不挡刷新）…');
+                await withTimeout(new Promise((resolve) => {
+                    const onState = () => {
+                        if (worker.state === 'installed' || worker.state === 'activated' || worker.state === 'redundant') {
+                            worker.removeEventListener('statechange', onState);
+                            resolve();
+                        }
+                    };
+                    worker.addEventListener('statechange', onState);
+                }), 8000, null);
+                worker = registration.waiting || (worker.state === 'installed' ? worker : null);
+            }
+            if (!worker) return { supported: true, registered: true, updated: false };
+            if (typeof onProgress === 'function') onProgress('新版本已就绪，正在让它接管…');
+            const previousActive = registration.active;
+            const switched = new Promise((resolve) => {
+                let done = false;
+                const finish = () => {
+                    if (done) return;
+                    done = true;
+                    resolve();
+                };
+                const timer = setTimeout(finish, 2500);
+                navigator.serviceWorker.addEventListener('controllerchange', () => {
+                    clearTimeout(timer);
+                    finish();
+                }, { once: true });
+            });
+            try { worker.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { }
+            await switched;
+            // controllerchange 只代表「开始换班」，此时新 worker 还在 activating；
+            // 立刻重载的话请求仍会落在旧 worker 手里（又拿到旧文件）。
+            // 这里轮询等 registration.active 真正换成新 worker 且状态为 activated 再返回。
+            let activated = false;
+            let lastPost = Date.now();
+            // 最多等 3 秒：旧离线服务若还卡在慢请求（比如外链 CDN）上，激活会被拖住；
+            // 这时直接往下走 —— 重载会带 _mysw 参数强制走网络，页面照样能拿到新文件。
+            const deadline = Date.now() + 3000;
+            while (Date.now() < deadline) {
+                const current = registration.active;
+                if (current && current !== previousActive && current.state === 'activated') {
+                    activated = true;
+                    break;
+                }
+                // 偶尔第一条 SKIP_WAITING 会落空（比如发给了正要被替换的 worker 对象），
+                // 每 800ms 对着「当前」等待中的 worker 再补发一次，直到它真的激活
+                const pending = registration.waiting;
+                if (pending && Date.now() - lastPost >= 800) {
+                    lastPost = Date.now();
+                    try { pending.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { }
+                }
+                await new Promise((resolve) => setTimeout(resolve, 100));
+            }
+            return {
+                supported: true,
+                registered: true,
+                updated: activated,
+                pending: !activated && !!registration.waiting
+            };
         }
 
         async function clearOfflineCaches() {
-            if (!('caches' in window)) return false;
-            const names = await caches.keys();
-            await Promise.all(names.map((name) => caches.delete(name)));
+            if (!('caches' in window)) return 0;
+            let removed = 0;
+            try {
+                const names = await caches.keys();
+                await Promise.all(names.map(async (name) => {
+                    try { if (await caches.delete(name)) removed += 1; } catch (e) { }
+                }));
+            } catch (e) { }
             // 页面侧删完再通知正在运行的 SW。旧版本的 CLEAR_CACHE 会故意留下
             // STATIC_CACHE，所以这里显式要求连静态缓存一起删。
             await postToServiceWorker({ type: 'CLEAR_CACHE', includeStatic: true });
-            return true;
+            return removed;
         }
 
         async function reinstallSite() {
-            await clearOfflineCaches();
+            const cleared = await clearOfflineCaches();
+            let unregistered = 0;
             if ('serviceWorker' in navigator) {
-                const registrations = await navigator.serviceWorker.getRegistrations();
-                await Promise.all(registrations.map((registration) => registration.unregister()));
+                try {
+                    const registrations = await navigator.serviceWorker.getRegistrations();
+                    await Promise.all(registrations.map(async (registration) => {
+                        try { if (await registration.unregister()) unregistered += 1; } catch (e) { }
+                    }));
+                } catch (e) { }
             }
+            return { cleared, unregistered };
+        }
+
+        /* 面板上的状态行：缓存版本 / 缓存文件数 / 离线服务是否接管 / 有没有等待中的新版本 / 上次刷新 */
+        async function readOfflineState() {
+            const state = {
+                cachesSupported: 'caches' in window,
+                cacheCount: 0,
+                cacheEntries: 0,
+                staticVersion: '',
+                dynamicVersion: '',
+                swSupported: 'serviceWorker' in navigator,
+                swRegistered: false,
+                swControlling: false,
+                swWaiting: false,
+                swInstalling: false
+            };
+            if (state.cachesSupported) {
+                try {
+                    const names = await caches.keys();
+                    const mine = names.filter((name) => /:(?:static|dynamic)-v\d+$/.test(name));
+                    state.cacheCount = mine.length;
+                    for (const name of mine) {
+                        if (name.includes(':static-v')) state.staticVersion = name.slice(name.lastIndexOf('-') + 1);
+                        if (name.includes(':dynamic-v')) state.dynamicVersion = name.slice(name.lastIndexOf('-') + 1);
+                        try {
+                            const cache = await caches.open(name);
+                            state.cacheEntries += (await cache.keys()).length;
+                        } catch (e) { }
+                    }
+                } catch (e) { }
+            }
+            if (state.swSupported) {
+                try {
+                    state.swControlling = !!navigator.serviceWorker.controller;
+                    const registration = await navigator.serviceWorker.getRegistration();
+                    if (registration) {
+                        state.swRegistered = true;
+                        state.swWaiting = !!registration.waiting;
+                        state.swInstalling = !!registration.installing;
+                    }
+                } catch (e) { }
+            }
+            return state;
+        }
+
+        async function refreshSiteStatusPanel() {
+            const line = document.getElementById('more-refresh-state-line');
+            if (!line) return;
+            const state = await readOfflineState();
+            const parts = [];
+            if (state.swSupported) {
+                if (!state.swRegistered) parts.push('离线服务：未注册');
+                else if (state.swWaiting) parts.push('离线服务：有新版本等待启用');
+                else if (state.swInstalling) parts.push('离线服务：正在下载新版本');
+                else if (state.swControlling) parts.push('离线服务：正在控制本页');
+                else parts.push('离线服务：已注册（尚未接管本页）');
+            } else {
+                parts.push('离线服务：当前浏览器不支持');
+            }
+            if (state.cachesSupported) {
+                parts.push(state.staticVersion ? `缓存版本：static-${state.staticVersion}` : '缓存版本：暂无');
+                parts.push(`离线缓存：${state.cacheCount} 个 / ${state.cacheEntries} 个文件`);
+            }
+            const last = readLastRefreshRecord();
+            if (last && last.at) {
+                parts.push(`上次刷新：${formatRefreshTime(last.at)} · ${describeRefreshReport(last)}`);
+            }
+            line.textContent = parts.join(' · ');
+        }
+
+        // 页面重载后把上一次刷新做了什么提示一次
+        function showRefreshReportAfterReload() {
+            const report = readRefreshReport();
+            if (report) {
+                clearRefreshReport();
+                setTimeout(() => {
+                    try { showToast('刷新完成 · ' + describeRefreshReport(report), 'ri-refresh-line', 5000); } catch (e) { }
+                }, 700);
+            }
+            refreshSiteStatusPanel();
         }
 
         async function runSiteRefresh(mode, button) {
             const labels = {
                 soft: '正在重新加载…',
-                bypass: '正在绕过页面缓存重新加载…',
+                bypass: '正在绕过缓存重新加载…',
                 caches: '正在清掉离线缓存…',
                 reinstall: '正在卸载并重新安装…'
+            };
+            const progressEl = document.getElementById('more-refresh-progress');
+            const progressText = document.getElementById('more-refresh-progress-text');
+            const setProgress = (text) => {
+                if (progressEl) progressEl.hidden = !text;
+                if (progressText) progressText.textContent = text || '';
             };
             const buttons = moreRefreshRoot.querySelectorAll('.more-refresh-btn');
             buttons.forEach((item) => { item.disabled = true; });
@@ -29626,34 +29846,50 @@ ${stickerListText}
             // 刷新会触发 beforeunload。自动备份默认开启，到点会同步导出一份 JSON，
             // 用户会觉得「点了刷新却弹出下载、页面没动」。这里跳过这一次。
             window.__myswSkipAutoBackup = true;
+            const startedAt = Date.now();
             try {
                 if (mode === 'soft') {
-                    // 有新版本在等待时先让它接管，否则刷新后还是旧 SW 的缓存
-                    await activateWaitingServiceWorker();
+                    setProgress('正在重新加载页面…');
+                    // 顺手让浏览器查一次 sw.js，下次刷新就能直接拿到新版本
+                    try { navigator.serviceWorker?.getRegistration?.().then((reg) => reg?.update?.()).catch(() => { }); } catch (e) { }
+                    writeRefreshReport({ mode, at: startedAt, cleared: 0, swUpdated: false });
                     window.location.reload();
                     return;
                 }
                 if (mode === 'bypass') {
+                    const sw = await nudgeServiceWorkerUpdate(setProgress);
+                    setProgress('正在绕过缓存重新加载…');
+                    writeRefreshReport({ mode, at: startedAt, cleared: 0, swUpdated: !!sw.updated, swPending: !!sw.pending });
                     reloadBypassingPageCache();
                     return;
                 }
                 if (mode === 'caches') {
-                    await clearOfflineCaches();
+                    // 顺序有讲究：先清掉旧缓存，再检查 / 启用新版本离线服务 ——
+                    // 新版本装好时会重新预缓存一份干净的，不会被这一步顺手删掉。
+                    setProgress('正在清理离线缓存…');
+                    const cleared = await clearOfflineCaches();
+                    const sw = await nudgeServiceWorkerUpdate(setProgress);
+                    setProgress('正在重新加载…');
+                    writeRefreshReport({ mode, at: startedAt, cleared, swUpdated: !!sw.updated, swPending: !!sw.pending });
                     reloadBypassingPageCache();
                     return;
                 }
                 if (mode === 'reinstall') {
-                    await reinstallSite();
+                    setProgress('正在清理离线缓存并卸载离线服务…');
+                    const result = await reinstallSite();
+                    setProgress('正在重新加载…');
+                    writeRefreshReport({ mode, at: startedAt, cleared: result.cleared, swUpdated: false, reinstalled: true });
                     reloadBypassingPageCache();
                     return;
                 }
             } catch (error) {
                 window.__myswSkipAutoBackup = false;
+                setProgress('');
                 buttons.forEach((item) => { item.disabled = false; });
                 if (label) label.textContent = previousLabel;
                 console.error('[刷新网站] 执行失败:', error);
                 if (typeof showToast === 'function') {
-                    showToast('刷新失败：' + (error?.message || error), 'ri-error-warning-line');
+                    showToast('刷新失败：' + (error?.message || error), 'ri-error-warning-line', 4000);
                 }
             }
         }
@@ -29680,11 +29916,19 @@ ${stickerListText}
             runSiteRefresh(mode, button);
         });
 
+        document.getElementById('more-refresh-recheck')?.addEventListener('click', (event) => {
+            const btn = event.currentTarget;
+            if (btn.disabled) return;
+            btn.disabled = true;
+            const line = document.getElementById('more-refresh-state-line');
+            if (line) line.textContent = '正在重新检测离线服务状态…';
+            Promise.resolve(refreshSiteStatusPanel()).catch(() => { }).then(() => {
+                setTimeout(() => { btn.disabled = false; }, 300);
+            });
+        });
 
-
-
-
-
+        // 启动后补一次状态读取（等 SW 注册流程跑完）
+        setTimeout(() => { try { showRefreshReportAfterReload(); } catch (e) { } }, 900);
 
         // 自动备份：在页面关闭或刷新前自动导出（半小时内只备份一次）
         window.addEventListener('beforeunload', (e) => {
@@ -31239,6 +31483,8 @@ ${stickerListText}
                 const current = navigator.serviceWorker.controller;
                 if (current === lastController) return;   // 同一份 SW 重复 claim，忽略
                 lastController = current;
+                // 用户正在点「刷新网站」：马上就会重载，不用再弹「去刷新网站更新」
+                if (window.__myswSkipAutoBackup) return;
                 // 不刷新。只告知有新版本可用，怎么升级交给用户决定。
                 try { showToast('新版本已就绪，去「设置 → 更多 → 刷新网站」即可更新', 'ri-download-cloud-2-line'); } catch (e) { }
             });

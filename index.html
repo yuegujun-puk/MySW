@@ -2919,6 +2919,14 @@
                         <div class="more-refresh" id="more-refresh">
                             <h4><i class="ri-refresh-line"></i> 刷新网站</h4>
                             <p>从最温和到最彻底。越往下越接近「把网站重新安装一遍」，但<strong>都不会删除聊天记录、角色和设置</strong>。界面错位、还在跑旧版本时，用第 3 档即可。</p>
+                            <div class="more-refresh-state" id="more-refresh-state">
+                                <span class="more-refresh-state-line" id="more-refresh-state-line">正在读取离线服务状态…</span>
+                                <button type="button" class="more-refresh-recheck" id="more-refresh-recheck">重新检测</button>
+                            </div>
+                            <div class="more-refresh-progress" id="more-refresh-progress" hidden>
+                                <i class="ri-loader-4-line ri-spin" aria-hidden="true"></i>
+                                <span id="more-refresh-progress-text"></span>
+                            </div>
                             <button type="button" class="more-refresh-btn" data-refresh="soft">
                                 <i class="ri-restart-line"></i>
                                 <span><strong>1 · 重新加载</strong><small>最温和。相当于按一下浏览器的刷新键，页面重新读一遍当前脚本。适合刚改完设置、或界面暂时卡住。</small></span>
@@ -2926,12 +2934,12 @@
                             </button>
                             <button type="button" class="more-refresh-btn" data-refresh="bypass">
                                 <i class="ri-loop-right-line"></i>
-                                <span><strong>2 · 绕过页面缓存</strong><small>效果接近电脑上的 Ctrl+F5（Mac 为 Cmd+Shift+R）：地址后面带一次不重复的标记，强迫浏览器重新要页面，而不是用刚才那一页。</small></span>
+                                <span><strong>2 · 绕过页面缓存</strong><small>效果接近电脑上的 Ctrl+F5（Mac 为 Cmd+Shift+R）：先向服务器查一次离线服务有没有新版本，再带一次性标记重新加载，让页面和脚本都绕过缓存重新下载。</small></span>
                                 <em>较彻底</em>
                             </button>
                             <button type="button" class="more-refresh-btn" data-refresh="caches">
                                 <i class="ri-hard-drive-2-line"></i>
-                                <span><strong>3 · 清掉离线缓存后重载</strong><small>删掉 Service Worker 存下的脚本、样式和图标，再重新下载。手机下拉刷新清不掉旧版本时用这个。离线打开会暂时不可用，直到再次联网。</small></span>
+                                <span><strong>3 · 清掉离线缓存后重载</strong><small>先检查并启用新版本离线服务，再删掉它存下的脚本、样式和图标重新下载。手机下拉刷新清不掉旧版本时用这个。离线打开会暂时不可用，直到再次联网。</small></span>
                                 <em>彻底</em>
                             </button>
                             <button type="button" class="more-refresh-btn is-danger" data-refresh="reinstall">
