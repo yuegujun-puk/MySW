@@ -24,17 +24,6 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css">
 <link rel="stylesheet" href="mysw-core.css">
 <link rel="stylesheet" href="character-market.css">
-<style>
-/* 角色卡工坊入口：市场页顶部一条，和暗色/浅色主题共用变量 */
-.market-maker-banner{display:flex;align-items:center;gap:12px;margin:0 0 14px;padding:12px 14px;border:1px solid rgba(230,199,138,.28);border-radius:12px;background:linear-gradient(100deg,rgba(230,199,138,.1),rgba(230,199,138,.03));text-decoration:none;color:inherit;transition:border-color .18s,transform .18s}
-.market-maker-banner:hover{border-color:rgba(230,199,138,.55);transform:translateY(-1px)}
-.market-maker-banner .mb-ic{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:rgba(230,199,138,.16);color:var(--accent-gold,#e6c78a);font-size:16px;flex:0 0 auto}
-.market-maker-banner .mb-tx{flex:1;min-width:0}
-.market-maker-banner .mb-tx b{display:block;font-size:.92rem;margin-bottom:2px}
-.market-maker-banner .mb-tx small{display:block;font-size:.78rem;line-height:1.6;color:var(--text-secondary,#a9afbd)}
-.market-maker-banner .mb-go{font-size:.8rem;color:var(--accent-gold,#e6c78a);white-space:nowrap}
-@media(max-width:600px){.market-maker-banner .mb-tx small{display:none}.market-maker-banner{margin:0 10px 12px}}
-</style>
 <!-- 绝区零皮肤（只有深色版）：在 character-market.css 之后加载，
      靠 body.market-page.zzz-theme / zzz-old-theme 生效；未选该主题时完全不起作用。 -->
 <link rel="stylesheet" href="sr-theme.css">
@@ -101,12 +90,6 @@
         <i class="ri-information-line"></i>
         角色提示词只在「你点进某个角色的聊天」时才加载。没添加、没用到的角色，它的设定根本不会被下载，也不会占用你的上下文。
     </p>
-
-    <a class="market-maker-banner" href="production/index.html">
-        <span class="mb-ic"><i class="ri-id-card-line"></i></span>
-        <span class="mb-tx"><b>想做一张自己的卡？</b><small>角色卡工坊：说一句「这是《原神》的芙宁娜」就行，也能捏 OC；写完直接存进本站，或导出通用 Agent 任务单。</small></span>
-        <span class="mb-go">去做卡 <i class="ri-arrow-right-line"></i></span>
-    </a>
 
     <!-- ============ 我的角色 ============ -->
     <section class="market-panel" data-panel="mine">
