@@ -7776,11 +7776,15 @@ ${dialogueText}`;
             const packs = window.CharacterPacks;
             if (!packs) return;
             packs.ensure(friendId).then(() => {
-                const changed = applyPackContent(friendId);
-                // 开场白是在「第一屏渲染之后」才到位的：若此刻正开着这个角色、
-                // 且这条对话还没有任何消息，就重绘一次把欢迎语显示出来，
-                // 而不是让用户对着空白气泡等到下次切角色。
-                if (!changed || !needWelcome) return;
+                applyPackContent(friendId);
+                /* 不能拿「这一次 applyPackContent 有没有改动」当重绘条件：
+                   启动时的 applyFriendPromptsFromPacks 会先一步回填分片内容，
+                   等这里再调 applyPackContent 时已经没有可改的了（返回 false），
+                   旧代码据此直接 return —— 首屏（分片还没到时按默认文案渲染的
+                   「你好，我是 XX。很高兴认识你！」）就再也不会被换成真正的开场白，
+                   表现为「进网站看到的是默认开场白，再点一次角色才变成真的」。
+                   只要这个角色原本缺开场白、现在分片已就位，就重绘一次。 */
+                if (!needWelcome) return;
                 try {
                     if (currentFriendId === friendId && !getMessages().length) renderMessages(friendId);
                 } catch (e) { /* 重绘失败不影响聊天 */ }
