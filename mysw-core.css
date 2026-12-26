@@ -11200,3 +11200,24 @@ body.custom-theme.light-theme kbd {
     color: #ff8a8a;
     background: rgba(255, 120, 120, .14);
 }
+
+/* ========================================
+   完整备份 / 自动备份快照列表（backup-manager.js）
+   ======================================== */
+.bkp-snap-list { display: grid; gap: 8px; max-width: 640px; }
+.bkp-snap-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 9px 12px;
+    border: 1px solid var(--border-color, rgba(255,255,255,.12));
+    border-radius: 10px;
+    background: rgba(255,255,255,.03);
+}
+.bkp-snap-meta { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.bkp-snap-meta strong { color: var(--text-primary, #eee); font-size: .86rem; font-weight: 600; }
+.bkp-snap-meta span { color: #999; font-size: .78rem; }
+.bkp-snap-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.bkp-snap-actions .btn { min-height: 30px; padding: 3px 10px; font-size: .8rem; }

@@ -4206,7 +4206,9 @@ ${dialogueText}`;
         const AUTO_BACKUP_MAX_INTERVAL_MINUTES = 1440;
 
         function getAutoBackupIntervalMinutes() {
-            const stored = Number(localStorage.getItem('autoBackupIntervalMinutes'));
+            // 注意 Number(null) 是 0：未设置过间隔时必须落到默认值 30，而不是被下限夹成 1 分钟
+            const rawStored = localStorage.getItem('autoBackupIntervalMinutes');
+            const stored = (rawStored === null || rawStored === '') ? NaN : Number(rawStored);
             if (!Number.isFinite(stored)) return AUTO_BACKUP_DEFAULT_INTERVAL_MINUTES;
             return Math.min(
                 AUTO_BACKUP_MAX_INTERVAL_MINUTES,
@@ -30406,10 +30408,11 @@ ${stickerListText}
         // 启动后补一次状态读取（等 SW 注册流程跑完）
         setTimeout(() => { try { showRefreshReportAfterReload(); } catch (e) { } }, 900);
 
-        // 自动备份：在页面关闭或刷新前自动导出（半小时内只备份一次）
+        // 自动备份：默认由 backup-manager.js 写入本机 IndexedDB 备份库（不弹下载、不怕刷新拦截）
         window.addEventListener('beforeunload', (e) => {
             // 「设置 → 更多 → 刷新网站」主动刷新时跳过，避免下载备份把这次刷新卡住
             if (window.__myswSkipAutoBackup) return;
+            if (window.MySWBackup) return;
             const enabled = typeof isAutoBackupEnabled === 'function'
                 ? isAutoBackupEnabled()
                 : localStorage.getItem('autoBackupEnabled') !== 'false';
@@ -31398,6 +31401,20 @@ ${stickerListText}
             setLocalStorageSafely(storageKey, JSON.stringify(mergedSettings));
         }
 
+        // 给独立备份模块 backup-manager.js 的桥接：读写内部镜像、凭据脱敏设置合并与实时数据引用
+        window.MySWBackupBridge = {
+            toast: showToast,
+            getThreadManager: () => threadManager,
+            getGroupManager: () => groupManager,
+            shouldExportApiKeys,
+            mergeImportedSettings,
+            setLocalStorageSafely,
+            indexedDbSetItem: (key, value) => IndexedDBStorage.setItem(key, value),
+            indexedDbGetRecord: (key) => IndexedDBStorage.getRecord(key),
+            isAutoBackupEnabled: () => isAutoBackupEnabled(),
+            getAutoBackupIntervalMinutes: () => getAutoBackupIntervalMinutes()
+        };
+
         exportConfigBtn?.addEventListener('click', async () => {
             const config = {
                 version: '1.0',
@@ -31508,6 +31525,7 @@ ${stickerListText}
         // 改为 async：导出前的两次体积确认过去用原生 confirm，
         // 现在走站内对话框（调用方不 await 也安全：silent 自动备份路径完全不弹窗）
         async function performFullDataExport(silent = false) {
+            if (window.MySWBackup) return window.MySWBackup.exportFullData({ silent });
 
             const dataUrlStats = getFullExportDataUrlStats();
             let excludeEmbeddedMedia = false;
@@ -31561,6 +31579,7 @@ ${stickerListText}
                 securityNote: `${shouldExportApiKeys() ? '用户已选择导出 API Key，请妥善保管此备份文件。' : 'API 密钥及其他敏感凭据已从导出文件中省略。'}${excludeEmbeddedMedia ? ' 本次导出已排除 DataURL 图片/头像以减小文件体积。' : ''}`,
 
                 aiChatSettings: readExportableSettings('aiChatSettings'),
+                apiEndpoints: readExportableSettings('apiEndpoints'),
                 longTermMemorySettings: readExportableSettings('longTermMemorySettings'),
                 knowledgeSettings: readExportableSettings('knowledgeSettings'),
                 visionSettings: readExportableSettings('visionSettings'),
@@ -31574,6 +31593,7 @@ ${stickerListText}
                 mySWPluginPermissions: readExportableSettings('mySWPluginPermissions'),
                 bootSplashSettings: readExportableSettings('bootSplashSettings'),
                 charExportSettings: readExportableSettings('charExportSettings'),
+                aiAttributes: readExportableSettings('myswAiAttrsV1'),
                 customFriendsData: sanitizeDataUrlsForFullExport(readJson('customFriendsData', {}, '自定义角色数据'), excludeEmbeddedMedia),
                 groupManager: groupManager,
                 myUserName: localStorage.getItem('myUserName') || '',
@@ -31607,6 +31627,11 @@ ${stickerListText}
         fullDataImportInput?.addEventListener('change', (e) => {
             const file = e.target.files[0];
             if (!file) return;
+            if (window.MySWBackup) {
+                window.MySWBackup.importFile(file);
+                e.target.value = '';
+                return;
+            }
 
             const reader = new FileReader();
             reader.onload = async (event) => {

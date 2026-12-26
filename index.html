@@ -2095,20 +2095,24 @@
                     <!-- 自动备份设置 -->
                     <div style="margin-bottom: 25px; padding-bottom: 20px; border-bottom: 1px solid #444;">
                         <h3 style="margin-bottom: 15px; color: #e6c78a;"><i class="ri-shield-check-line"></i> 自动备份</h3>
-                        <p style="font-size: 0.9em; color: #888; margin-bottom: 15px;">启用后，在关闭网页或刷新前会自动导出完整数据备份，防止数据丢失。</p>
+                        <p style="font-size: 0.9em; color: #888; margin-bottom: 15px; line-height: 1.65;">自动备份会把全量快照（含完整聊天记录、多站点配置、角色与各玩法存档）存进<strong style="color:#aaa;">浏览器内部备份库</strong>，不再向下载目录自动丢文件（也不会被浏览器拦截）。常规快照最多保留 3 份，另有 2 份「导入前安全留存」；本机异常时可直接从下方恢复，换设备请用下方「导出完整数据」。</p>
                         <div class="checkbox-group">
                             <label style="display: flex; align-items: center; cursor: pointer;">
                                 <input type="checkbox" id="auto-backup-enabled" checked style="margin-right: 10px; width: 18px; height: 18px;">
-                                <span>启用自动备份（关闭网页时自动导出，默认开启）</span>
+                                <span>启用自动备份（默认开启）</span>
                             </label>
-                            <p style="font-size: 0.8em; color: #666; margin-left: 28px; margin-top: 5px;">提示：首次启用时浏览器可能会询问是否允许下载多个文件</p>
                         </div>
                         <label for="auto-backup-interval" style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 0 28px; color: #ccc;">
                             <span>备份间隔</span>
                             <input type="number" id="auto-backup-interval" min="1" max="1440" step="1" value="30" inputmode="numeric" aria-describedby="auto-backup-interval-hint" style="width: 96px; padding: 7px 9px; border-radius: 8px; border: 1px solid #555; background: #1f222b; color: #eee;">
                             <span>分钟</span>
                         </label>
-                        <p id="auto-backup-interval-hint" style="font-size: 0.8em; color: #666; margin-left: 28px; margin-top: 6px;">默认 30 分钟。关闭或刷新页面时，距上次自动备份超过这个时间才会再次导出，可填 1～1440 分钟。</p>
+                        <p id="auto-backup-interval-hint" style="font-size: 0.8em; color: #666; margin-left: 28px; margin-top: 6px; line-height: 1.6;">默认 30 分钟。页面开着时每 1 分钟检查一次间隔；切到后台或关闭页面时也会补存。可填 1～1440 分钟。</p>
+                        <div id="auto-backup-status" style="margin: 12px 0 10px 28px; font-size: 0.84em; color: #aaa; line-height: 1.6;">正在读取自动备份状态…</div>
+                        <div style="margin-left: 28px; margin-bottom: 10px;">
+                            <button class="config-export-btn" id="auto-backup-now" type="button" style="padding: 7px 14px; font-size: 0.86em;"><i class="ri-save-3-line"></i> 立即备份一次</button>
+                        </div>
+                        <div id="auto-backup-list" class="bkp-snap-list" style="margin-left: 28px;"></div>
                     </div>
                     
                     <!-- 配置导入导出部分 -->
@@ -2133,7 +2137,8 @@
                     <!-- 完整数据导出导入部分 -->
                     <div style="margin-bottom: 25px; padding-bottom: 20px; border-bottom: 1px solid #444;">
                         <h3 style="margin-bottom: 15px; color: #e6c78a;"><i class="ri-database-2-line"></i> 完整数据备份</h3>
-                        <p style="font-size: 0.9em; color: #888; margin-bottom: 15px;">导出所有数据（包含所有设置项、用户头像、创建的自定义角色、全部聊天记录），或导入完整备份。</p>
+                        <p style="font-size: 0.9em; color: #888; margin-bottom: 12px; line-height: 1.7;">全量打包所有本地数据：<b style="color:#ccc;">全部 AI 站点（多站点库）</b>、完整聊天记录（含长期记忆与全部线程）、自定义角色、群聊、世界书、自定义表情、插件配置与插件数据、皮肤主题、论坛、自由对话、好感度，以及<b style="color:#ccc;">围棋 / 五子棋 / 冰火人 / 狼人杀 / 谁是卧底 / 猫娘卡牌等所有玩法存档</b>，外加 GAL 作品库、知识库向量、代码工作台、3D 模型等独立 IndexedDB 数据库。<br>兼容以前导出的完整备份文件；导入前会自动在本机留存一份当前数据的安全快照。</p>
+                        <p id="full-backup-coverage" style="font-size: 0.8em; color: #9ab; line-height: 1.7; margin: 0 0 14px;">正在统计本机备份范围…</p>
                         <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                             <button class="config-export-btn" id="export-full-data-btn">
                                 <i class="ri-download-line"></i> 导出完整数据
@@ -3646,6 +3651,8 @@
          必须在 mysw-core.js 之前加载（mysw-core 直接引用 window.AIIdentity.PROFILES）。 -->
     <script src="ai-identity.js"></script>
     <script src="mysw-core.js"></script>
+    <!-- 完整数据备份与本机自动备份引擎（多站点 / 游戏存档 / IndexedDB 全量打包） -->
+    <script src="backup-manager.js"></script>
     <!-- 独立的自由对话工作区，复用主站 API 请求参数，不接入角色提示词组装流程。 -->
     <script src="free-chat.js"></script>
     <!-- AI 属性调节器（设置 → AI 配置）：把「智商 165」这类数值翻译成提示词里的文字。

@@ -8,8 +8,8 @@
 // 逐版本的变更记录不再写进代码（此前堆了 126 条、占了本文件八成篇幅）。
 // Cache Storage 是同源共享的；无法确定归属的旧版无 scope 缓存不自动删除。
 const CACHE_PREFIX = 'mysw:' + encodeURIComponent(new URL('./', self.location.href).pathname) + ':';
-const STATIC_CACHE = CACHE_PREFIX + 'static-v296';
-const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v288';
+const STATIC_CACHE = CACHE_PREFIX + 'static-v297';
+const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v289';
 
 /* 「设置 → 更多 → 刷新网站」的第 2/3/4 档会在地址后带一个 _mysw 时间戳再重载。
    见到这个参数就进入「强制走网络」窗口：
@@ -107,6 +107,7 @@ const STATIC_ASSETS = [
   // 客户端标识（UA / 会话 ID）：主站、/code、/production、gal、论坛共用同一份预设表
   './ai-identity.js',
   './code/api-bridge.js?v=5',
+  './backup-manager.js',
   './free-chat.js',
   './free-chat.css',
   './plugin-host.js',
