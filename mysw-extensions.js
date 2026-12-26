@@ -16146,7 +16146,6 @@
 // My SW 优化与新功能增强补丁（带设置开关）
 // ==========================================
 
-console.log('🚀 My SW Optimizations Loading...');
 
 // 获取功能开关状态
 function isFeatureEnabled(featureId) {
@@ -16285,7 +16284,6 @@ function isFeatureEnabled(featureId) {
         };
     }, 100);
     
-    console.log('✅ 语音输入内存泄漏已修复');
 })();
 
 // ==========================================
@@ -16397,7 +16395,6 @@ function isFeatureEnabled(featureId) {
         };
         
         window.addEventListener('beforeunload', flushSaveQueue);
-        console.log('✅ IndexedDB 批量写入优化已启用');
     }, 100);
 })();
 
@@ -16436,7 +16433,6 @@ function isFeatureEnabled(featureId) {
                 }
             });
         };
-        console.log('✅ 移动端长按事件已修复');
     }, 100);
 })();
 
@@ -16445,7 +16441,6 @@ function isFeatureEnabled(featureId) {
 // ==========================================
 (function enableLatexMermaid() {
     if (!isFeatureEnabled('enable-latex-mermaid')) {
-        console.log('⏸️ LaTeX/Mermaid 已在设置中关闭');
         return;
     }
 
@@ -16466,7 +16461,6 @@ function isFeatureEnabled(featureId) {
 
     loadScript('https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js', () => {
         katexLoaded = true;
-        console.log('✅ KaTeX 已加载');
     });
 
     loadScript('https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js', () => {
@@ -16488,7 +16482,6 @@ function isFeatureEnabled(featureId) {
                 }
             });
             mermaidLoaded = true;
-            console.log('✅ Mermaid 已加载');
         }
     });
 
@@ -16554,7 +16547,6 @@ function isFeatureEnabled(featureId) {
     `;
     document.head.appendChild(style);
     
-    console.log('✅ LaTeX/Mermaid 支持已启用');
 })();
 
 // ==========================================
@@ -16562,7 +16554,6 @@ function isFeatureEnabled(featureId) {
 // ==========================================
 (function enableMessageReply() {
     if (!isFeatureEnabled('enable-message-reply')) {
-        console.log('⏸️ 消息引用功能已在设置中关闭');
         return;
     }
 
@@ -16646,7 +16637,6 @@ function isFeatureEnabled(featureId) {
     `;
     document.head.appendChild(style);
     
-    console.log('✅ 消息引用功能已启用');
 })();
 
 // ==========================================
@@ -16654,7 +16644,6 @@ function isFeatureEnabled(featureId) {
 // ==========================================
 (function enableDraftSync() {
     if (!isFeatureEnabled('enable-draft-sync')) {
-        console.log('⏸️ 跨标签页草稿同步已在设置中关闭');
         return;
     }
 
@@ -16689,10 +16678,8 @@ function isFeatureEnabled(featureId) {
         }
     }, 500);
     
-    console.log('✅ 跨标签页草稿同步已启用');
 })();
 
-console.log('🎉 优化补丁加载完成！（可在设置面板开关各功能）');
 
 
 /* ====== advanced-features.js ====== */
@@ -16700,7 +16687,6 @@ console.log('🎉 优化补丁加载完成！（可在设置面板开关各功�
 // 高级功能模块（带设置开关）
 // ==========================================
 
-console.log('🚀 Advanced Features Loading...');
 
 // 注意：高级功能的 DOM 始终初始化；设置变更时通过事件即时显示/隐藏，避免必须刷新页面。
 function syncAdvancedFeatureVisibility() {
@@ -17328,7 +17314,6 @@ window.addEventListener('advancedfeatures:toggle', syncAdvancedFeatureVisibility
     `;
     document.head.appendChild(style);
     
-    console.log('✅ 分支管理面板已启用');
 })();
 
 // ==========================================
@@ -17545,7 +17530,6 @@ window.addEventListener('advancedfeatures:toggle', syncAdvancedFeatureVisibility
     `;
     document.head.appendChild(style);
     
-    console.log('✅ 对话分析仪表盘已启用');
 })();
 
 // ==========================================
@@ -17872,7 +17856,6 @@ window.addEventListener('advancedfeatures:toggle', syncAdvancedFeatureVisibility
     `;
     document.head.appendChild(style);
     
-    console.log('✅ 对话回放剧场模式已启用');
 })();
 
 /**
@@ -17884,14 +17867,12 @@ window.addEventListener('advancedfeatures:toggle', syncAdvancedFeatureVisibility
 
 // 等待侧栏入口完成插入后按当前开关同步一次；之后由保存设置事件即时同步。
 setTimeout(syncAdvancedFeatureVisibility, 600);
-console.log('🎉 高级功能模块加载完成！（可在设置面板开关各功能）');
 
 
 /* ====== performance-fix.js ====== */
 // ==========================================
 // 🔥 性能修复补丁 - 解决大量消息卡顿崩溃 + Token爆炸问题
 // ==========================================
-console.log('⚡ Performance Fix Patch Loading...');
 
 // 获取功能开关状态
 function isPerfFixEnabled() {
@@ -17906,10 +17887,8 @@ function isPerfFixEnabled() {
 
 (function performanceFixPatch() {
     if (!isPerfFixEnabled()) {
-        console.log('⏸️ 性能修复补丁已在设置中关闭');
         return;
     }
-    console.log('✅ 性能修复补丁已启用（解决大量消息卡顿+Token爆炸问题）');
 
     // ========== 配置项 ==========
     const PERF_CONFIG = {
@@ -17955,24 +17934,15 @@ function isPerfFixEnabled() {
                 }, PERF_CONFIG.RENDER_DEBOUNCE);
             };
             
-            console.log('✅ renderMessages 已增强（智能分批渲染）');
         }
     }, 100);
 
     function smartRenderMessages(friendId, options) {
-        // 使用真正的原始 getMessages 获取完整消息列表（不截断）
-        const realGetMessages = window._realGetMessages || window.getMessages;
-        const messages = typeof realGetMessages === 'function' ? realGetMessages() : [];
-        const msgCount = messages.length;
-
         // 顺手清掉旧版本可能留下的提示条（见下方 removePerformanceBanner 的说明）
         removePerformanceBanner();
         // options 必须透传：preserveScroll / forceBottom 全靠它（见上方包装函数的说明）
         if (window._originalRenderMessages) {
             window._originalRenderMessages(friendId, options);
-        }
-        if (msgCount > PERF_CONFIG.MAX_MESSAGES_BEFORE_WARNING) {
-            console.log(`⚡ 当前对话 ${msgCount} 条消息，已启用渲染防抖`);
         }
     }
 
@@ -18027,7 +17997,6 @@ function isPerfFixEnabled() {
                 if (document.visibilityState === 'hidden') flush();
             }, true);
 
-            console.log('✅ 聊天记录写入已防抖优化（含切后台/刷新前落盘）');
         }
     }, 500);
 
@@ -18067,9 +18036,6 @@ function isPerfFixEnabled() {
     `;
     document.head.appendChild(style);
 
-    console.log('🎉 性能修复补丁加载完成！');
-    console.log('   - Prompt上下文轮数：遵循用户设置（0 表示不限制）');
-    console.log(`   - 渲染截断阈值: ${PERF_CONFIG.MAX_MESSAGES_FOR_FULL_RENDER} 条`);
 
 })();
 

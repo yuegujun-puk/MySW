@@ -69,9 +69,9 @@
     <link rel="apple-touch-icon" href="https://upload-bbs.miyoushe.com/upload/2026/11/11/451509793/04e081e9ae73b0606f9a9ba2e5fe17ae_5207980654075871007.png">
     
     <!-- 预加载关键资源 -->
-    <link rel="preload" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" as="style">
-    <link rel="preload" href="vendor/marked.min.js" as="script" crossorigin="anonymous">
-    <link rel="preload" href="vendor/purify.min.js" as="script" crossorigin="anonymous">
+    <link rel="preload" href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" as="style" integrity="sha384-2+8OcleUOxnP/2cYXK9FBoMe12ojS0iPrrJy9Um4ICFk2AXl8iODUaIoUKI6TmGj" crossorigin="anonymous">
+    <link rel="preload" href="vendor/marked.min.js" as="script" integrity="sha384-/TQbtLCAerC3jgaim+N78RZSDYV7ryeoBCVqTuzRrFec2akfBkHS7ACQ3PQhvMVi" crossorigin="anonymous">
+    <link rel="preload" href="vendor/purify.min.js" as="script" integrity="sha384-cwS6YdhLI7XS60eoDiC+egV0qHp8zI+Cms46R0nbn8JrmoAzV9uFL60etMZhAnSu" crossorigin="anonymous">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     
     <!-- Content Security Policy (CSP) - 安全加固 -->
@@ -3480,7 +3480,7 @@
         <div class="image-preview-stage"><img id="image-preview-target" alt="图片预览"></div>
     </div>
 
-    <!-- 12 个必加载脚本已按原顺序合并进 mysw-core.js（源文件保留未动，便于回滚/单独排查） -->
+    <!-- 12 个必加载脚本已按原顺序合并进 mysw-core.js；不再单独加载旧副本（git 历史里可回查） -->
     <!-- 内置表情包清单（崩坏：星穹铁道，480 张）：只有 URL 与备注，图片走官方 CDN，
          必须排在 mysw-core.js 之前——表情面板初始化时就要读到 window.__MY_SW_STICKER_PACKS -->
     <script src="sticker-builtin.js"></script>
