@@ -147,6 +147,10 @@
          同样必须排在 mysw-core.css 与其它主题之后。 -->
     <link rel="stylesheet" href="ds-theme.css">
     <link rel="stylesheet" href="free-chat.css">
+    <!-- 平板 / 触屏专用几何与布局覆盖：排在各主题样式之后，仅 html.touch-mode 生效 -->
+    <link rel="stylesheet" href="tablet-touch.css">
+    <!-- 在 <head> 同步打上 touch-mode 标记，避免平板首屏先按小按钮渲染再跳大按钮；DOM 操作在 DOMContentLoaded 执行 -->
+    <script src="tablet-touch.js"></script>
     <!-- 自定义选中文本配色（设置 → 界面外观）：必须在所有主题之后、首屏之前生效，
          否则换页会先闪一下主题自带的选区颜色。不开时一行 CSS 都不写。 -->
     <script src="selection-color.js"></script>
@@ -376,7 +380,7 @@
                         <div class="mention-menu" id="mention-menu" role="listbox" aria-label="艾特群成员" hidden></div>
                         <textarea id="message-input" rows="1" placeholder="输入消息... (Enter 发送，Shift+Enter 换行，试试 /help 查看指令)" aria-label="输入消息" aria-autocomplete="list" aria-controls="mention-menu" aria-expanded="false"></textarea>
                         <div class="input-icons">
-                            <i class="ri-attachment-2-line" id="file-upload-btn" title="上传文件（图片 / 视频 / 文本 / ZIP 压缩包）" role="button" tabindex="0" aria-label="上传文件"></i>
+                            <i class="ri-attachment-line" id="file-upload-btn" title="上传文件（图片 / 视频 / 文本 / ZIP 压缩包）" role="button" tabindex="0" aria-label="上传文件"></i>
                             <i class="ri-image-add-line" id="upload-btn" title="发送图片" role="button" tabindex="0" aria-label="发送图片"></i>
                             <i class="ri-emotion-line" id="emoji-btn" title="表情" role="button" tabindex="0" aria-label="选择表情"></i>
                             <i class="ri-mic-line" id="voice-input-btn" title="语音输入" role="button" tabindex="0" aria-label="语音输入"></i>

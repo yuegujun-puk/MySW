@@ -1,0 +1,308 @@
+/* ============================================================
+   平板 / 触屏交互优化（仅 html.touch-mode 生效，鼠标桌面端不受影响）
+   加载位置在 mysw-core.css 与各主题 CSS 之后，因此只放大触控几何、
+   修层级与排版，不改主题配色。
+   ============================================================ */
+
+html.touch-mode button,
+html.touch-mode [role="button"],
+html.touch-mode .icon-btn,
+html.touch-mode .btn,
+html.touch-mode .tab-button,
+html.touch-mode summary,
+html.touch-mode .input-icons i {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: rgba(230, 199, 138, 0.2);
+}
+
+/* 触屏没有真正的悬停：去掉点完后「粘住」的放大位移，保留颜色反馈 */
+html.touch-mode .icon-btn:hover,
+html.touch-mode .avatar:hover,
+html.touch-mode .regenerate-btn:hover,
+html.touch-mode .mobile-menu-btn:hover,
+html.touch-mode .view-toggle-btn:hover {
+    transform: none;
+}
+html.touch-mode .icon-btn:active,
+html.touch-mode .input-icons i:active,
+html.touch-mode #send-btn:active,
+html.touch-mode #command-panel-btn:active {
+    background-color: rgba(230, 199, 138, 0.22);
+    border-color: var(--accent-gold, #e6c78a);
+    color: var(--accent-gold, #e6c78a);
+}
+
+/* ---------- 侧边栏与遮罩 ---------- */
+html.touch-mode .sidebar-overlay { z-index: 90; }
+html.touch-mode .search-box { min-height: 42px; font-size: 1rem; }
+html.touch-mode .sidebar-header .small-icon-btn,
+html.touch-mode .sidebar-close-btn {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px;
+}
+html.touch-mode .forum-entry {
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    padding: 6px 10px;
+}
+html.touch-mode .sidebar-footer { gap: 10px; flex-wrap: wrap; }
+html.touch-mode .sidebar-footer .icon-btn {
+    width: 44px !important;
+    height: 44px !important;
+}
+html.touch-mode .group-menu-btn {
+    min-width: 38px !important;
+    min-height: 38px !important;
+    width: 38px !important;
+    height: 38px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: pan-y;
+}
+html.touch-mode .friend-group-header { min-height: 44px; }
+html.touch-mode .friend-context-menu .friend-menu-item,
+html.touch-mode .avatar-context-menu .avatar-menu-item,
+html.touch-mode .ai-avatar-context-menu .avatar-menu-item,
+html.touch-mode .friend-menu-item,
+html.touch-mode .avatar-menu-item {
+    min-height: 42px;
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+}
+
+/* ---------- 顶栏：平板（601px+）大按钮 + 不压标题 + 视图切换收进工具组 ---------- */
+@media (min-width: 601px) {
+    html.touch-mode .mobile-menu-btn {
+        width: 42px !important;
+        height: 42px !important;
+        left: max(10px, env(safe-area-inset-left));
+        z-index: 10;
+    }
+    html.touch-mode .chat-header {
+        flex-wrap: wrap;
+        column-gap: 8px;
+        row-gap: 8px;
+        padding-left: max(64px, calc(env(safe-area-inset-left) + 58px)) !important;
+        padding-right: max(14px, env(safe-area-inset-right)) !important;
+    }
+    html.touch-mode .chat-header .icon-btn { width: 42px !important; height: 42px !important; min-width: 42px !important; min-height: 42px !important; font-size: 1.05rem !important; flex: 0 0 auto; border-radius: 50%; }
+    html.touch-mode #view-toggle-btn {
+        width: 42px !important; height: 42px !important; min-width: 42px !important; min-height: 42px !important;
+        font-size: 1.05rem !important; flex: 0 0 auto; display: inline-flex !important;
+        align-items: center; justify-content: center; border-radius: 50%;
+    }
+    html.touch-mode .chat-header > div #view-toggle-btn {
+        position: static !important; inset: auto !important; transform: none !important; order: 0 !important; margin: 0;
+    }
+    html.touch-mode .chat-header #clear-chat-btn {
+        border-color: rgba(255, 107, 107, 0.42) !important;
+        color: #ff8d8d !important;
+    }
+    html.touch-mode .chat-header #chat-search-toggle-btn.active {
+        border-color: var(--accent-gold, #e6c78a);
+        color: var(--accent-gold, #e6c78a);
+    }
+    html.touch-mode .chat-header > div {
+        display: flex !important; flex-wrap: wrap; align-items: center;
+        justify-content: flex-end; gap: 8px !important; flex: 0 1 auto;
+    }
+    html.touch-mode .chat-header > #current-friend-name { min-width: 72px; flex: 1 1 auto; max-width: none; }
+    html.touch-mode .chat-header #my-display-name {
+        display: inline-block; max-width: 110px; overflow: hidden;
+        text-overflow: ellipsis; white-space: nowrap; font-size: 0.88em;
+    }
+    html.touch-mode .input-icons i { width: 40px; height: 42px; min-width: 40px; font-size: 1.32rem !important; background: rgba(255, 255, 255, 0.045); }
+    html.touch-mode #chat-input-row #command-panel-btn { width: 42px; min-width: 42px; height: 44px; font-size: 1.3rem !important; }
+    html.touch-mode #chat-input-row #send-btn { width: 50px !important; min-width: 50px; height: 46px !important; font-size: 1.35rem !important; background: rgba(230, 199, 138, 0.2) !important; border: 1px solid rgba(230, 199, 138, 0.55) !important; color: var(--accent-gold, #e6c78a) !important; }
+    html.touch-mode #input-avatar { width: 40px !important; height: 40px !important; }
+}
+html.touch-mode #view-toggle-btn[hidden] { display: none !important; }
+
+/* 手机窄屏（<=600px）保留紧凑顶栏：只保证汉堡不压标题、按钮不换位 */
+@media (max-width: 600px) {
+    html.touch-mode .chat-header { padding-left: max(52px, calc(env(safe-area-inset-left) + 46px)) !important; }
+    html.touch-mode .mobile-menu-btn { left: max(10px, env(safe-area-inset-left)); }
+}
+
+/* 聊天内搜索栏：不再常驻占一行，收起/展开按钮都够大 */
+html.touch-mode .chat-search-bar[hidden] { display: none !important; }
+html.touch-mode .chat-search-bar { gap: 8px; padding: 8px 12px; }
+html.touch-mode .chat-search-bar input { min-height: 38px; font-size: 0.95rem; }
+html.touch-mode .chat-search-bar .icon-btn,
+html.touch-mode #chat-search-close-btn {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    font-size: 1rem !important;
+}
+
+/* ---------- 输入区：把裸 <i> 变成真正的可点按钮 ---------- */
+html.touch-mode #chat-input-row { gap: 8px !important; }
+html.touch-mode .input-wrapper { gap: 6px; }
+html.touch-mode .input-icons { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+html.touch-mode .input-icons i:not([hidden]) {
+    display: inline-flex;
+    align-items: center; justify-content: center;
+    width: 34px; min-width: 34px; height: 38px;
+    font-size: 1.2rem !important; line-height: 1;
+    border-radius: 11px; position: relative;
+}
+html.touch-mode #chat-input-row #command-panel-btn:not([hidden]) {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 34px; min-width: 34px; height: 38px;
+    font-size: 1.2rem !important; border-radius: 11px; flex-shrink: 0;
+}
+html.touch-mode #chat-input-row #send-btn:not([hidden]) {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px !important; min-width: 44px; height: 44px !important;
+    font-size: 1.3rem !important; line-height: 1; border-radius: 13px; flex-shrink: 0;
+    background: rgba(230, 199, 138, 0.2) !important;
+    border: 1px solid rgba(230, 199, 138, 0.55) !important;
+    color: var(--accent-gold, #e6c78a) !important;
+}
+html.touch-mode #chat-input-row #send-btn i { pointer-events: none; }
+html.touch-mode #input-avatar { width: 38px !important; height: 38px !important; flex-shrink: 0; }
+html.touch-mode .pending-attachment-remove { width: 30px !important; height: 30px !important; }
+html.touch-mode .pending-reply-cancel { width: 36px; height: 36px; }
+html.touch-mode .input-wrapper textarea { font-size: 1rem; }
+
+/* ---------- 消息气泡下方的操作按钮 ---------- */
+html.touch-mode .message-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px !important;
+    margin-top: 8px;
+}
+html.touch-mode .message-actions .regenerate-btn {
+    min-width: 40px;
+    min-height: 38px;
+    padding: 8px 12px;
+    font-size: 0.92em;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+html.touch-mode .message-actions .swipe-bar,
+html.touch-mode .message-actions [class*="swipe"] button {
+    min-height: 36px;
+    min-width: 32px;
+}
+
+/* ---------- 回到最新 / 表情面板等触屏按钮 ---------- */
+html.touch-mode .scroll-to-bottom-btn {
+    width: 44px !important;
+    height: 44px !important;
+    right: 16px !important;
+}
+html.touch-mode .emoji-picker button,
+html.touch-mode .ep-chip,
+html.touch-mode .ep-tab {
+    min-height: 38px;
+    touch-action: manipulation;
+}
+
+/* ---------- 弹窗与设置面板（平板宽屏不再只有 500px 窄条） ---------- */
+html.touch-mode .modal-header { align-items: center; }
+html.touch-mode .close-modal {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    font-size: 1.3rem !important;
+    flex-shrink: 0;
+}
+html.touch-mode .modal-resize-corner { display: none !important; }
+html.touch-mode .modal-footer .btn,
+html.touch-mode .modal-content button.btn {
+    min-height: 40px;
+}
+html.touch-mode .btn-sm { min-height: 38px !important; padding: 7px 13px !important; }
+html.touch-mode .modal-content input[type="checkbox"],
+html.touch-mode .modal-content input[type="radio"] {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+}
+html.touch-mode .set-fold > summary,
+html.touch-mode .tab-content details summary {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+}
+
+@media (min-width: 700px) {
+    html.touch-mode #ai-settings-modal .modal-content {
+        width: min(940px, 94vw) !important;
+        max-width: min(940px, 94vw) !important;
+        max-height: 90dvh !important;
+    }
+    /* 12 个标签全部平铺可见，不再横向滚动藏起后 5 个 */
+    html.touch-mode #ai-settings-modal .settings-tabs {
+        flex-wrap: wrap !important;
+        gap: 8px 14px !important;
+        overflow: visible !important;
+        padding-bottom: 10px !important;
+        margin-bottom: 18px;
+    }
+    html.touch-mode #ai-settings-modal .settings-tabs .tab-button {
+        min-height: 42px;
+        padding: 9px 12px 10px !important;
+        font-size: 0.98rem !important;
+        flex: 0 0 auto !important;
+    }
+    html.touch-mode #ai-settings-modal .tab-button.active::after {
+        left: 6px;
+        right: 6px;
+        width: auto;
+    }
+    html.touch-mode #ai-settings-modal .modal-body { padding: 20px 24px; }
+}
+
+/* ---------- 移动视图在平板横屏下不再变成 430px 细条，也不与铺满模式打架 ---------- */
+@media (min-width: 1025px) {
+    html.touch-mode .app-container.mobile-view,
+    body.fullscreen-mode .app-container.mobile-view,
+    body.touch-fullscreen .app-container.mobile-view {
+        width: min(92vw, 680px) !important;
+        max-width: min(92vw, 680px) !important;
+        height: min(92dvh, 960px) !important;
+        margin: 0 auto !important;
+        border-radius: 18px !important;
+        overflow: hidden;
+    }
+    html.touch-mode .app-container.mobile-view .sidebar {
+        width: min(84%, 330px) !important;
+    }
+}
+
+/* 平板横屏把默认容器铺满一点：四角不再留一圈手肘容易磕到的外框缝隙 */
+@media (min-width: 769px) and (pointer: coarse) {
+    body:not(.fullscreen-mode) .app-container:not(.mobile-view) {
+        width: 100vw;
+        max-width: none;
+        height: 100dvh;
+        border-radius: 0;
+        box-shadow: none;
+    }
+}
+
+/* ---------- 自由对话工作区同步触控手感 ---------- */
+html.touch-mode #free-chat :is(button, select):not(.fc-st-item) { min-height: 42px; }
+html.touch-mode #free-chat .fc-tools { flex-wrap: wrap; gap: 8px; }
+html.touch-mode #free-chat #fc-settings { width: 42px; min-width: 42px; padding: 0; }
+html.touch-mode #free-chat #fc-send {
+    min-height: 46px !important;
+    padding: 0 20px !important;
+    font-weight: 600;
+}
+html.touch-mode #free-chat .fc-actions { gap: 8px; flex-wrap: wrap; }
+html.touch-mode #free-chat .fc-pending-item button { width: 30px !important; height: 30px !important; min-height: 30px !important; }
+html.touch-mode #free-chat .fc-st-grid button { min-height: 78px; }

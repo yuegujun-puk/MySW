@@ -8693,6 +8693,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
         let threadManager = {};
         let groupManager = {};
         let isMobileView = false;
+        let mobileViewManualOverride = false;
         let currentAiAvatarTarget = null;
         let currentFriendMenuTarget = null;
         let isBatchEditMode = false;
@@ -9007,20 +9008,49 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             }, 3 * 60 * 1000); // 每 3 分钟检查一次
         }
 
+        function isSoftKeyboardLikelyOpen() {
+            if (document.body?.classList.contains('kb-shrink') || document.documentElement.classList.contains('kb-active')) return true;
+            try {
+                const vv = window.visualViewport;
+                if (vv && window.innerHeight - vv.height > 160) return true;
+            } catch (e) { }
+            return false;
+        }
+
+        let mobileViewAutoInitialized = false;
         function checkViewport() {
+            // 软键盘弹出/收起会改变 innerHeight，横屏矮平板竖屏拿着时高度一缩就被误判成横屏，
+            // 结果键盘一弹把移动视图切成桌面视图、侧栏突然弹出来。键盘期间不做视图自动切换。
+            if (isSoftKeyboardLikelyOpen()) return;
             const width = window.innerWidth;
             const height = window.innerHeight;
             const isPortraitTablet = (width >= 769 && width <= 1024 && height > width);
+            const coarse = window.matchMedia?.('(pointer: coarse)').matches || document.documentElement.classList.contains('touch-mode');
 
-            if ((width <= 768 || isPortraitTablet) && !isMobileView) {
-                setMobileView(true);
-            } else if (width > 768 && !isPortraitTablet && isMobileView) {
-                setMobileView(false);
+            if (width <= 768) {
+                if (!isMobileView) setMobileView(true, false);
+                mobileViewAutoInitialized = true;
+                return;
             }
+            if (mobileViewManualOverride) return;
+            if (coarse) {
+                // 触屏平板只在初次加载确定一次布局（优先用户上次手动保存的选择），
+                // 之后旋转、浏览器工具栏/键盘伸缩都不再自动翻转视图；想换布局点顶栏视图切换按钮。
+                if (!mobileViewAutoInitialized) {
+                    const saved = localStorage.getItem('isMobileView');
+                    const target = saved === 'true' ? true : (saved === 'false' ? false : isPortraitTablet);
+                    if (target !== isMobileView) setMobileView(target, false);
+                    mobileViewAutoInitialized = true;
+                }
+                return;
+            }
+            const wantMobile = isPortraitTablet;
+            if (wantMobile !== isMobileView) setMobileView(wantMobile, false);
         }
 
-        function setMobileView(mobile) {
+        function setMobileView(mobile, persist = true) {
             isMobileView = mobile;
+            document.documentElement.classList.toggle('mobile-view-on', mobile);
             if (mobile) {
                 appContainer?.classList.add('mobile-view');
                 sidebar?.classList.add('hidden');
@@ -9032,11 +9062,13 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                 sidebarOverlay?.classList.remove('show');
                 if (viewToggleIcon) viewToggleIcon.className = 'ri-smartphone-line';
             }
-            setLocalStorageSafely('isMobileView', mobile.toString());
+            if (mobileMenuBtn) mobileMenuBtn.setAttribute('aria-expanded', 'false');
+            if (persist) setLocalStorageSafely('isMobileView', mobile.toString());
         }
 
         viewToggleBtn?.addEventListener('click', () => {
-            setMobileView(!isMobileView);
+            mobileViewManualOverride = true;
+            setMobileView(!isMobileView, true);
         });
 
         /* ------------------------------------------------------------
@@ -9110,8 +9142,14 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
         window.addEventListener('resize', checkViewport);
 
         const savedMobileView = localStorage.getItem('isMobileView');
-        if (savedMobileView === 'true') {
-            setMobileView(true);
+        if (savedMobileView === 'true' && window.innerWidth > 768 && !mobileViewManualOverride) {
+            // 仅触屏平板恢复「移动视图=true」；桌面宽屏上残留的移动端记录不应把小窗塞给鼠标用户
+            if (window.matchMedia?.('(pointer: coarse)').matches || document.documentElement.classList.contains('touch-mode')) {
+                mobileViewManualOverride = true;
+                setMobileView(true, false);
+            }
+        } else if (savedMobileView === 'false' && isMobileView && window.innerWidth > 768) {
+            setMobileView(false, false);
         }
 
         // ========== 表情面板：我的表情 / 内置表情包（支持自定义分组） ==========
@@ -9818,12 +9856,19 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                     ? epT(`已收藏到「${stickerGroupName(groupId)}」`, `Saved to "${stickerGroupName(groupId)}"`)
                     : epT('已收藏到「我的表情」', 'Saved to My stickers'), 'ri-star-line');
             };
+            let lpX = 0, lpY = 0;
             el.addEventListener('touchstart', (e) => {
                 fired = false;
-                timer = setTimeout(() => open(e), 550);
+                if (e.touches.length !== 1) return;
+                lpX = e.touches[0].clientX; lpY = e.touches[0].clientY;
+                timer = setTimeout(() => { timer = null; fired = true; open(e); }, 550);
             }, { passive: true });
-            ['touchend', 'touchmove', 'touchcancel'].forEach(ev =>
-                el.addEventListener(ev, () => { clearTimeout(timer); timer = null; }));
+            el.addEventListener('touchmove', (e) => {
+                const t = e.touches[0];
+                if (t && Math.hypot(t.clientX - lpX, t.clientY - lpY) > 12) { clearTimeout(timer); timer = null; }
+            }, { passive: true });
+            ['touchend', 'touchcancel'].forEach(ev =>
+                el.addEventListener(ev, () => { clearTimeout(timer); timer = null; }, { passive: true }));
             el.addEventListener('contextmenu', (e) => { e.preventDefault(); open(e); });
             el.addEventListener('click', (e) => {
                 if (fired) { e.stopPropagation(); e.preventDefault(); fired = false; }
@@ -10271,8 +10316,11 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             if (!el) return;
             let pressTimer = null;
             let triggered = false;
+            let sx = 0, sy = 0;
             const start = (e) => {
                 triggered = false;
+                if (e.touches.length !== 1) return;
+                sx = e.touches[0].clientX; sy = e.touches[0].clientY;
                 pressTimer = setTimeout(() => {
                     triggered = true;
                     if (e && e.cancelable) e.preventDefault();
@@ -10281,9 +10329,12 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             };
             const cancel = () => { clearTimeout(pressTimer); pressTimer = null; };
             el.addEventListener('touchstart', start, { passive: true });
-            el.addEventListener('touchend', cancel);
-            el.addEventListener('touchmove', cancel);
-            el.addEventListener('touchcancel', cancel);
+            el.addEventListener('touchend', cancel, { passive: true });
+            el.addEventListener('touchmove', (e) => {
+                const t = e.touches[0];
+                if (t && Math.hypot(t.clientX - sx, t.clientY - sy) > 12) cancel();
+            }, { passive: true });
+            el.addEventListener('touchcancel', cancel, { passive: true });
             el.addEventListener('contextmenu', (e) => {
                 e.preventDefault();
                 showStickerContextMenu(el, url);
@@ -11183,8 +11234,11 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             if (!el) return;
             let timer = null;
             let triggered = false;
-            const start = () => {
+            let sx = 0, sy = 0;
+            const start = (e) => {
                 triggered = false;
+                if (e.touches.length !== 1) return;
+                sx = e.touches[0].clientX; sy = e.touches[0].clientY;
                 timer = setTimeout(() => {
                     triggered = true;
                     openGroupManager(groupName);
@@ -11192,9 +11246,12 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             };
             const cancel = () => { clearTimeout(timer); timer = null; };
             el.addEventListener('touchstart', start, { passive: true });
-            el.addEventListener('touchend', cancel);
-            el.addEventListener('touchmove', cancel);
-            el.addEventListener('touchcancel', cancel);
+            el.addEventListener('touchend', cancel, { passive: true });
+            el.addEventListener('touchmove', (e) => {
+                const t = e.touches[0];
+                if (t && Math.hypot(t.clientX - sx, t.clientY - sy) > 12) cancel();
+            }, { passive: true });
+            el.addEventListener('touchcancel', cancel, { passive: true });
             // 长按后紧跟着触发的那次 click 要吞掉，否则打开管理界面的同时会折叠分组
             el.addEventListener('click', e => {
                 if (triggered) { e.stopPropagation(); e.preventDefault(); triggered = false; }
@@ -11502,7 +11559,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
         }
 
 
-        function clearCurrentThread() {
+        async function clearCurrentThread(force = false) {
             // 【崩溃修复】必须判空。删光所有角色后 currentFriendId 会变成 null
             //（见删除好友的分支），而 threadManager[null] 是 undefined，
             // 直接 .threads.find 就抛 TypeError。触发路径很实在：
@@ -11512,12 +11569,29 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             const thread = friendData?.threads?.find(t => t.id === friendData.currentThreadId);
             if (!thread) {
                 if (!currentFriendId || !friendData) showToast('当前没有打开任何角色，无需清空', 'ri-information-line');
-                return;
+                return false;
             }
-            thread.messages = [];
-            saveThreadManager();
-            renderMessages(currentFriendId);
-            showToast("对话上下文已重置", "ri-refresh-line");
+            const runClear = () => {
+                thread.messages = [];
+                saveThreadManager();
+                renderMessages(currentFriendId);
+                showToast("对话上下文已重置", "ri-refresh-line");
+                return true;
+            };
+            if (force === true) return runClear();
+            // 平板触屏极易被手肘扫到顶栏垃圾桶，清空整段上下文必须二次确认。
+            if (window.Dlg?.confirm) {
+                const count = thread.messages?.length || 0;
+                const ok = await Dlg.confirm({
+                    title: '清空当前对话？',
+                    message: `当前会话共有 ${count} 条消息。清空后聊天记录与 AI 上下文都会重置，此操作不可撤销。\n\n确定要清空吗？`,
+                    okText: '确认清空',
+                    cancelText: '保留对话',
+                    danger: true
+                });
+                if (!ok) return false;
+            }
+            return runClear();
         }
 
         function deleteCurrentThread() {
@@ -11530,7 +11604,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             if (threadIndex === -1) return;
 
             if (friendData.threads.length === 1) {
-                clearCurrentThread();
+                clearCurrentThread(true);
                 showToast("已清空对话内容", "ri-delete-bin-line");
                 return;
             }
@@ -11697,12 +11771,27 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
         // 修订：原判定过短（触摸 450ms / 鼠标 120ms）且没有任何位移检查，于是
         // 「稍微按久一点的普通点击」也被当成拖动，点一下就把角色换了位置。
         // 现在既把等待时间调长，也要求真正移动过一段距离才进入拖动状态。
-        const REORDER_HOLD_MS = Object.freeze({ touch: 720, mouse: 340 });
+        const REORDER_HOLD_MS = Object.freeze({ touch: 1050, mouse: 340 });
         const REORDER_MOVE_THRESHOLD = 12; // 触发拖动前允许的位移（px）
         let reorderedFriendItem = null;
         let reorderPressTimer = null;
-        let reorderArming = null; // { item, startX, startY, moved }
+        let reorderArming = null; // { item, startX, startY, moved, pointerId, pointerType }
         let suppressFriendClickUntil = 0;
+        // 手肘搭在侧栏上（多触点）时立即取消正在蓄力/进行的好友拖动，绝不落盘改顺序
+        document.addEventListener('pointerdown', (e) => {
+            if (e.pointerType !== 'touch' || e.isPrimary) return;
+            if (!reorderArming && !reorderedFriendItem) return;
+            clearTimeout(reorderPressTimer);
+            reorderArming?.item?.classList.remove('reorder-arming');
+            reorderArming = null;
+            if (reorderedFriendItem) {
+                reorderedFriendItem.classList.remove('reordering');
+                reorderedFriendItem.style.pointerEvents = '';
+                reorderedFriendItem = null;
+                suppressFriendClickUntil = Date.now() + 350;
+                renderFriendList();
+            }
+        }, true);
         function moveReorderedFriend(target, clientY) {
             const item = reorderedFriendItem;
             if (!item || !target || target === item || target.dataset.friendGroup !== item.dataset.friendGroup) return;
@@ -11724,11 +11813,14 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             item.dataset.friendGroup = groupName;
             item.addEventListener('pointerdown', e => {
                 if (isBatchEditMode || e.button > 0) return;
-                // 必须在按下当刻捕获指针；此前等长按计时结束才捕获，指针一旦离开卡片，
-                // 后续 move 就丢失了，因此所有端看起来都“拖得动却换不了位置”。
-                item.setPointerCapture?.(e.pointerId);
-                const delay = e.pointerType === 'touch' ? REORDER_HOLD_MS.touch : REORDER_HOLD_MS.mouse;
-                reorderArming = { item, startX: e.clientX, startY: e.clientY, moved: false };
+                // 触屏只接受主触点：第二根手指/手肘落在列表上时不启动拖拽计时。
+                if (e.pointerType === 'touch' && !e.isPrimary) return;
+                const isTouch = e.pointerType === 'touch';
+                // 鼠标按下即捕获；触屏改为长按计时结束真正进入拖动时才捕获，
+                // 避免按下瞬间就捕获指针干扰好友列表原生滑屏滚动。
+                if (!isTouch) item.setPointerCapture?.(e.pointerId);
+                const delay = isTouch ? REORDER_HOLD_MS.touch : REORDER_HOLD_MS.mouse;
+                reorderArming = { item, startX: e.clientX, startY: e.clientY, moved: false, pointerId: e.pointerId, pointerType: e.pointerType };
                 // 蓄力反馈：等待期间加一个极轻的缩放，让用户知道「长按正在生效」，
                 // 而不是毫无提示地突然变成拖动。真实位移仍要等计时结束才开始。
                 item.classList.add('reorder-arming');
@@ -11738,10 +11830,11 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                         item.classList.remove('reorder-arming');
                         return;
                     }
+                    if (isTouch) { try { item.setPointerCapture(e.pointerId); } catch (err) { } }
                     reorderedFriendItem = item;
                     item.classList.remove('reorder-arming');
                     item.classList.add('reordering');
-                    if (e.pointerType === 'touch') navigator.vibrate?.(20);
+                    if (isTouch) navigator.vibrate?.(20);
                 }, delay);
             });
             item.addEventListener('pointermove', e => {
@@ -12207,15 +12300,46 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                     openNameMenu(e);
                 });
                 let pressTimer;
-                nameElement.addEventListener('touchstart', (e) => {
-                    pressTimer = setTimeout(() => openNameMenu(e), 550);
-                });
-                ['touchend', 'touchmove', 'touchcancel'].forEach(eventName => nameElement.addEventListener(eventName, () => clearTimeout(pressTimer)));
-                avatar.addEventListener('touchstart', (e) => {
-                    pressTimer = setTimeout(() => showFriendContextMenu(e, friend.id), 500);
-                });
-                ['touchend', 'touchmove', 'touchcancel'].forEach(eventName => avatar.addEventListener(eventName, () => clearTimeout(pressTimer)));
-
+                let pressStart = null;
+                let pressFired = false;
+                const bindLongPress = (el, openFn) => {
+                    el.addEventListener('touchstart', (e) => {
+                        clearTimeout(pressTimer);
+                        if (e.touches.length !== 1) return;
+                        pressFired = false;
+                        const t = e.touches[0];
+                        pressStart = { x: t.clientX, y: t.clientY };
+                        pressTimer = setTimeout(() => {
+                            pressTimer = null;
+                            if (!pressStart) return;
+                            pressFired = true;
+                            openFn(e);
+                        }, 520);
+                    }, { passive: true });
+                    el.addEventListener('touchmove', (e) => {
+                        if (!pressStart) return;
+                        const t = e.touches[0];
+                        // 12px 以内的指尖/肘尖微抖不取消长按（原来一收到 touchmove 就取消）
+                        if (t && Math.hypot(t.clientX - pressStart.x, t.clientY - pressStart.y) > 12) {
+                            pressStart = null;
+                            clearTimeout(pressTimer);
+                        }
+                    }, { passive: true });
+                    ['touchend', 'touchcancel'].forEach(eventName => el.addEventListener(eventName, () => {
+                        pressStart = null;
+                        clearTimeout(pressTimer);
+                    }, { passive: true }));
+                    // 长按松手后的那次 click 在捕获阶段吞掉，既不触发角色点击，也不冒泡到 document 把刚弹出的菜单关掉
+                    el.addEventListener('click', (e) => {
+                        if (pressFired) {
+                            pressFired = false;
+                            e.preventDefault();
+                            e.stopPropagation();
+                        }
+                    }, true);
+                };
+                bindLongPress(nameElement, openNameMenu);
+                bindLongPress(avatar, (e) => showFriendContextMenu(e, friend.id));
                 item.addEventListener('click', (e) => {
                     // 长按排序后的抬手会生成 click，不能因此误打开角色。
                     if (Date.now() < suppressFriendClickUntil) return;
@@ -15102,8 +15226,12 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
 
         function attachOwnMessageActions(msgDiv, messageId) {
             let longPressTimer = null;
+            let lastLpOpenAt = 0;
             const openActions = (event) => {
                 event.preventDefault();
+                const now = Date.now();
+                if (now - lastLpOpenAt < 1200) return;
+                lastLpOpenAt = now;
                 const found = findMessageById(messageId);
                 if (!found || found.message.role !== 'mine') return;
                 if (event.shiftKey) {
@@ -15113,12 +15241,39 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                 }
             };
             msgDiv.addEventListener('contextmenu', openActions);
-            msgDiv.addEventListener('touchstart', () => {
-                longPressTimer = setTimeout(() => openActions(new Event('contextmenu')), 650);
+            let lpStart = null;
+            let lpTriggered = false;
+            msgDiv.addEventListener('touchstart', (e) => {
+                clearTimeout(longPressTimer);
+                if (e.touches.length !== 1) return;
+                const t = e.touches[0];
+                lpStart = { x: t.clientX, y: t.clientY };
+                lpTriggered = false;
+                longPressTimer = setTimeout(() => {
+                    lpTriggered = true;
+                    lpStart = null;
+                    openActions(new Event('contextmenu'));
+                }, 650);
             }, { passive: true });
-            ['touchend', 'touchmove', 'touchcancel'].forEach(type => {
-                msgDiv.addEventListener(type, () => clearTimeout(longPressTimer), { passive: true });
+            msgDiv.addEventListener('touchmove', (e) => {
+                if (!lpStart) return;
+                const t = e.touches[0];
+                if (t && Math.hypot(t.clientX - lpStart.x, t.clientY - lpStart.y) > 12) {
+                    lpStart = null;
+                    clearTimeout(longPressTimer);
+                }
+            }, { passive: true });
+            ['touchend', 'touchcancel'].forEach(type => {
+                msgDiv.addEventListener(type, () => { lpStart = null; clearTimeout(longPressTimer); }, { passive: true });
             });
+            // 注意：部分安卓长按还会额外派生 contextmenu，已触发过一次编辑就短暂忽略重复触发
+            msgDiv.addEventListener('click', (e) => {
+                if (lpTriggered) {
+                    lpTriggered = false;
+                    e.preventDefault();
+                    e.stopPropagation();
+                }
+            }, true);
         }
 
         async function editOwnMessage(messageId) {
