@@ -8,8 +8,8 @@
 // 逐版本的变更记录不再写进代码（此前堆了 126 条、占了本文件八成篇幅）。
 // Cache Storage 是同源共享的；无法确定归属的旧版无 scope 缓存不自动删除。
 const CACHE_PREFIX = 'mysw:' + encodeURIComponent(new URL('./', self.location.href).pathname) + ':';
-const STATIC_CACHE = CACHE_PREFIX + 'static-v300';
-const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v292';
+const STATIC_CACHE = CACHE_PREFIX + 'static-v301';
+const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v293';
 
 /* 「设置 → 更多 → 刷新网站」的第 2/3/4 档会在地址后带一个 _mysw 时间戳再重载。
    见到这个参数就进入「强制走网络」窗口：
@@ -226,6 +226,14 @@ const STATIC_ASSETS = [
   './sr-assets/cast/pns_vera.jpg',
   './sr-assets/cast/pns_watanabe.jpg',
   './sr-assets/cast/pns_xxi.jpg',
+  './sr-assets/cast/aierda.svg',
+  './sr-assets/cast/delaiqina.svg',
+  './sr-assets/cast/lindeweien.svg',
+  './sr-assets/cast/aha.svg',
+  './sr-assets/cast/acheron.svg',
+  './sr-assets/cast/cipher.svg',
+  './sr-assets/cast/bailu.svg',
+  './sr-assets/cast/mydei.svg',
   // 绝区零主题（新版 + 旧版，均只有深色版，纯 CSS 无素材）：主站 / 论坛 / 角色市场共用
   './zzz-theme.css',
   './zzz-old-theme.css',
@@ -454,7 +462,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 // 统一的离线兜底响应：页面导航给出离线页，其它资源给出 503 文本
-// 整页导航:优先网络;网络失败则回退缓存的入口页(忽略查询参数,兼容 ?_mysw=...),再不行给离线页
+// 整页导航:优先网络;网络失败则回退缓存的 index.html(忽略查询参数,兼容 ?_mysw=...),再不行给离线页
 async function navigateWithFallback(request) {
   try {
     // 强制刷新时明确不吃 HTTP 缓存；平时保持默认（让浏览器自己协商）
