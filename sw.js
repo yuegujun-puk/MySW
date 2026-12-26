@@ -462,7 +462,7 @@ self.addEventListener('fetch', (event) => {
 });
 
 // 统一的离线兜底响应：页面导航给出离线页，其它资源给出 503 文本
-// 整页导航:优先网络;网络失败则回退缓存的 index.html(忽略查询参数,兼容 ?_mysw=...),再不行给离线页
+// 整页导航:优先网络;网络失败则回退缓存的入口页(忽略查询参数,兼容 ?_mysw=...),再不行给离线页
 async function navigateWithFallback(request) {
   try {
     // 强制刷新时明确不吃 HTTP 缓存；平时保持默认（让浏览器自己协商）
