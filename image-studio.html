@@ -213,6 +213,8 @@ body.studio-page {
     font: inherit;
 }
 .link-btn:hover { text-decoration: underline; }
+.studio-panel .form-group > label.check-line { display: flex; align-items: center; justify-content: flex-start; gap: 7px; margin: 7px 0 0; font-size: .78em; font-weight: 400; color: var(--text-secondary); cursor: pointer; }
+.check-line input[type="checkbox"] { width: 14px !important; height: 14px; margin: 0; flex: 0 0 auto; accent-color: var(--accent-gold); }
 .ref-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ref-item {
     position: relative;
@@ -617,7 +619,7 @@ body.studio-page {
     <header class="studio-head">
         <div class="studio-kicker">MY SW / IMAGE STUDIO</div>
         <h1>AI 生图工作室</h1>
-        <p>接上你自己的生图服务，支持文生图、参考图以图生图、比例 / 分辨率 / 质量调节，以及保存在本机浏览器的历史作品图库。API Key 只在当前页面内存里使用，不写入任何存储。</p>
+        <p>接上你自己的生图服务，支持文生图、参考图以图生图、比例 / 分辨率 / 质量调节和本地历史图库。创作设置、提示词与参考图草稿会自动保存在本机浏览器，刷新不丢；API Key 默认同机记住，也可以关闭。</p>
     </header>
     <div class="studio-grid">
         <section class="studio-panel">
@@ -625,7 +627,7 @@ body.studio-page {
             <h2><i class="ri-sliders-4-line" aria-hidden="true"></i> 创作设置</h2>
             <details>
                 <summary>连接与存储须知：仅使用可信且支持跨域的服务</summary>
-                <p>提示词、参考图和 API Key 会直接发到下方填写的服务地址。请只使用你信任的 HTTPS 站点，不要把密钥交给公共跨域代理。本页不保存密钥。<br>生成成功的图片和对应提示词会存进本机浏览器的 IndexedDB 历史图库（最多最近 200 张），方便随时回看；不会上传到本站服务器。清除浏览器站点数据或点击「清空历史」即可删除。<br>若服务只允许服务器调用，请联系站方开放本站来源的跨域请求；不要关闭浏览器安全设置。</p>
+                <p>提示词、参考图和 API Key 会直接发到下方填写的服务地址。请只使用你信任的 HTTPS 站点，不要把密钥交给公共跨域代理。<br>本页会把创作设置（接口格式、根地址、模型、比例、分辨率、质量、提示词等）存进浏览器 localStorage，参考图草稿与历史作品存进 IndexedDB，全部留在你自己的浏览器里，不会上传到本站服务器。刷新或重开页面会自动恢复。<br>默认勾选「在本机记住 API Key」，Key 也会随设置保存在 localStorage；在共用电脑上使用建议取消勾选（会立刻抹掉本地已存的 Key），或点下方「清除已存设置」。「清空历史」只删历史图片，不清创作设置。若服务只允许服务器调用，请联系站方开放本站来源的跨域请求；不要关闭浏览器安全设置。</p>
             </details>
             <form id="studio">
                 <fieldset id="fields">
@@ -651,6 +653,7 @@ body.studio-page {
                     <div class="form-group">
                         <label for="key">API Key</label>
                         <input id="key" type="password" autocomplete="off" placeholder="服务无需鉴权时可留空">
+                        <label class="check-line" for="remember-key"><input type="checkbox" id="remember-key" checked> 在本机记住 API Key（刷新后自动填入）</label>
                     </div>
 
                     <div class="section-divider">画面与参考图</div>
@@ -721,6 +724,7 @@ body.studio-page {
                 <div class="studio-actions">
                     <button class="btn studio-primary" id="submit" type="submit"><i class="ri-magic-line" aria-hidden="true"></i> 生成图片</button>
                     <button class="btn btn-outline" id="cancel" type="button" hidden><i class="ri-stop-circle-line" aria-hidden="true"></i> 停止等待</button>
+                    <button class="btn btn-outline btn-sm" id="reset-settings" type="button" title="清除本机保存的创作设置、API Key 和参考图草稿（不删历史作品）">清除已存设置</button>
                 </div>
             </form>
         </section>
@@ -833,6 +837,7 @@ body.studio-page {
     const MAX_HISTORY = 200;
     const DB_NAME = 'my-sw-image-studio';
     const DB_STORE = 'history';
+    const DRAFT_STORE = 'draft';
     const QUALITY_LABEL = { auto: '自动', low: '低 (low)', medium: '中 (medium)', high: '高 (high)', hd: 'HD' };
     const RES_LABEL = { auto: '自动', '1k': '1K', '2k': '2K', '4k': '4K', custom: '自定义' };
 
@@ -936,6 +941,7 @@ body.studio-page {
 
     /* ---------------- 参考图处理（以图生图） ---------------- */
     let refs = [];
+    let refsTouched = false;
     const refInput = $('ref-input');
 
     function blobToDataUrl(blob) {
@@ -1013,7 +1019,7 @@ body.studio-page {
                 toast(err.message || '添加参考图失败');
             }
         }
-        if (added) renderRefs();
+        if (added) { refsTouched = true; renderRefs(); queueDraftSnapshotWrite(); }
         return added;
     }
 
@@ -1045,13 +1051,17 @@ body.studio-page {
         if (i < 0) return;
         URL.revokeObjectURL(refs[i].url);
         refs.splice(i, 1);
+        refsTouched = true;
         renderRefs();
+        queueDraftSnapshotWrite();
     }
 
-    function clearRefs() {
+    function clearRefs(fromReset) {
         refs.forEach(r => URL.revokeObjectURL(r.url));
         refs = [];
+        refsTouched = true;
         renderRefs();
+        if (!fromReset) queueDraftSnapshotWrite();
     }
 
     async function handleFiles(fileList) {
@@ -1099,12 +1109,15 @@ body.studio-page {
         if (dbPromise) return dbPromise;
         dbPromise = new Promise((resolve, reject) => {
             if (!('indexedDB' in window)) { reject(new Error('当前环境不支持 IndexedDB')); return; }
-            const req = indexedDB.open(DB_NAME, 1);
+            const req = indexedDB.open(DB_NAME, 2);
             req.onupgradeneeded = () => {
                 const db = req.result;
                 if (!db.objectStoreNames.contains(DB_STORE)) {
                     const store = db.createObjectStore(DB_STORE, { keyPath: 'id' });
                     store.createIndex('createdAt', 'createdAt');
+                }
+                if (!db.objectStoreNames.contains(DRAFT_STORE)) {
+                    db.createObjectStore(DRAFT_STORE, { keyPath: 'id' });
                 }
             };
             req.onsuccess = () => {
@@ -1142,8 +1155,38 @@ body.studio-page {
         },
         put: item => idbReq('readwrite', s => s.put(item)),
         del: id => idbReq('readwrite', s => s.delete(id)),
-        clear: () => idbReq('readwrite', s => s.clear())
+        clear: () => idbReq('readwrite', s => s.clear()),
+        draftGet: key => openDb().then(db => new Promise((resolve, reject) => {
+            const tx = db.transaction(DRAFT_STORE, 'readonly');
+            const req = tx.objectStore(DRAFT_STORE).get(key);
+            req.onsuccess = () => resolve(req.result || null);
+            req.onerror = () => reject(req.error || new Error('读取参考图草稿失败'));
+        })),
+        draftPut: item => openDb().then(db => new Promise((resolve, reject) => {
+            const tx = db.transaction(DRAFT_STORE, 'readwrite');
+            tx.objectStore(DRAFT_STORE).put(item);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error || new Error('保存参考图草稿失败'));
+        })),
+        draftDel: key => openDb().then(db => new Promise((resolve, reject) => {
+            const tx = db.transaction(DRAFT_STORE, 'readwrite');
+            tx.objectStore(DRAFT_STORE).delete(key);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => reject(tx.error || new Error('删除参考图草稿失败'));
+        }))
     };
+
+    // 参考图草稿落盘走串行队列：最后一次操作一定最后写，不会在重置后被旧队列覆盖。
+    let draftQueue = Promise.resolve();
+    function queueDraftSnapshotWrite() {
+        const snapshot = refs.map(r => ({ blob: r.blob, name: r.name || 'ref.png' }));
+        draftQueue = draftQueue.then(async () => {
+            if (!historyPersistent) return;
+            try { await dbApi.draftPut({ id: 'composer-refs', items: snapshot, updatedAt: Date.now() }); }
+            catch (e) { /* 存储空间不足时草稿不阻塞生图 */ }
+        }).catch(() => {});
+        return draftQueue;
+    }
 
     function itemUrl(item) {
         if (!item) return '';
@@ -1376,6 +1419,7 @@ body.studio-page {
             dz.classList.add('flash');
             setTimeout(() => dz.classList.remove('flash'), 700);
             toast('已加入参考图，可补充修改要求后开始以图生图');
+            saveSettingsNow();
         } catch (err) {
             toast('无法载入参考图：' + (err.message || '图片链接可能已过期'));
         }
@@ -1393,6 +1437,7 @@ body.studio-page {
             await addRefBlobs(it.refs.map(r => ({ blob: r.blob, name: r.name || 'ref.png' })));
         }
         updateHints();
+        saveSettingsNow();
         closeLightbox();
         window.scrollTo({ top: 0, behavior: 'smooth' });
         toast('已填入历史提示词、画幅参数与参考图（接口和模型保持不变）');
@@ -1428,6 +1473,7 @@ body.studio-page {
         releaseItemUrl(it.id);
         renderResults(currentResultIds.map(findItem).filter(Boolean));
         if (!currentResultIds.length) $('status').textContent = '';
+        saveSettingsNow();
         renderHistory();
         closeLightbox();
         toast('已从历史作品中删除');
@@ -1459,6 +1505,7 @@ body.studio-page {
         historyItems = [];
         currentResultIds = [];
         $('result').replaceChildren();
+        saveSettingsNow();
         renderHistory();
         closeLightbox();
         toast('历史作品已清空');
@@ -1540,19 +1587,164 @@ body.studio-page {
         else if (e.key === 'ArrowRight' && lbList.length > 1) $('lb-next').click();
     });
 
-    /* ---------------- 生成请求 ---------------- */
-    $('format').onchange = () => {
-        const f = $('format').value;
-        $('base').value = presets[f][0];
-        $('model').value = presets[f][1];
-        $('key').value = '';
-        updateHints();
-    };
-    ['ratio', 'resolution', 'quality', 'model'].forEach(id => $(id).addEventListener('change', updateHints));
-    $('model').addEventListener('input', updateHints);
-    $('custom-size').addEventListener('input', updateHints);
+    /* ---------------- 创作设置自动保存（localStorage） ---------------- */
+    const SETTINGS_KEY = 'mySwImageStudio.settings.v1';
+    let rememberKey = true;
+    let profiles = {};
+    let lastFormat = 'images';
+    let saveTimer = null;
+    let storageWarned = false;
 
-    function hintInit() { updateHints(); }
+    function setSelectSafe(id, val) {
+        if (typeof val !== 'string') return;
+        const el = $(id);
+        if (Array.from(el.options).some(o => o.value === val)) el.value = val;
+    }
+
+    function currentProfile() {
+        return { base: $('base').value, model: $('model').value, key: $('key').value };
+    }
+
+    function buildSettingsPayload() {
+        const profCopy = {};
+        Object.keys(profiles).forEach(k => {
+            const p = profiles[k] || {};
+            profCopy[k] = { base: p.base || '', model: p.model || '', key: (rememberKey ? (p.key || '') : '') };
+        });
+        const cur = currentProfile();
+        profCopy[$('format').value] = { base: cur.base, model: cur.model, key: rememberKey ? cur.key : '' };
+        return {
+            format: $('format').value,
+            base: cur.base,
+            model: cur.model,
+            key: rememberKey ? cur.key : '',
+            ratio: $('ratio').value,
+            resolution: $('resolution').value,
+            customSize: $('custom-size').value,
+            quality: $('quality').value,
+            prompt: $('prompt').value,
+            lastResultIds: currentResultIds.slice(),
+            profiles: profCopy,
+            rememberKey,
+            updatedAt: Date.now()
+        };
+    }
+
+    function saveSettingsNow() {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        profiles[$('format').value] = currentProfile();
+        try {
+            localStorage.setItem(SETTINGS_KEY, JSON.stringify(buildSettingsPayload()));
+        } catch (err) {
+            if (!storageWarned) {
+                storageWarned = true;
+                toast('当前浏览器限制了本地存储，创作设置仅在本次打开期间保留');
+            }
+        }
+    }
+
+    function scheduleSettingsSave() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => { saveSettingsNow(); }, 200);
+    }
+
+    function applySavedSettings() {
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch (e) { saved = null; }
+        if (saved && typeof saved === 'object') {
+            if (typeof saved.rememberKey === 'boolean') {
+                rememberKey = saved.rememberKey;
+                $('remember-key').checked = rememberKey;
+            }
+            setSelectSafe('format', saved.format);
+            if (typeof saved.base === 'string') $('base').value = saved.base;
+            if (typeof saved.model === 'string') $('model').value = saved.model;
+            if (rememberKey && typeof saved.key === 'string') $('key').value = saved.key;
+            setSelectSafe('ratio', saved.ratio);
+            setSelectSafe('resolution', saved.resolution);
+            if (typeof saved.customSize === 'string') $('custom-size').value = saved.customSize;
+            setSelectSafe('quality', saved.quality);
+            if (typeof saved.prompt === 'string') $('prompt').value = saved.prompt;
+            if (Array.isArray(saved.lastResultIds)) currentResultIds = saved.lastResultIds.filter(x => typeof x === 'string');
+            if (saved.profiles && typeof saved.profiles === 'object') profiles = saved.profiles;
+        }
+        lastFormat = $('format').value;
+        profiles[lastFormat] = currentProfile();
+        updateHints();
+    }
+
+    $('format').onchange = () => {
+        const prev = lastFormat;
+        profiles[prev] = currentProfile(); // DOM 还没被改前先把旧格式的连接配置记下来
+        const f = $('format').value;
+        lastFormat = f;
+        const prof = profiles[f];
+        if (prof) {
+            $('base').value = prof.base || presets[f][0];
+            $('model').value = prof.model || presets[f][1];
+            $('key').value = prof.key || '';
+        } else {
+            const [base, model] = presets[f];
+            $('base').value = base;
+            $('model').value = model;
+            // 首次切到该格式时保留当前 Key（同一中转站通常通用），之后按各格式独立记忆
+        }
+        profiles[f] = currentProfile();
+        updateHints();
+        saveSettingsNow();
+    };
+
+    ['ratio', 'resolution', 'quality', 'model'].forEach(id => $(id).addEventListener('change', () => { updateHints(); scheduleSettingsSave(); }));
+    ['ratio', 'resolution', 'quality', 'model', 'base', 'key', 'custom-size', 'prompt'].forEach(id => {
+        $(id).addEventListener('input', () => {
+            if (id === 'model' || id === 'custom-size') updateHints();
+            scheduleSettingsSave();
+        });
+        $(id).addEventListener('change', scheduleSettingsSave);
+    });
+    $('prompt').addEventListener('input', scheduleSettingsSave);
+
+    $('remember-key').addEventListener('change', () => {
+        rememberKey = $('remember-key').checked;
+        saveSettingsNow();
+        toast(rememberKey ? '已开启：API Key 会保存在本机浏览器' : '已关闭：已抹掉本地存储里的 API Key，本次会话仍可正常生图');
+    });
+
+    // 输入完立刻刷新也能保住最后一击：同步 flush 到 localStorage
+    window.addEventListener('pagehide', () => { saveSettingsNow(); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveSettingsNow(); });
+
+    $('reset-settings').onclick = () => {
+        if (!confirm('确定清除本机保存的创作设置（含已保存的 API Key、提示词草稿和参考图草稿）并恢复默认吗？历史作品图库不受影响。')) return;
+        refsTouched = true;
+        $('prompt').value = '';
+        setSelectSafe('ratio', 'auto');
+        setSelectSafe('resolution', 'auto');
+        setSelectSafe('quality', 'auto');
+        $('custom-size').value = '1920x1080';
+        rememberKey = true;
+        $('remember-key').checked = true;
+        profiles = {};
+        setSelectSafe('format', 'images');
+        $('base').value = presets.images[0];
+        $('model').value = presets.images[1];
+        $('key').value = '';
+        lastFormat = 'images';
+        profiles.images = currentProfile();
+        currentResultIds = [];
+        $('result').replaceChildren();
+        $('status').textContent = '';
+        clearRefs(true);
+        draftQueue = draftQueue.then(() => dbApi.draftDel('composer-refs').catch(() => {}));
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        try { localStorage.removeItem(SETTINGS_KEY); } catch (e) {}
+        updateHints();
+        toast('已清除保存的设置与参考图草稿（历史作品已保留）');
+    };
+
+    /* ---------------- 生成请求 ---------------- */
 
     let request = null;
     $('cancel').onclick = () => request && request.abort();
@@ -1741,6 +1933,7 @@ body.studio-page {
             if (!allSaved) failedSave = true;
             currentResultIds = savedRecords.map(r => r.id);
             renderResults(savedRecords.map(r => findItem(r.id) || r));
+            saveSettingsNow();
             renderHistory();
 
             const linkNote = savedRecords.some(r => !r.blob && r.remoteUrl) ? ' 部分外链图片受跨域限制未能转存本地，链接过期后可能失效，建议及时下载。' : '';
@@ -1758,17 +1951,45 @@ body.studio-page {
         }
     };
 
-    (async function initHistory() {
+    applySavedSettings();
+
+    (async function initAll() {
         try {
-            const all = await dbApi.getAll();
+            const [all, draft] = await Promise.all([dbApi.getAll(), dbApi.draftGet('composer-refs')]);
             historyItems = all.sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_HISTORY);
+            if (draft && Array.isArray(draft.items) && draft.items.length && !refsTouched) {
+                const restored = [];
+                draft.items.slice(0, MAX_REFS).forEach((r, i) => {
+                    if (!r || !r.blob) return;
+                    restored.push({
+                        id: 'd' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5),
+                        blob: r.blob,
+                        name: r.name || ('ref-' + (i + 1) + '.png'),
+                        url: URL.createObjectURL(r.blob)
+                    });
+                });
+                if (restored.length) {
+                    refs = restored;
+                    renderRefs();
+                }
+            }
         } catch (err) {
             historyPersistent = false;
             updateHistoryBanner();
         }
         renderHistory();
         updateHistoryBanner();
-        hintInit();
+        updateHints();
+
+        // 恢复上次画布上的结果（若对应历史未被删除）
+        const prevResults = currentResultIds.map(findItem).filter(Boolean);
+        if (prevResults.length) {
+            currentResultIds = prevResults.map(x => x.id);
+            renderResults(prevResults);
+            $('status').textContent = '已恢复上次生成的 ' + prevResults.length + ' 张图片（创作设置与参考图草稿也已保留）。';
+        } else {
+            currentResultIds = [];
+        }
     })();
 })();
 </script>
