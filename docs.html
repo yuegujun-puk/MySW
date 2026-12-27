@@ -2176,8 +2176,8 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             </div>
             <div class='feature-item' id='image-studio'>
                 <div class='fi-head'><i class='ri-image-add-line'></i><h4>AI 生图工作室</h4></div>
-                <p>独立页面 <a href='image-studio.html'>/image-studio.html</a>，也可以从侧边栏「更多 → AI 生图」进入。左侧填接口格式、API 根地址、生图模型 ID、Key 和画面描述，右侧画布出图。支持三种接口：<strong>OpenAI Images</strong>（<code>/images/generations</code>）、<strong>GPT 兼容 Chat Completions</strong>（<code>/chat/completions</code>，从回复里提取 Markdown 图片或图片字段）、<strong>Gemini 原生 generateContent</strong>（读 <code>inlineData</code>）。切接口会自动带出该格式的默认根地址与模型，可以改。</p>
-                <p>只接受 HTTPS 根地址，且会拒绝带账号、密码、查询参数或片段的地址；请求期间可以点「停止等待」中断。提示词和 Key 只在当前页面内存里用，不写 localStorage / IndexedDB，刷新即清空。页面沿用主站的设计令牌和四套主题变量，星空、绝区零、鸣潮、DeepSeek 换肤会一起变，不再是另一套长相。</p>
+                <p>独立页面 <a href='image-studio.html'>/image-studio.html</a>，也可以从侧边栏「更多 → AI 生图」进入。左侧填接口格式、API 根地址、生图模型 ID、Key 和画面描述，右侧画布出图。支持三种接口：<strong>OpenAI Images</strong>（<code>/images/generations</code>，有参考图时自动改走 <code>/images/edits</code>）、<strong>GPT 兼容 Chat Completions</strong>（<code>/chat/completions</code>，从回复里提取 Markdown 图片或图片字段）、<strong>Gemini 原生 generateContent</strong>（读 <code>inlineData</code>）。切接口会自动带出该格式的默认根地址与模型，可以改。</p>
+                <p>创作面板可调<strong>比例</strong>（1:1、16:9、9:16 等 8 档与自动）、<strong>分辨率</strong>（自动、1K、2K、4K 与自定义像素尺寸）和<strong>质量</strong>（low / medium / high / hd），页面实时预览实际发送的参数。上传、拖入或粘贴参考图即开启<strong>以图生图</strong>（最多 4 张，Images 走 multipart 编辑接口，Chat 走多模态图片消息，Gemini 走 inlineData）。生成的图片会自动转存到浏览器 IndexedDB 形成<strong>历史作品</strong>图库，支持搜索、筛选、看大图、下载、复用设置和一键用作参考图。只接受 HTTPS 根地址，请求期间可点「停止等待」中断；Key 只在内存里用不落盘，历史数据仅存本机，可一键清空。页面沿用主站主题变量，换肤会一起变。</p>
             </div>
             <div class='feature-item'>
                 <div class='fi-head'><i class='ri-equalizer-2-line'></i><h4>AI 属性调节器</h4></div>

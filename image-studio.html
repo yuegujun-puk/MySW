@@ -38,6 +38,7 @@
 <link rel="stylesheet" href="ds-theme.css">
 <style>
 /* AI 生图工作室：沿用主站的设计令牌与主题类，只补这一页的版式。 */
+[hidden] { display: none !important; }
 body.studio-page {
     display: block;
     overflow-x: hidden;
@@ -72,9 +73,22 @@ body.studio-page {
     background: rgba(var(--accent-gold-rgb, 230, 199, 138), .1);
     font-size: 17px;
 }
-.studio-brand b { font-size: 15px; letter-spacing: .02em; }
+.studio-brand b { font-size: 15px; letter-spacing: .02em; white-space: nowrap; }
 .studio-brand span { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.studio-topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .studio-topbar .btn { flex: 0 0 auto; text-decoration: none; font-size: 13px; }
+.count-pill {
+    display: inline-block;
+    min-width: 20px;
+    padding: 1px 6px;
+    margin-left: 4px;
+    border-radius: 999px;
+    font-size: 11px;
+    line-height: 1.4;
+    text-align: center;
+    background: rgba(var(--accent-gold-rgb, 230, 199, 138), .16);
+    color: var(--accent-gold);
+}
 .studio-main {
     width: min(1400px, 100%);
     margin: 0 auto;
@@ -93,14 +107,14 @@ body.studio-page {
     line-height: 1.15;
     letter-spacing: -.02em;
 }
-.studio-head p { margin: 0; color: var(--text-secondary); font-size: .92em; max-width: 760px; line-height: 1.7; }
+.studio-head p { margin: 0; color: var(--text-secondary); font-size: .92em; max-width: 800px; line-height: 1.7; }
 .studio-grid {
     display: grid;
-    grid-template-columns: minmax(330px, 31%) minmax(0, 1fr);
+    grid-template-columns: minmax(330px, 33%) minmax(0, 1fr);
     gap: clamp(14px, 2vw, 24px);
     align-items: start;
 }
-.studio-panel, .studio-stage {
+.studio-panel, .studio-stage, .studio-history {
     min-width: 0;
     background: var(--bg-secondary);
     border: 1px solid var(--border-color);
@@ -109,7 +123,7 @@ body.studio-page {
     overflow: hidden;
 }
 .studio-panel { padding: clamp(16px, 1.8vw, 24px); }
-.studio-panel h2, .studio-stage h2 {
+.studio-panel h2, .studio-stage h2, .studio-history h2 {
     margin: 0;
     font-size: 1.05em;
     color: var(--accent-gold);
@@ -117,13 +131,116 @@ body.studio-page {
     align-items: center;
     gap: 7px;
 }
-.studio-panel .studio-kicker { margin-bottom: 6px; }
-.studio-panel .form-group { margin: 16px 0 0; }
-.studio-panel .form-group label { font-size: .86em; color: var(--text-secondary); }
-.studio-panel .form-group small { color: var(--text-muted); font-size: .74em; line-height: 1.6; }
+.studio-panel .studio-kicker, .studio-history .studio-kicker { margin-bottom: 6px; }
+.studio-panel .form-group { margin: 14px 0 0; }
+.studio-panel .form-group > label,
+.studio-field > label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
+    font-size: .86em;
+    color: var(--text-secondary);
+}
+.studio-panel .form-group small, .studio-field small { display: block; color: var(--text-muted); font-size: .74em; line-height: 1.6; margin-top: 5px; }
 .studio-panel .form-group input,
 .studio-panel .form-group select,
-.studio-panel .form-group textarea { font-family: inherit; }
+.studio-panel .form-group textarea,
+.studio-field input,
+.studio-field select { font-family: inherit; }
+.studio-panel fieldset#fields {
+    border: 0;
+    padding: 0;
+    margin: 0;
+    min-width: 0;
+}
+.section-divider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 20px 0 12px;
+    font-size: .78em;
+    font-weight: 600;
+    color: var(--accent-gold);
+}
+.section-divider::after { content: ""; flex: 1; height: 1px; background: var(--border-color); }
+.opt-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.opt-grid .form-group { margin-top: 0 !important; }
+.param-preview {
+    margin-top: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    font-size: .74em;
+    color: var(--text-secondary);
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+}
+.param-preview code { color: var(--accent-gold); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    min-height: 96px;
+    padding: 12px;
+    border: 1.5px dashed var(--border-color);
+    border-radius: 11px;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease, transform .15s ease;
+}
+.dropzone:hover, .dropzone.dragover, .dropzone.flash {
+    border-color: var(--accent-gold);
+    background: rgba(var(--accent-gold-rgb, 230, 199, 138), .08);
+}
+.dropzone.flash { transform: scale(1.015); }
+.dropzone i { font-size: 24px; color: var(--accent-gold); }
+.dropzone strong { font-size: .86em; color: var(--text-primary); font-weight: 600; }
+.dropzone span { font-size: .74em; color: var(--text-muted); line-height: 1.5; }
+.ref-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: .76em; color: var(--text-secondary); }
+.link-btn {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: var(--accent-gold);
+    cursor: pointer;
+    font: inherit;
+}
+.link-btn:hover { text-decoration: underline; }
+.ref-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ref-item {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    border-radius: 9px;
+    overflow: hidden;
+    border: 1px solid var(--border-color);
+    background: var(--bg-tertiary);
+}
+.ref-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ref-remove {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: 50%;
+    background: rgba(15, 17, 22, .78);
+    color: #fff;
+    font-size: 12px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.ref-remove:hover { background: #c0392b; }
 .studio-actions { display: flex; align-items: center; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
 .studio-primary {
     background: var(--accent-gold);
@@ -133,6 +250,8 @@ body.studio-page {
 }
 .studio-primary:hover { filter: brightness(1.06); }
 .studio-primary:disabled { opacity: .55; cursor: not-allowed; }
+.danger-btn { color: #d9534f !important; }
+.danger-btn:hover { border-color: #d9534f !important; color: #d9534f !important; background: rgba(217, 83, 79, .08) !important; }
 .studio-panel details {
     margin-top: 16px;
     padding: 10px 12px;
@@ -144,7 +263,7 @@ body.studio-page {
 }
 .studio-panel summary { cursor: pointer; font-weight: 600; color: var(--accent-gold); }
 .studio-panel details p { margin: 8px 0 0; }
-.studio-stage { display: flex; flex-direction: column; min-height: clamp(420px, 68vh, 820px); }
+.studio-stage { display: flex; flex-direction: column; min-height: clamp(460px, 68vh, 820px); }
 .studio-stage-bar {
     display: flex;
     align-items: center;
@@ -154,6 +273,16 @@ body.studio-page {
     border-bottom: 1px solid var(--border-color);
     background: var(--bg-sidebar);
 }
+.stage-bar-right { display: flex; align-items: center; gap: 12px; }
+.stage-link {
+    font-size: .78em;
+    color: var(--text-secondary);
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.stage-link:hover { color: var(--accent-gold); }
 .studio-folio { font: 700 10px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .16em; color: var(--text-muted); }
 .studio-board {
     flex: 1 1 auto;
@@ -166,20 +295,37 @@ body.studio-page {
     background-size: 18px 18px;
 }
 #result { width: 100%; }
-#result img {
-    display: block;
-    max-width: 100%;
-    max-height: 70vh;
-    object-fit: contain;
-    margin: 0 auto 14px;
-    border-radius: 10px;
-    border: 1px solid var(--border-color);
-    box-shadow: var(--shadow-lg);
+.result-grid { display: grid; gap: 16px; justify-items: center; }
+.result-card {
+    width: 100%;
+    max-width: 920px;
     background: var(--bg-secondary);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
 }
+.result-card img {
+    display: block;
+    width: 100%;
+    max-height: 64vh;
+    object-fit: contain;
+    background: var(--bg-primary);
+    cursor: zoom-in;
+}
+.result-actions, .h-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 12px;
+    border-top: 1px solid var(--border-color);
+}
+.result-actions { justify-content: flex-end; }
+.result-actions .btn { font-size: .8em; }
 #status:not(:empty) {
     display: block;
-    max-width: 720px;
+    max-width: 820px;
     margin: 0 auto 16px;
     padding: 10px 14px;
     border: 1px solid var(--border-color);
@@ -195,10 +341,264 @@ body.studio-page {
 .studio-empty strong { display: block; color: var(--text-primary); margin-bottom: 4px; font-size: 1.02em; }
 .studio-empty p { margin: 0; font-size: .84em; }
 #result:not(:empty) ~ .studio-empty, #status:not(:empty) ~ .studio-empty { display: none; }
-@media (max-width: 860px) {
+
+/* 历史作品 */
+.studio-history { margin-top: clamp(18px, 2.4vw, 28px); }
+.history-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: clamp(16px, 2vw, 22px) clamp(16px, 2vw, 24px) 12px;
+}
+.history-sub { margin: 6px 0 0; font-size: .8em; color: var(--text-muted); }
+.history-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.history-controls .form-group { margin: 0; }
+.history-controls input, .history-controls select {
+    padding: 7px 10px !important;
+    font-size: .84em;
+    border-radius: 8px;
+}
+#history-search { width: 210px !important; }
+#history-filter { width: 118px !important; }
+.history-controls .btn { font-size: .82em; padding: 7px 11px; }
+.history-note {
+    margin: 0;
+    padding: 0 clamp(16px, 2vw, 24px) 12px;
+    font-size: .76em;
+    color: var(--text-muted);
+}
+.history-body { padding: 0 clamp(16px, 2vw, 24px) clamp(16px, 2vw, 24px); }
+.history-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 14px;
+}
+.h-card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    background: var(--bg-tertiary);
+    overflow: hidden;
+    transition: border-color .15s ease, transform .15s ease;
+}
+.h-card:hover { border-color: rgba(var(--accent-gold-rgb, 230, 199, 138), .6); }
+.h-thumb {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    padding: 0;
+    border: 0;
+    background: var(--bg-primary);
+    cursor: zoom-in;
+    overflow: hidden;
+}
+.h-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .2s ease; }
+.h-card:hover .h-thumb img { transform: scale(1.03); }
+.h-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    padding: 2px 7px;
+    border-radius: 6px;
+    background: rgba(18, 20, 28, .76);
+    color: #f3e5c3;
+    font-size: 11px;
+    line-height: 1.5;
+}
+.h-size {
+    position: absolute;
+    right: 8px;
+    bottom: 8px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgba(18, 20, 28, .72);
+    color: rgba(255,255,255,.86);
+    font-size: 10px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.h-body { display: flex; flex-direction: column; flex: 1; padding: 10px 12px 0; }
+.h-prompt {
+    margin: 0 0 6px;
+    font-size: .83em;
+    line-height: 1.5;
+    color: var(--text-primary);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    min-height: 2.5em;
+}
+.h-meta { font-size: .73em; color: var(--text-muted); margin-bottom: 8px; }
+.h-actions { margin-top: auto; padding: 7px 8px; justify-content: space-between; background: var(--bg-secondary); }
+.h-actions-left, .h-actions-right { display: flex; align-items: center; gap: 4px; }
+.icon-btn {
+    width: 30px;
+    height: 30px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-secondary);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    font-size: 15px;
+}
+.icon-btn:hover { border-color: var(--border-color); color: var(--accent-gold); background: rgba(var(--accent-gold-rgb, 230, 199, 138), .08); }
+.icon-btn.danger-btn:hover { border-color: #d9534f; }
+.history-empty {
+    padding: 38px 16px;
+    border: 1px dashed var(--border-color);
+    border-radius: 12px;
+    text-align: center;
+    color: var(--text-muted);
+}
+.history-empty i { display: block; font-size: 32px; color: var(--accent-gold); opacity: .75; margin-bottom: 8px; }
+.history-empty strong { display: block; color: var(--text-secondary); font-size: .95em; margin-bottom: 4px; }
+.history-empty span { font-size: .8em; }
+
+/* 大图灯箱 */
+.lightbox {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(8, 9, 13, .86);
+    backdrop-filter: blur(6px);
+}
+.lightbox[hidden] { display: none; }
+.lb-dialog {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(270px, 330px);
+    width: min(1280px, 100%);
+    max-height: 92vh;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 24px 70px rgba(0,0,0,.45);
+}
+.lb-stage {
+    position: relative;
+    min-height: 320px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #101116;
+    padding: 14px;
+}
+.lb-stage img {
+    max-width: 100%;
+    max-height: calc(92vh - 28px);
+    object-fit: contain;
+    border-radius: 6px;
+}
+.lb-nav {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.2);
+    background: rgba(20,22,30,.72);
+    color: #fff;
+    font-size: 20px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.lb-nav:hover { background: rgba(20,22,30,.95); border-color: var(--accent-gold); }
+.lb-prev { left: 14px; }
+.lb-next { right: 14px; }
+.lb-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,.2);
+    background: rgba(20,22,30,.78);
+    color: #fff;
+    font-size: 19px;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    z-index: 2;
+}
+.lb-close:hover { border-color: var(--accent-gold); }
+.lb-side { display: flex; flex-direction: column; min-height: 0; max-height: 92vh; border-left: 1px solid var(--border-color); }
+.lb-side-head { padding: 14px 16px 10px; border-bottom: 1px solid var(--border-color); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.lb-side-head strong { font-size: .92em; color: var(--accent-gold); }
+.lb-side-body { padding: 12px 16px; overflow-y: auto; font-size: .83em; line-height: 1.65; color: var(--text-secondary); }
+.lb-prompt-box {
+    margin: 6px 0 12px;
+    padding: 10px 11px;
+    border-radius: 8px;
+    background: var(--bg-tertiary);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 200px;
+    overflow-y: auto;
+}
+.lb-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.lb-tag { padding: 2px 8px; border-radius: 6px; background: var(--bg-tertiary); border: 1px solid var(--border-color); font-size: .88em; color: var(--text-secondary); }
+.lb-ref-strip { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.lb-ref-strip img { width: 52px; height: 52px; object-fit: cover; border-radius: 6px; border: 1px solid var(--border-color); }
+.lb-side-actions { margin-top: auto; padding: 12px 16px; border-top: 1px solid var(--border-color); display: flex; flex-wrap: wrap; gap: 8px; }
+.lb-side-actions .btn { font-size: .82em; }
+
+#toast {
+    position: fixed;
+    left: 50%;
+    bottom: 26px;
+    transform: translateX(-50%) translateY(16px);
+    z-index: 1100;
+    max-width: min(92vw, 520px);
+    padding: 10px 16px;
+    border-radius: 10px;
+    background: var(--bg-secondary);
+    color: var(--text-primary);
+    border: 1px solid var(--accent-gold);
+    box-shadow: 0 10px 30px rgba(0,0,0,.3);
+    font-size: .86em;
+    line-height: 1.5;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease;
+}
+#toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+@media (max-width: 960px) {
     .studio-grid { grid-template-columns: 1fr; }
-    .studio-stage { min-height: 340px; }
-    .studio-topbar .studio-brand span { display: none; }
+    .studio-stage { min-height: 360px; }
+    .lb-dialog { grid-template-columns: 1fr; overflow-y: auto; }
+    .lb-stage { min-height: 220px; }
+    .lb-stage img { max-height: 56vh; }
+    .lb-side { max-height: none; border-left: 0; border-top: 1px solid var(--border-color); }
+    #history-search { width: 160px !important; }
+}
+@media (max-width: 560px) {
+    .history-controls { width: 100%; }
+    .history-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .h-actions { padding: 5px 4px; }
+    .icon-btn { width: 27px; height: 27px; font-size: 14px; }
 }
 </style>
 </head>
@@ -206,47 +606,117 @@ body.studio-page {
 <div class="studio-topbar">
     <div class="studio-brand">
         <span class="mark"><i class="ri-image-add-line" aria-hidden="true"></i></span>
-        <b>My SW</b><span>AI 生图工作室</span>
+        <b>My SW</b><span class="brand-sub">AI 生图工作室</span>
     </div>
-    <a class="btn btn-outline btn-sm" href="index.html"><i class="ri-arrow-left-line" aria-hidden="true"></i> 返回主站</a>
+    <div class="studio-topbar-actions">
+        <button class="btn btn-outline btn-sm" type="button" id="jump-history"><i class="ri-history-line" aria-hidden="true"></i> 历史作品<span class="count-pill" id="nav-history-count">0</span></button>
+        <a class="btn btn-outline btn-sm" href="index.html"><i class="ri-arrow-left-line" aria-hidden="true"></i> 返回主站</a>
+    </div>
 </div>
 <main class="studio-main">
     <header class="studio-head">
         <div class="studio-kicker">MY SW / IMAGE STUDIO</div>
         <h1>AI 生图工作室</h1>
-        <p>接上你自己的生图服务，用一段画面描述生成图片。提示词与 API Key 只在本页内存里使用，不写入任何存储。</p>
+        <p>接上你自己的生图服务，支持文生图、参考图以图生图、比例 / 分辨率 / 质量调节，以及保存在本机浏览器的历史作品图库。API Key 只在当前页面内存里使用，不写入任何存储。</p>
     </header>
     <div class="studio-grid">
         <section class="studio-panel">
             <div class="studio-kicker">01 / CREATE</div>
             <h2><i class="ri-sliders-4-line" aria-hidden="true"></i> 创作设置</h2>
             <details>
-                <summary>连接须知：仅使用可信且支持跨域的服务</summary>
-                <p>提示词和 API Key 会直接发到下方填写的服务地址。请只使用你信任的 HTTPS 站点，不要把密钥交给公共跨域代理。本页不保存密钥。<br>若服务只允许服务器调用，请联系站方开放本站来源的跨域请求；不要关闭浏览器安全设置。</p>
+                <summary>连接与存储须知：仅使用可信且支持跨域的服务</summary>
+                <p>提示词、参考图和 API Key 会直接发到下方填写的服务地址。请只使用你信任的 HTTPS 站点，不要把密钥交给公共跨域代理。本页不保存密钥。<br>生成成功的图片和对应提示词会存进本机浏览器的 IndexedDB 历史图库（最多最近 200 张），方便随时回看；不会上传到本站服务器。清除浏览器站点数据或点击「清空历史」即可删除。<br>若服务只允许服务器调用，请联系站方开放本站来源的跨域请求；不要关闭浏览器安全设置。</p>
             </details>
             <form id="studio">
-                <fieldset id="fields" class="form-group">
-                    <label>接口格式
+                <fieldset id="fields">
+                    <div class="section-divider">接口连接</div>
+                    <div class="form-group">
+                        <label for="format">接口格式</label>
                         <select id="format">
                             <option value="images">标准 OpenAI 图片接口（Images）</option>
                             <option value="chat">GPT 兼容聊天接口（Chat Completions）</option>
                             <option value="gemini">Gemini 原生接口（generateContent）</option>
                         </select>
-                    </label>
-                    <label>API 根地址
+                    </div>
+                    <div class="form-group">
+                        <label for="base">API 根地址</label>
                         <input id="base" type="url" required value="https://api.openai.com/v1" spellcheck="false">
                         <small id="route"></small>
-                    </label>
-                    <label>生图模型 ID
+                    </div>
+                    <div class="form-group">
+                        <label for="model">生图模型 ID</label>
                         <input id="model" required value="gpt-image-1" spellcheck="false">
                         <small>请以服务商提供的模型列表为准，普通聊天模型不一定能返回图片。</small>
-                    </label>
-                    <label>API Key
+                    </div>
+                    <div class="form-group">
+                        <label for="key">API Key</label>
                         <input id="key" type="password" autocomplete="off" placeholder="服务无需鉴权时可留空">
-                    </label>
-                    <label>画面描述
-                        <textarea id="prompt" required rows="5" placeholder="例如：雨后书店的橱窗，暖黄色灯光，水彩画风格"></textarea>
-                    </label>
+                    </div>
+
+                    <div class="section-divider">画面与参考图</div>
+                    <div class="form-group">
+                        <label>参考图（以图生图）<span id="ref-count-label" style="font-size:.85em;color:var(--text-muted)">未添加</span></label>
+                        <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="添加参考图">
+                            <i class="ri-image-edit-line" aria-hidden="true"></i>
+                            <strong id="dropzone-title">点击上传、拖入图片，或直接 Ctrl+V 粘贴</strong>
+                            <span>添加参考图即开启以图生图；最多 4 张，超大图自动压缩到 2048px 内</span>
+                        </div>
+                        <input type="file" id="ref-input" accept="image/*" multiple hidden>
+                        <div class="ref-toolbar" id="ref-toolbar" hidden>
+                            <span id="ref-mode-text"></span>
+                            <button type="button" class="link-btn" id="ref-clear">清空参考图</button>
+                        </div>
+                        <div class="ref-list" id="ref-list"></div>
+                    </div>
+                    <div class="form-group">
+                        <label for="prompt">画面描述</label>
+                        <textarea id="prompt" required rows="4" placeholder="例如：雨后书店的橱窗，暖黄色灯光，水彩画风格"></textarea>
+                        <small id="prompt-hint">写清楚主体、环境、光线和画风；有参考图时写明想改什么、保留什么。</small>
+                    </div>
+
+                    <div class="section-divider">画幅与画质</div>
+                    <div class="opt-grid">
+                        <div class="form-group">
+                            <label for="ratio">比例</label>
+                            <select id="ratio">
+                                <option value="auto">自动</option>
+                                <option value="1:1">1:1</option>
+                                <option value="16:9">16:9</option>
+                                <option value="9:16">9:16</option>
+                                <option value="4:3">4:3</option>
+                                <option value="3:4">3:4</option>
+                                <option value="3:2">3:2</option>
+                                <option value="2:3">2:3</option>
+                                <option value="21:9">21:9</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="resolution">分辨率</label>
+                            <select id="resolution">
+                                <option value="auto">自动</option>
+                                <option value="1k">1K</option>
+                                <option value="2k">2K</option>
+                                <option value="4k">4K</option>
+                                <option value="custom">自定义</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="quality">质量</label>
+                            <select id="quality">
+                                <option value="auto">自动</option>
+                                <option value="low">低</option>
+                                <option value="medium">中</option>
+                                <option value="high">高</option>
+                                <option value="hd">HD</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-group" id="custom-size-group" hidden>
+                        <label for="custom-size">自定义像素尺寸</label>
+                        <input id="custom-size" type="text" value="1920x1080" placeholder="例如 1920x1080" spellcheck="false">
+                        <small>格式为「宽x高」，仅对标准 OpenAI 图片接口生效。</small>
+                    </div>
+                    <div class="param-preview" id="param-preview"></div>
                 </fieldset>
                 <div class="studio-actions">
                     <button class="btn studio-primary" id="submit" type="submit"><i class="ri-magic-line" aria-hidden="true"></i> 生成图片</button>
@@ -257,7 +727,10 @@ body.studio-page {
         <section class="studio-stage">
             <div class="studio-stage-bar">
                 <h2><i class="ri-gallery-view-2" aria-hidden="true"></i> 生成画布</h2>
-                <span class="studio-folio">02 / CANVAS</span>
+                <div class="stage-bar-right">
+                    <a class="stage-link" href="#history" id="stage-history-link"><i class="ri-history-line" aria-hidden="true"></i> 查看历史</a>
+                    <span class="studio-folio">02 / CANVAS</span>
+                </div>
             </div>
             <div class="studio-board">
                 <p role="status" id="status"></p>
@@ -275,49 +748,1028 @@ body.studio-page {
                         </svg>
                     </svg>
                     <strong>你的作品会出现在这里</strong>
-                    <p>写下画面描述，点击「生成图片」开始创作。</p>
+                    <p>填写画面描述并点击「生成图片」，也可以先添加参考图进行以图生图。</p>
                 </div>
             </div>
         </section>
     </div>
+
+    <section class="studio-history" id="history">
+        <div class="history-head">
+            <div>
+                <div class="studio-kicker">03 / HISTORY</div>
+                <h2><i class="ri-history-line" aria-hidden="true"></i> 历史作品</h2>
+                <p class="history-sub" id="history-count">共 0 张 · 仅保存在本机浏览器</p>
+            </div>
+            <div class="history-controls">
+                <div class="form-group"><input type="search" id="history-search" placeholder="搜索提示词或模型…" aria-label="搜索历史作品"></div>
+                <div class="form-group">
+                    <select id="history-filter" aria-label="筛选生成方式">
+                        <option value="all">全部方式</option>
+                        <option value="text">文生图</option>
+                        <option value="edit">以图生图</option>
+                    </select>
+                </div>
+                <button class="btn btn-outline danger-btn" type="button" id="history-clear"><i class="ri-delete-bin-line" aria-hidden="true"></i> 清空历史</button>
+            </div>
+        </div>
+        <p class="history-note" id="history-note">历史图片以本地文件形式存储，生成链接过期后依然可查看；点击图片可放大、下载、复用提示词参数或一键用作参考图。</p>
+        <div class="history-body">
+            <div class="history-grid" id="history-grid"></div>
+            <div class="history-empty" id="history-empty">
+                <i class="ri-image-2-line" aria-hidden="true"></i>
+                <strong id="history-empty-title">还没有历史作品</strong>
+                <span id="history-empty-desc">生成成功的图片会自动保存在这里，刷新或重开页面也不会丢。</span>
+            </div>
+        </div>
+    </section>
 </main>
+
+<div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-label="查看大图" hidden>
+    <div class="lb-dialog">
+        <div class="lb-stage">
+            <button class="lb-close" type="button" id="lb-close" aria-label="关闭大图"><i class="ri-close-line" aria-hidden="true"></i></button>
+            <button class="lb-nav lb-prev" type="button" id="lb-prev" aria-label="上一张"><i class="ri-arrow-left-s-line" aria-hidden="true"></i></button>
+            <img id="lb-img" alt="生成的图片大图" referrerpolicy="no-referrer">
+            <button class="lb-nav lb-next" type="button" id="lb-next" aria-label="下一张"><i class="ri-arrow-right-s-line" aria-hidden="true"></i></button>
+        </div>
+        <div class="lb-side">
+            <div class="lb-side-head">
+                <strong>作品详情</strong>
+                <span id="lb-index" style="font-size:.8em;color:var(--text-muted)"></span>
+            </div>
+            <div class="lb-side-body">
+                <div>提示词</div>
+                <div class="lb-prompt-box" id="lb-prompt"></div>
+                <div class="lb-tags" id="lb-tags"></div>
+                <div id="lb-ref-wrap" hidden>
+                    <div>参考图</div>
+                    <div class="lb-ref-strip" id="lb-refs"></div>
+                </div>
+            </div>
+            <div class="lb-side-actions">
+                <button class="btn studio-primary" type="button" id="lb-download"><i class="ri-download-2-line" aria-hidden="true"></i> 下载图片</button>
+                <button class="btn btn-outline" type="button" id="lb-use-ref"><i class="ri-image-edit-line" aria-hidden="true"></i> 用作参考图</button>
+                <button class="btn btn-outline" type="button" id="lb-reuse"><i class="ri-restart-line" aria-hidden="true"></i> 复用全部设置</button>
+                <button class="btn btn-outline" type="button" id="lb-copy"><i class="ri-file-copy-line" aria-hidden="true"></i> 复制提示词</button>
+                <button class="btn btn-outline danger-btn" type="button" id="lb-delete"><i class="ri-delete-bin-line" aria-hidden="true"></i> 删除</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
 <script>
 (() => {
- const $ = id => document.getElementById(id);
- const presets = {images:['https://api.openai.com/v1','gpt-image-1','/images/generations'], chat:['','', '/chat/completions'],gemini:['https://generativelanguage.googleapis.com/v1beta','gemini-2.5-flash-image','/models/{模型 ID}:generateContent']};
- function hint(){ $('route').textContent='填写含版本的根地址，例如 '+($('format').value==='gemini'?'https://服务域名/v1beta':'https://服务域名/v1')+'。本页会追加 '+presets[$('format').value][2]+'。'; }
- $('format').onchange=()=>{const [base,model]=presets[$('format').value];$('base').value=base;$('model').value=model;$('key').value='';hint();};hint();
- let request;
- $('cancel').onclick=()=>request?.abort();
- function imageSources(data, format){
-   const out=[];
-   function add(src){if(typeof src==='string' && /^(https:\/\/|data:image\/(?:png|jpe?g|webp|gif);base64,)/i.test(src)) out.push(src);}
-   if(format==='images') for(const item of data.data||[]) add(item.b64_json?'data:image/png;base64,'+item.b64_json:item.url);
-   if(format==='gemini') for(const c of data.candidates||[]) for(const p of c.content?.parts||[]){const im=p.inlineData||p.inline_data;if(im?.data)add('data:'+(im.mimeType||im.mime_type)+';base64,'+im.data);}
-   if(format==='chat') for(const c of data.choices||[]){const msg=c.message||{};
-     const text=t=>{if(typeof t!=='string')return;const links=[...t.matchAll(/!\[[^\]]*\]\(([^\s)]+)\)/g)];if(links.length)links.forEach(m=>add(m[1]));else add(t.trim());};
-     for(const p of [...(msg.images||[]),...(Array.isArray(msg.content)?msg.content:[])]){add(p.image_url?.url||p.image_url||p.url);text(p.text);}
-     text(msg.content);
-   }
-   return [...new Set(out)];
- }
- $('studio').onsubmit=async e=>{e.preventDefault();if(request)return;
-   const format=$('format').value, model=$('model').value.trim(), prompt=$('prompt').value.trim(), key=$('key').value.trim();
-   const url=new URL($('base').value);if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash){$('status').textContent='请填写不含账号、密码、查询参数或片段的 HTTPS 根地址。';return;}
-   if(!model||!prompt){$('status').textContent='请填写模型 ID 和画面描述。';return;}
-   const gemini=format==='gemini';url.pathname=url.pathname.replace(/\/+$/,'')+presets[format][2].replace('{模型 ID}',encodeURIComponent(model));
-   const body=gemini?{contents:[{parts:[{text:prompt}]}],generationConfig:{responseModalities:['TEXT','IMAGE']}}:format==='chat'?{model,messages:[{role:'user',content:prompt}],stream:false}:{model,prompt,n:1};
-   const headers={'Content-Type':'application/json'};if(key)headers[gemini?'x-goog-api-key':'Authorization']=gemini?key:'Bearer '+key;
-   request=new AbortController();$('fields').disabled=$('submit').disabled=true;$('cancel').hidden=false;$('status').textContent='正在等待 '+url.host+' 生成图片…';$('result').replaceChildren();
-   try{const res=await fetch(url,{method:'POST',headers,body:JSON.stringify(body),signal:request.signal,credentials:'omit',redirect:'error',cache:'no-store'});
-     if(!res.ok)throw new Error('服务返回 HTTP '+res.status+'。'+({401:'请检查 API Key。',403:'请检查密钥权限或模型访问权限。',404:'请检查根地址、接口格式和模型 ID。',429:'请检查额度或稍后再试。'}[res.status]||'请检查服务状态、模型和接口格式。'));
-     let data;try{data=await res.json();}catch(err){if(err.name==='AbortError')throw err;throw new Error('接口没有返回 JSON，请确认填写的是 API 地址而非网站首页。');}
-     const images=imageSources(data,format);if(!images.length)throw new Error('请求已返回，但没有可显示的图片。请确认模型支持生图，或调整描述后再试。');
-     for(const src of images){const img=new Image();img.alt='AI 生成的图片';img.referrerPolicy='no-referrer';img.onerror=()=>{img.alt='图片加载失败：链接可能已过期或不允许外站访问。';};img.src=src;$('result').appendChild(img);}
-     $('status').textContent='收到 '+images.length+' 张图片。';
-   }catch(err){$('status').textContent=err.name==='AbortError'?'已停止等待。服务端可能仍会完成生成并计费。':err instanceof TypeError?'未能读取服务响应。请检查网络、HTTPS 地址及站方 CORS 配置：需允许本站来源、POST 和鉴权请求头，并响应 OPTIONS 预检。':err.message;}
-   finally{request=null;$('fields').disabled=$('submit').disabled=false;$('cancel').hidden=true;}
- };
+    'use strict';
+    const $ = id => document.getElementById(id);
+    const presets = {
+        images: ['https://api.openai.com/v1', 'gpt-image-1', '/images/generations', '/images/edits'],
+        chat: ['', '', '/chat/completions'],
+        gemini: ['https://generativelanguage.googleapis.com/v1beta', 'gemini-2.5-flash-image', '/models/{模型 ID}:generateContent']
+    };
+    const MAX_REFS = 4;
+    const MAX_REF_EDGE = 2048;
+    const MAX_HISTORY = 200;
+    const DB_NAME = 'my-sw-image-studio';
+    const DB_STORE = 'history';
+    const QUALITY_LABEL = { auto: '自动', low: '低 (low)', medium: '中 (medium)', high: '高 (high)', hd: 'HD' };
+    const RES_LABEL = { auto: '自动', '1k': '1K', '2k': '2K', '4k': '4K', custom: '自定义' };
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    let toastTimer = null;
+    function toast(msg) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    /* ---------------- 尺寸与参数计算 ---------------- */
+    function normalizedCustomSize() {
+        const raw = $('custom-size').value.trim();
+        const m = raw.match(/^(\d{3,4})\s*[x×*]\s*(\d{3,4})$/i);
+        if (!m) return null;
+        const w = Number(m[1]), h = Number(m[2]);
+        if (w < 256 || h < 256 || w > 8192 || h > 8192) return null;
+        return w + 'x' + h;
+    }
+
+    function computeImagesSize(ratio, resolution, customSize, model) {
+        if (resolution === 'custom') return customSize || '';
+        if (ratio === 'auto' && resolution === 'auto') return '';
+        if (resolution === 'auto' || resolution === '1k') {
+            if (/dall-e-3/i.test(model || '')) {
+                if (ratio === '16:9' || ratio === '21:9') return '1792x1024';
+                if (ratio === '9:16') return '1024x1792';
+                return '1024x1024';
+            }
+            if (ratio === 'auto') return '1024x1024';
+            if (['16:9', '4:3', '3:2', '21:9'].includes(ratio)) return '1536x1024';
+            if (['9:16', '3:4', '2:3'].includes(ratio)) return '1024x1536';
+            return '1024x1024';
+        }
+        const target = resolution === '2k' ? 2048 : 4096;
+        const parts = ratio === 'auto' ? [1, 1] : ratio.split(':').map(Number);
+        const scale = target / Math.max(parts[0], parts[1]);
+        const w = Math.max(8, Math.round(parts[0] * scale / 8) * 8);
+        const h = Math.max(8, Math.round(parts[1] * scale / 8) * 8);
+        return w + 'x' + h;
+    }
+
+    function currentParams() {
+        const format = $('format').value;
+        const model = $('model').value.trim();
+        const ratio = $('ratio').value;
+        const resolution = $('resolution').value;
+        const quality = $('quality').value;
+        const customSize = resolution === 'custom' ? normalizedCustomSize() : null;
+        const size = computeImagesSize(ratio, resolution, customSize || '', model);
+        return { format, model, ratio, resolution, quality, customSize, size };
+    }
+
+    function updateHints() {
+        const format = $('format').value;
+        const hasRefs = refs.length > 0;
+        $('custom-size-group').hidden = $('resolution').value !== 'custom';
+
+        const basePath = presets[format][2];
+        if (format === 'images') {
+            const suffix = hasRefs ? presets.images[3] : presets.images[2];
+            $('route').textContent = '填写含版本的根地址，例如 https://服务域名/v1。当前使用 ' + suffix + (hasRefs ? '（以图生图，multipart 上传参考图）' : '（文生图）') + '。';
+        } else {
+            $('route').textContent = '填写含版本的根地址，例如 ' + (format === 'gemini' ? 'https://服务域名/v1beta' : 'https://服务域名/v1') + '。本页会追加 ' + basePath.replace('{模型 ID}', '<模型 ID>') + '。';
+        }
+
+        $('ref-count-label').textContent = hasRefs ? refs.length + ' / ' + MAX_REFS + ' 张' : '未添加';
+        $('ref-toolbar').hidden = !hasRefs;
+        $('ref-mode-text').textContent = hasRefs ? '当前为「以图生图」模式' : '';
+        $('dropzone-title').textContent = hasRefs ? '继续添加参考图（' + refs.length + '/' + MAX_REFS + '）' : '点击上传、拖入图片，或直接 Ctrl+V 粘贴';
+        $('prompt-hint').textContent = hasRefs
+            ? '以图生图：描述希望参考图变成什么样、改哪里、保留什么（如「改成赛博朋克霓虹雨夜，人物姿势不变」）。'
+            : '写清楚主体、环境、光线和画风；添加参考图后可按参考图改画。';
+
+        const p = currentParams();
+        const sizeText = p.resolution === 'custom' && !p.customSize
+            ? '自定义尺寸格式不正确（需 256–8192 之间的「宽x高」）'
+            : (p.size || '未指定（模型默认尺寸）');
+        if (format === 'images') {
+            const bits = ['<code>size=' + esc(sizeText) + '</code>', '<code>quality=' + esc(p.quality) + '</code>'];
+            $('param-preview').innerHTML = (hasRefs ? '将以 multipart 提交到 <code>/images/edits</code>：' : '提交到 <code>/images/generations</code>：') + bits.join(' · ') +
+                (p.quality === 'hd' ? '<br>提示：hd 仅 DALL·E 3 支持；gpt-image 系列请选「高 / 中 / 低」。' : '');
+        } else if (format === 'chat') {
+            $('param-preview').innerHTML = '聊天接口通过多模态消息传参考图，不发送 <code>size</code> / <code>quality</code> 字段' +
+                (p.ratio !== 'auto' ? '；会在提示词末尾附上 <code>画幅比例：' + esc(p.ratio) + '</code>' : '；选择比例后会在提示词末尾注明比例');
+        } else {
+            const ic = [];
+            if (p.ratio !== 'auto') ic.push('aspectRatio: "' + p.ratio + '"');
+            if (['1k', '2k', '4k'].includes(p.resolution)) ic.push('imageSize: "' + p.resolution.toUpperCase() + '"');
+            $('param-preview').innerHTML = 'Gemini 原生接口使用 <code>generationConfig.imageConfig</code>' +
+                (ic.length ? '：<code>' + esc(ic.join(', ')) + '</code>' : '：未指定画幅/分辨率，跟随模型默认') +
+                (p.quality !== 'auto' ? '<br>Gemini 不支持 quality 参数，当前质量档位不会发送。' : '');
+        }
+    }
+
+    /* ---------------- 参考图处理（以图生图） ---------------- */
+    let refs = [];
+    const refInput = $('ref-input');
+
+    function blobToDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result));
+            r.onerror = () => reject(r.error || new Error('读取图片失败'));
+            r.readAsDataURL(blob);
+        });
+    }
+
+    function dataUrlToBlob(dataUrl) {
+        const m = /^data:([^;,]+)?(;base64)?,(.*)$/s.exec(dataUrl);
+        if (!m) return new Blob([dataUrl], { type: 'application/octet-stream' });
+        const mime = m[1] || 'image/png';
+        if (!m[2]) return new Blob([decodeURIComponent(m[3])], { type: mime });
+        const bin = atob(m[3]);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new Blob([bytes], { type: mime });
+    }
+
+    function loadImageEl(url) {
+        return new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error('图片解码失败，请换一张常见格式的图片'));
+            img.src = url;
+        });
+    }
+
+    async function normalizeRefBlob(blob, fallbackName) {
+        const url = URL.createObjectURL(blob);
+        try {
+            const img = await loadImageEl(url);
+            const w = img.naturalWidth || 1, h = img.naturalHeight || 1;
+            const typeOk = ['image/png', 'image/jpeg', 'image/webp'].includes(blob.type);
+            if (typeOk && w <= MAX_REF_EDGE && h <= MAX_REF_EDGE && blob.size <= 3.5 * 1024 * 1024) {
+                return { blob, name: fallbackName || 'reference.png' };
+            }
+            const scale = Math.min(1, MAX_REF_EDGE / Math.max(w, h));
+            const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = cw; canvas.height = ch;
+            const ctx = canvas.getContext('2d');
+            const keepPng = blob.type === 'image/png';
+            if (!keepPng) {
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, cw, ch);
+            }
+            ctx.drawImage(img, 0, 0, cw, ch);
+            const outType = keepPng ? 'image/png' : 'image/jpeg';
+            const outBlob = await new Promise(resolve => canvas.toBlob(b => resolve(b), outType, 0.92));
+            if (!outBlob) throw new Error('图片压缩失败');
+            const ext = keepPng ? '.png' : '.jpg';
+            return { blob: outBlob, name: (fallbackName || 'reference').replace(/\.[^.]+$/, '') + ext };
+        } finally {
+            URL.revokeObjectURL(url);
+        }
+    }
+
+    async function addRefBlobs(items) {
+        if (!items || !items.length) return 0;
+        let added = 0;
+        for (const it of items) {
+            if (refs.length >= MAX_REFS) {
+                toast('参考图最多 ' + MAX_REFS + ' 张，已达上限');
+                break;
+            }
+            try {
+                const norm = await normalizeRefBlob(it.blob, it.name);
+                refs.push({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), blob: norm.blob, name: norm.name, url: URL.createObjectURL(norm.blob) });
+                added++;
+            } catch (err) {
+                toast(err.message || '添加参考图失败');
+            }
+        }
+        if (added) renderRefs();
+        return added;
+    }
+
+    function renderRefs() {
+        const box = $('ref-list');
+        box.replaceChildren();
+        refs.forEach((r, idx) => {
+            const wrap = document.createElement('div');
+            wrap.className = 'ref-item';
+            const img = document.createElement('img');
+            img.src = r.url;
+            img.alt = '参考图 ' + (idx + 1);
+            img.title = r.name || ('参考图 ' + (idx + 1));
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'ref-remove';
+            btn.textContent = '×';
+            btn.title = '移除这张参考图';
+            btn.setAttribute('aria-label', '移除参考图 ' + (idx + 1));
+            btn.onclick = () => removeRef(r.id);
+            wrap.append(img, btn);
+            box.appendChild(wrap);
+        });
+        updateHints();
+    }
+
+    function removeRef(id) {
+        const i = refs.findIndex(r => r.id === id);
+        if (i < 0) return;
+        URL.revokeObjectURL(refs[i].url);
+        refs.splice(i, 1);
+        renderRefs();
+    }
+
+    function clearRefs() {
+        refs.forEach(r => URL.revokeObjectURL(r.url));
+        refs = [];
+        renderRefs();
+    }
+
+    async function handleFiles(fileList) {
+        if (request) { toast('正在生成中，请稍后再调整参考图'); return; }
+        const files = Array.from(fileList || []).filter(f => /^image\//i.test(f.type) || /\.(png|jpe?g|webp|gif|bmp|avif)$/i.test(f.name));
+        if (!files.length) { toast('请选择图片文件'); return; }
+        await addRefBlobs(files.map(f => ({ blob: f, name: f.name })));
+    }
+
+    $('dropzone').onclick = () => { if (!request) refInput.click(); };
+    $('dropzone').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!request) refInput.click(); } };
+    refInput.onchange = () => { handleFiles(refInput.files); refInput.value = ''; };
+    $('ref-clear').onclick = () => clearRefs();
+
+    const dz = $('dropzone');
+    dz.ondragover = e => { e.preventDefault(); dz.classList.add('dragover'); };
+    dz.ondragleave = () => dz.classList.remove('dragover');
+    dz.ondrop = e => { e.preventDefault(); dz.classList.remove('dragover'); handleFiles(e.dataTransfer && e.dataTransfer.files); };
+
+    document.addEventListener('paste', e => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        const blobs = [];
+        for (const it of items) {
+            if (it.kind === 'file' && /^image\//i.test(it.type)) {
+                const f = it.getAsFile();
+                if (f) blobs.push({ blob: f, name: f.name || ('paste-' + (blobs.length + 1) + '.png') });
+            }
+        }
+        if (blobs.length) {
+            e.preventDefault();
+            if (request) { toast('正在生成中，请稍后再粘贴参考图'); return; }
+            addRefBlobs(blobs);
+        }
+    });
+
+    /* ---------------- IndexedDB 历史存储 ---------------- */
+    let dbPromise = null;
+    let historyPersistent = true;
+    let historyItems = [];
+    let currentResultIds = [];
+    const urlCache = new Map();
+
+    function openDb() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve, reject) => {
+            if (!('indexedDB' in window)) { reject(new Error('当前环境不支持 IndexedDB')); return; }
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = () => {
+                const db = req.result;
+                if (!db.objectStoreNames.contains(DB_STORE)) {
+                    const store = db.createObjectStore(DB_STORE, { keyPath: 'id' });
+                    store.createIndex('createdAt', 'createdAt');
+                }
+            };
+            req.onsuccess = () => {
+                const db = req.result;
+                db.onversionchange = () => db.close();
+                resolve(db);
+            };
+            req.onerror = () => reject(req.error || new Error('打开本地图库失败'));
+            req.onblocked = () => reject(new Error('本地图库被其他标签页占用'));
+        }).catch(err => { dbPromise = null; throw err; });
+        return dbPromise;
+    }
+
+    function idbReq(mode, fn) {
+        return openDb().then(db => new Promise((resolve, reject) => {
+            const tx = db.transaction(DB_STORE, mode);
+            const store = tx.objectStore(DB_STORE);
+            let out;
+            try { out = fn(store); } catch (err) { reject(err); return; }
+            tx.oncomplete = () => resolve(out && 'result' in out ? out.result : out);
+            tx.onerror = () => reject(tx.error || new Error('本地图库读写失败'));
+            tx.onabort = () => reject(tx.error || new Error('本地图库事务中止'));
+        }));
+    }
+
+    const dbApi = {
+        async getAll() {
+            const db = await openDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(DB_STORE, 'readonly');
+                const req = tx.objectStore(DB_STORE).getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => reject(req.error || new Error('读取历史失败'));
+            });
+        },
+        put: item => idbReq('readwrite', s => s.put(item)),
+        del: id => idbReq('readwrite', s => s.delete(id)),
+        clear: () => idbReq('readwrite', s => s.clear())
+    };
+
+    function itemUrl(item) {
+        if (!item) return '';
+        if (item.blob) {
+            if (!urlCache.has(item.id)) urlCache.set(item.id, URL.createObjectURL(item.blob));
+            return urlCache.get(item.id);
+        }
+        return item.remoteUrl || '';
+    }
+
+    function releaseItemUrl(id) {
+        if (urlCache.has(id)) {
+            URL.revokeObjectURL(urlCache.get(id));
+            urlCache.delete(id);
+        }
+    }
+
+    async function saveHistoryRecords(records) {
+        historyItems = [...records, ...historyItems].sort((a, b) => b.createdAt - a.createdAt);
+        const overflow = historyItems.slice(MAX_HISTORY);
+        historyItems = historyItems.slice(0, MAX_HISTORY);
+
+        if (historyPersistent) {
+            try {
+                for (const r of records) await dbApi.put(r);
+                for (const old of overflow) {
+                    await dbApi.del(old.id);
+                    releaseItemUrl(old.id);
+                }
+            } catch (err) {
+                historyPersistent = false;
+                updateHistoryBanner();
+                return false;
+            }
+        }
+        renderHistory();
+        return true;
+    }
+
+    function updateHistoryBanner() {
+        $('history-note').textContent = historyPersistent
+            ? '历史图片以本地文件形式存储，生成链接过期后依然可查看；点击图片可放大、下载、复用提示词参数或一键用作参考图（最多保留最近 ' + MAX_HISTORY + ' 张）。'
+            : '当前浏览器限制或本地存储空间不足，本次历史仅在当前页面内保留；请及时下载重要图片。';
+    }
+
+    /* ---------------- 历史列表渲染 ---------------- */
+    function filteredHistory() {
+        const kw = $('history-search').value.trim().toLowerCase();
+        const mode = $('history-filter').value;
+        return historyItems.filter(it => {
+            if (mode !== 'all' && it.mode !== mode) return false;
+            if (kw && !((it.prompt || '').toLowerCase().includes(kw) || (it.model || '').toLowerCase().includes(kw))) return false;
+            return true;
+        });
+    }
+
+    function fmtTime(ts) {
+        const d = new Date(ts);
+        const p = n => String(n).padStart(2, '0');
+        return (d.getMonth() + 1) + '-' + d.getDate() + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    }
+
+    function shortSizeText(it) {
+        if (it.size) return it.size.replace('x', '×');
+        if (it.ratio && it.ratio !== 'auto') return it.ratio;
+        return '默认尺寸';
+    }
+
+    function renderHistory() {
+        const list = filteredHistory();
+        $('history-count').textContent = (list.length === historyItems.length ? '共 ' + historyItems.length + ' 张' : '筛选出 ' + list.length + ' / ' + historyItems.length + ' 张') + ' · ' + (historyPersistent ? '保存在本机浏览器' : '临时保存在内存中');
+        $('nav-history-count').textContent = String(historyItems.length);
+        $('history-clear').disabled = historyItems.length === 0;
+
+        const grid = $('history-grid');
+        grid.replaceChildren();
+        $('history-empty').hidden = list.length > 0;
+        $('history-empty-title').textContent = historyItems.length ? '没有匹配的历史作品' : '还没有历史作品';
+        $('history-empty-desc').textContent = historyItems.length ? '换个关键词或筛选方式试试。' : '生成成功的图片会自动保存在这里，刷新或重开页面也不会丢。';
+
+        for (const it of list) {
+            const card = document.createElement('article');
+            card.className = 'h-card';
+            card.dataset.id = it.id;
+
+            const thumbBtn = document.createElement('button');
+            thumbBtn.type = 'button';
+            thumbBtn.className = 'h-thumb';
+            thumbBtn.title = '查看大图';
+            const img = document.createElement('img');
+            img.src = itemUrl(it);
+            img.alt = it.prompt || 'AI 生成的图片';
+            img.loading = 'lazy';
+            img.referrerPolicy = 'no-referrer';
+            const badge = document.createElement('span');
+            badge.className = 'h-badge';
+            badge.textContent = it.mode === 'edit' ? '以图生图' : '文生图';
+            const sizeEl = document.createElement('span');
+            sizeEl.className = 'h-size';
+            sizeEl.textContent = shortSizeText(it);
+            thumbBtn.append(img, badge, sizeEl);
+            thumbBtn.onclick = () => openLightbox(it.id, list);
+
+            const body = document.createElement('div');
+            body.className = 'h-body';
+            const p = document.createElement('p');
+            p.className = 'h-prompt';
+            p.textContent = it.prompt || '（无描述）';
+            p.title = it.prompt || '';
+            const meta = document.createElement('div');
+            meta.className = 'h-meta';
+            meta.textContent = fmtTime(it.createdAt) + ' · ' + (QUALITY_LABEL[it.quality] || it.quality || '自动') + (it.model ? ' · ' + it.model : '');
+
+            const acts = document.createElement('div');
+            acts.className = 'h-actions';
+            acts.innerHTML =
+                '<div class="h-actions-left">' +
+                    '<button type="button" class="icon-btn" data-act="ref" title="用作参考图（以图生图）" aria-label="用作参考图"><i class="ri-image-edit-line"></i></button>' +
+                    '<button type="button" class="icon-btn" data-act="reuse" title="复用提示词、比例、分辨率、质量和参考图" aria-label="复用全部设置"><i class="ri-restart-line"></i></button>' +
+                    '<button type="button" class="icon-btn" data-act="copy" title="复制提示词" aria-label="复制提示词"><i class="ri-file-copy-line"></i></button>' +
+                '</div>' +
+                '<div class="h-actions-right">' +
+                    '<button type="button" class="icon-btn" data-act="download" title="下载图片" aria-label="下载图片"><i class="ri-download-2-line"></i></button>' +
+                    '<button type="button" class="icon-btn danger-btn" data-act="delete" title="从历史中删除" aria-label="删除历史记录"><i class="ri-delete-bin-line"></i></button>' +
+                '</div>';
+            acts.onclick = e => {
+                const btn = e.target.closest('[data-act]');
+                if (!btn) return;
+                runItemAction(btn.dataset.act, it);
+            };
+            body.append(p, meta, acts);
+            card.append(thumbBtn, body);
+            grid.appendChild(card);
+        }
+    }
+
+    function renderResults(items) {
+        const box = $('result');
+        box.replaceChildren();
+        if (!items.length) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'result-grid';
+        items.forEach(it => {
+            const card = document.createElement('div');
+            card.className = 'result-card';
+            const img = document.createElement('img');
+            img.src = itemUrl(it);
+            img.alt = it.prompt || 'AI 生成的图片';
+            img.referrerPolicy = 'no-referrer';
+            img.title = '点击查看大图';
+            img.onclick = () => openLightbox(it.id, items);
+
+            const bar = document.createElement('div');
+            bar.className = 'result-actions';
+            bar.innerHTML =
+                '<button type="button" class="btn btn-outline" data-act="view"><i class="ri-fullscreen-line"></i> 大图</button>' +
+                '<button type="button" class="btn btn-outline" data-act="ref"><i class="ri-image-edit-line"></i> 用作参考图</button>' +
+                '<button type="button" class="btn btn-outline" data-act="download"><i class="ri-download-2-line"></i> 下载</button>';
+            bar.onclick = e => {
+                const btn = e.target.closest('[data-act]');
+                if (!btn) return;
+                if (btn.dataset.act === 'view') openLightbox(it.id, items);
+                else runItemAction(btn.dataset.act, it);
+            };
+            card.append(img, bar);
+            wrap.appendChild(card);
+        });
+        box.appendChild(wrap);
+    }
+
+    /* ---------------- 图片动作：下载 / 参考图 / 复用 / 删除 ---------------- */
+    async function ensureBlob(it) {
+        if (it.blob) return it.blob;
+        if (!it.remoteUrl) throw new Error('图片数据已不可用');
+        const res = await fetch(it.remoteUrl, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!res.ok) throw new Error('获取原图失败（HTTP ' + res.status + '）');
+        return await res.blob();
+    }
+
+    function extForMime(mime) {
+        const m = String(mime || '').toLowerCase();
+        if (m.includes('jpeg') || m.includes('jpg')) return 'jpg';
+        if (m.includes('webp')) return 'webp';
+        if (m.includes('gif')) return 'gif';
+        if (m.includes('avif')) return 'avif';
+        return 'png';
+    }
+
+    async function downloadItem(it) {
+        try {
+            const blob = await ensureBlob(it);
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'mysw-' + it.createdAt + '-' + it.id.slice(-4) + '.' + extForMime(blob.type);
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 4000);
+            toast('已开始下载图片');
+        } catch (err) {
+            if (it.remoteUrl) {
+                window.open(it.remoteUrl, '_blank', 'noopener,noreferrer');
+                toast('外链图片无法直接转存，已在新标签打开原图');
+            } else {
+                toast('下载失败：' + (err.message || err));
+            }
+        }
+    }
+
+    async function itemToRefBlobs(it) {
+        const main = await normalizeRefBlob(await ensureBlob(it), 'history.png');
+        const out = [{ blob: main.blob, name: main.name }];
+        for (const r of (it.refs || []).slice(0, MAX_REFS - 1)) {
+            if (r && r.blob) out.push({ blob: r.blob, name: r.name || 'ref.png' });
+        }
+        return out;
+    }
+
+    async function useAsReference(it) {
+        if (request) { toast('正在生成中，请稍后再添加参考图'); return; }
+        try {
+            const blobs = await itemToRefBlobs(it);
+            clearRefs();
+            const ok = await addRefBlobs(blobs);
+            if (!ok) return;
+            if (!$('prompt').value.trim() && it.prompt) $('prompt').value = it.prompt;
+            closeLightbox();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            dz.classList.add('flash');
+            setTimeout(() => dz.classList.remove('flash'), 700);
+            toast('已加入参考图，可补充修改要求后开始以图生图');
+        } catch (err) {
+            toast('无法载入参考图：' + (err.message || '图片链接可能已过期'));
+        }
+    }
+
+    async function reuseSettings(it) {
+        if (request) { toast('正在生成中，请稍后再复用设置'); return; }
+        $('prompt').value = it.prompt || '';
+        $('ratio').value = it.ratio || 'auto';
+        $('resolution').value = it.resolution || 'auto';
+        $('custom-size').value = it.customSize ? it.customSize : ($('custom-size').value || '1920x1080');
+        $('quality').value = it.quality || 'auto';
+        clearRefs();
+        if (it.refs && it.refs.length) {
+            await addRefBlobs(it.refs.map(r => ({ blob: r.blob, name: r.name || 'ref.png' })));
+        }
+        updateHints();
+        closeLightbox();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        toast('已填入历史提示词、画幅参数与参考图（接口和模型保持不变）');
+    }
+
+    async function copyText(text) {
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                ta.remove();
+            }
+            toast('提示词已复制');
+        } catch (err) {
+            toast('复制失败，请在详情里手动选中复制');
+        }
+    }
+
+    async function deleteItem(it) {
+        if (!confirm('确定从历史作品中删除这张图片吗？已下载到电脑的文件不受影响。')) return;
+        historyItems = historyItems.filter(x => x.id !== it.id);
+        currentResultIds = currentResultIds.filter(id => id !== it.id);
+        if (historyPersistent) {
+            try { await dbApi.del(it.id); } catch (err) { /* 内存已移除即可 */ }
+        }
+        releaseItemUrl(it.id);
+        renderResults(currentResultIds.map(findItem).filter(Boolean));
+        if (!currentResultIds.length) $('status').textContent = '';
+        renderHistory();
+        closeLightbox();
+        toast('已从历史作品中删除');
+    }
+
+    function findItem(id) {
+        return historyItems.find(x => x.id === id) || null;
+    }
+
+    function runItemAction(act, it) {
+        if (!it) return;
+        if (act === 'ref') useAsReference(it);
+        else if (act === 'reuse') reuseSettings(it);
+        else if (act === 'copy') copyText(it.prompt || '');
+        else if (act === 'download') downloadItem(it);
+        else if (act === 'delete') deleteItem(it);
+    }
+
+    $('history-search').addEventListener('input', renderHistory);
+    $('history-filter').addEventListener('change', renderHistory);
+    $('history-clear').onclick = async () => {
+        if (!historyItems.length) return;
+        if (!confirm('确定清空全部 ' + historyItems.length + ' 张本地历史图片吗？此操作不可恢复（已下载到电脑的文件不受影响）。')) return;
+        if (historyPersistent) {
+            try { await dbApi.clear(); } catch (err) { toast('清空本地数据库时遇到问题'); }
+        }
+        urlCache.forEach(u => URL.revokeObjectURL(u));
+        urlCache.clear();
+        historyItems = [];
+        currentResultIds = [];
+        $('result').replaceChildren();
+        renderHistory();
+        closeLightbox();
+        toast('历史作品已清空');
+    };
+    $('jump-history').onclick = () => $('history').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    /* ---------------- 大图灯箱 ---------------- */
+    let lbList = [];
+    let lbIndex = 0;
+
+    function openLightbox(id, list) {
+        const arr = (list && list.length ? list : historyItems);
+        const idx = arr.findIndex(x => x.id === id);
+        if (idx < 0) return;
+        lbList = arr;
+        lbIndex = idx;
+        $('lightbox').hidden = false;
+        document.body.style.overflow = 'hidden';
+        renderLightbox();
+    }
+
+    function closeLightbox() {
+        $('lightbox').hidden = true;
+        document.body.style.overflow = '';
+        lbList = [];
+        lbIndex = 0;
+    }
+
+    function renderLightbox() {
+        const it = lbList[lbIndex];
+        if (!it) { closeLightbox(); return; }
+        const img = $('lb-img');
+        img.src = itemUrl(it);
+        img.alt = it.prompt || '生成的图片大图';
+        $('lb-index').textContent = (lbIndex + 1) + ' / ' + lbList.length;
+        $('lb-prev').hidden = lbList.length <= 1;
+        $('lb-next').hidden = lbList.length <= 1;
+        $('lb-prompt').textContent = it.prompt || '（无描述）';
+
+        const tags = [];
+        tags.push(it.mode === 'edit' ? '以图生图' : '文生图');
+        if (it.size) tags.push('尺寸 ' + it.size);
+        else if (it.ratio && it.ratio !== 'auto') tags.push('比例 ' + it.ratio);
+        if (it.quality && it.quality !== 'auto') tags.push('质量 ' + (QUALITY_LABEL[it.quality] || it.quality));
+        if (it.model) tags.push(it.model);
+        tags.push(new Date(it.createdAt).toLocaleString('zh-CN', { hour12: false }));
+        if (!it.blob && it.remoteUrl) tags.push('外链未转存本地');
+        $('lb-tags').innerHTML = tags.map(t => '<span class="lb-tag">' + esc(t) + '</span>').join('');
+
+        const refsWrap = $('lb-ref-wrap');
+        const refBox = $('lb-refs');
+        refBox.replaceChildren();
+        refsWrap.hidden = !(it.refs && it.refs.length);
+        (it.refs || []).forEach(r => {
+            if (!r.blob) return;
+            const ri = document.createElement('img');
+            const u = URL.createObjectURL(r.blob);
+            ri.src = u;
+            ri.onload = () => URL.revokeObjectURL(u);
+            ri.alt = '参考图';
+            refBox.appendChild(ri);
+        });
+    }
+
+    $('lb-close').onclick = closeLightbox;
+    $('lightbox').onclick = e => { if (e.target === $('lightbox')) closeLightbox(); };
+    $('lb-prev').onclick = () => { if (lbList.length > 1) { lbIndex = (lbIndex - 1 + lbList.length) % lbList.length; renderLightbox(); } };
+    $('lb-next').onclick = () => { if (lbList.length > 1) { lbIndex = (lbIndex + 1) % lbList.length; renderLightbox(); } };
+    $('lb-download').onclick = () => downloadItem(lbList[lbIndex]);
+    $('lb-use-ref').onclick = () => useAsReference(lbList[lbIndex]);
+    $('lb-reuse').onclick = () => reuseSettings(lbList[lbIndex]);
+    $('lb-copy').onclick = () => { if (lbList[lbIndex]) copyText(lbList[lbIndex].prompt || ''); };
+    $('lb-delete').onclick = () => deleteItem(lbList[lbIndex]);
+
+    document.addEventListener('keydown', e => {
+        if ($('lightbox').hidden) return;
+        if (e.key === 'Escape') closeLightbox();
+        else if (e.key === 'ArrowLeft' && lbList.length > 1) $('lb-prev').click();
+        else if (e.key === 'ArrowRight' && lbList.length > 1) $('lb-next').click();
+    });
+
+    /* ---------------- 生成请求 ---------------- */
+    $('format').onchange = () => {
+        const f = $('format').value;
+        $('base').value = presets[f][0];
+        $('model').value = presets[f][1];
+        $('key').value = '';
+        updateHints();
+    };
+    ['ratio', 'resolution', 'quality', 'model'].forEach(id => $(id).addEventListener('change', updateHints));
+    $('model').addEventListener('input', updateHints);
+    $('custom-size').addEventListener('input', updateHints);
+
+    function hintInit() { updateHints(); }
+
+    let request = null;
+    $('cancel').onclick = () => request && request.abort();
+
+    function imageSources(data, format) {
+        const out = [];
+        function add(src) {
+            if (typeof src === 'string' && /^(https:\/\/|data:image\/(?:png|jpe?g|webp|gif);base64,)/i.test(src)) out.push(src);
+        }
+        if (format === 'images') {
+            for (const item of (data.data || [])) add(item.b64_json ? 'data:image/png;base64,' + item.b64_json : item.url);
+        }
+        if (format === 'gemini') {
+            for (const c of (data.candidates || [])) {
+                for (const p of (c.content && c.content.parts) || []) {
+                    if (p.thought === true) continue;
+                    const im = p.inlineData || p.inline_data;
+                    if (im && im.data) add('data:' + (im.mimeType || im.mime_type || 'image/png') + ';base64,' + im.data);
+                }
+            }
+        }
+        if (format === 'chat') {
+            for (const c of (data.choices || [])) {
+                const msg = c.message || {};
+                const text = t => {
+                    if (typeof t !== 'string') return;
+                    const links = [...t.matchAll(/!\[[^\]]*\]\(([^\s)]+)\)/g)];
+                    if (links.length) links.forEach(m => add(m[1])); else add(t.trim());
+                };
+                for (const p of [...(msg.images || []), ...(Array.isArray(msg.content) ? msg.content : [])]) {
+                    add((p.image_url && p.image_url.url) || p.image_url || p.url);
+                    text(p.text);
+                }
+                text(msg.content);
+            }
+        }
+        return [...new Set(out)];
+    }
+
+    async function sourceToRecord(src, meta) {
+        if (/^data:image\//i.test(src)) {
+            const blob = dataUrlToBlob(src);
+            return { ...meta, blob, remoteUrl: '', mimeType: blob.type };
+        }
+        // 外链图片尽力转存成 Blob：以后签名 URL 过期了，本地历史照样能看
+        let blob = null;
+        try {
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 15000);
+            try {
+                const r = await fetch(src, { mode: 'cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal: ctrl.signal });
+                if (r.ok) blob = await r.blob();
+            } finally { clearTimeout(timer); }
+        } catch (err) { blob = null; }
+        return { ...meta, blob, remoteUrl: src, mimeType: blob ? blob.type : '' };
+    }
+
+    $('studio').onsubmit = async e => {
+        e.preventDefault();
+        if (request) return;
+        const format = $('format').value;
+        const model = $('model').value.trim();
+        const rawPrompt = $('prompt').value.trim();
+        const key = $('key').value.trim();
+        const p = currentParams();
+        const refSnapshot = refs.slice();
+
+        let url;
+        try { url = new URL($('base').value.trim()); }
+        catch (err) { $('status').textContent = '请填写有效的 API 根地址。'; return; }
+        if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+            $('status').textContent = '请填写不含账号、密码、查询参数或片段的 HTTPS 根地址。';
+            return;
+        }
+        if (!model || !rawPrompt) { $('status').textContent = '请填写模型 ID 和画面描述。'; return; }
+        if (p.resolution === 'custom' && !p.customSize && format === 'images') {
+            $('status').textContent = '自定义尺寸需写成「宽x高」（如 1920x1080），宽高在 256–8192 之间。';
+            return;
+        }
+
+        const endpoint = format === 'images' ? (refSnapshot.length ? presets.images[3] : presets.images[2]) : presets[format][2];
+        url.pathname = url.pathname.replace(/\/+$/, '') + endpoint.replace('{模型 ID}', encodeURIComponent(model));
+
+        const headers = {};
+        if (key) headers[format === 'gemini' ? 'x-goog-api-key' : 'Authorization'] = format === 'gemini' ? key : 'Bearer ' + key;
+
+        let body;
+        let sendPrompt = rawPrompt;
+        if (format === 'images') {
+            if (refSnapshot.length) {
+                const fd = new FormData();
+                fd.append('model', model);
+                fd.append('prompt', rawPrompt);
+                fd.append('n', '1');
+                // 官方 SDK：单图字段为 image，多图数组为 image[]
+                const fieldName = refSnapshot.length === 1 ? 'image' : 'image[]';
+                refSnapshot.forEach((r, i) => fd.append(fieldName, r.blob, 'ref-' + (i + 1) + '.' + extForMime(r.blob.type)));
+                if (p.size) fd.append('size', p.size);
+                if (p.quality !== 'auto') fd.append('quality', p.quality);
+                body = fd; // 浏览器自动带 multipart boundary，切勿手设 Content-Type
+            } else {
+                headers['Content-Type'] = 'application/json';
+                const payload = { model, prompt: rawPrompt, n: 1 };
+                if (p.size) payload.size = p.size;
+                if (p.quality !== 'auto') payload.quality = p.quality;
+                body = JSON.stringify(payload);
+            }
+        } else if (format === 'chat') {
+            headers['Content-Type'] = 'application/json';
+            if (p.ratio !== 'auto') sendPrompt = rawPrompt + '\n画幅比例：' + p.ratio;
+            let content = sendPrompt;
+            if (refSnapshot.length) {
+                content = [{ type: 'text', text: sendPrompt }];
+                for (const r of refSnapshot) content.push({ type: 'image_url', image_url: { url: await blobToDataUrl(r.blob) } });
+            }
+            body = JSON.stringify({ model, messages: [{ role: 'user', content }], stream: false });
+        } else {
+            headers['Content-Type'] = 'application/json';
+            const parts = [{ text: rawPrompt }];
+            for (const r of refSnapshot) {
+                const dataUrl = await blobToDataUrl(r.blob);
+                parts.push({ inlineData: { mimeType: r.blob.type || 'image/png', data: dataUrl.split(',')[1] || '' } });
+            }
+            const generationConfig = { responseModalities: ['TEXT', 'IMAGE'] };
+            const imageConfig = {};
+            if (p.ratio !== 'auto') imageConfig.aspectRatio = p.ratio;
+            if (['1k', '2k', '4k'].includes(p.resolution)) imageConfig.imageSize = p.resolution.toUpperCase();
+            if (Object.keys(imageConfig).length) generationConfig.imageConfig = imageConfig;
+            body = JSON.stringify({ contents: [{ parts }], generationConfig });
+        }
+
+        request = new AbortController();
+        $('fields').disabled = $('submit').disabled = true;
+        $('cancel').hidden = false;
+        $('status').textContent = '正在以「' + (refSnapshot.length ? '以图生图（' + refSnapshot.length + ' 张参考图）' : '文生图') + '」模式等待 ' + url.host + ' 生成图片…';
+        $('result').replaceChildren();
+        currentResultIds = [];
+
+        try {
+            const res = await fetch(url, { method: 'POST', headers, body, signal: request.signal, credentials: 'omit', redirect: 'error', cache: 'no-store' });
+            if (!res.ok) {
+                let detail = '';
+                try {
+                    const t = await res.text();
+                    try { detail = JSON.parse(t)?.error?.message || ''; } catch (e2) { detail = t.slice(0, 180); }
+                } catch (e2) {}
+                throw new Error('服务返回 HTTP ' + res.status + '。' + ({
+                    400: '请检查参数是否被当前模型支持（如 2K/4K 尺寸或 quality 档位）。',
+                    401: '请检查 API Key。',
+                    403: '请检查密钥权限或模型访问权限。',
+                    404: '请检查根地址、接口格式和模型 ID' + (refSnapshot.length && format === 'images' ? '（以图生图需服务支持 /images/edits）' : '') + '。',
+                    413: '参考图体积过大，请减少张数后再试。',
+                    429: '请检查额度或稍后再试。'
+                }[res.status] || '请检查服务状态、模型和接口格式。') + (detail ? ' 服务提示：' + detail.slice(0, 220) : ''));
+            }
+            let data;
+            try { data = await res.json(); } catch (err) {
+                if (err.name === 'AbortError') throw err;
+                throw new Error('接口没有返回 JSON，请确认填写的是 API 地址而非网站首页。');
+            }
+            const images = imageSources(data, format);
+            if (!images.length) throw new Error('请求已返回，但没有可显示的图片。请确认模型支持生图，或调整描述后再试。');
+
+            const now = Date.now();
+            const savedRecords = [];
+            let failedSave = false;
+            for (let i = 0; i < images.length; i++) {
+                const meta = {
+                    id: (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : ('h' + now.toString(36) + Math.random().toString(36).slice(2, 8)),
+                    createdAt: now + i,
+                    prompt: rawPrompt,
+                    model,
+                    format,
+                    mode: refSnapshot.length ? 'edit' : 'text',
+                    ratio: p.ratio,
+                    resolution: p.resolution,
+                    customSize: p.customSize || '',
+                    quality: p.quality,
+                    size: format === 'images' ? p.size : '',
+                    refs: refSnapshot.map(r => ({ blob: r.blob, name: r.name }))
+                };
+                const rec = await sourceToRecord(images[i], meta);
+                savedRecords.push(rec);
+            }
+            const allSaved = await saveHistoryRecords(savedRecords);
+            if (!allSaved) failedSave = true;
+            currentResultIds = savedRecords.map(r => r.id);
+            renderResults(savedRecords.map(r => findItem(r.id) || r));
+            renderHistory();
+
+            const linkNote = savedRecords.some(r => !r.blob && r.remoteUrl) ? ' 部分外链图片受跨域限制未能转存本地，链接过期后可能失效，建议及时下载。' : '';
+            $('status').textContent = '收到 ' + images.length + ' 张图片，' + (failedSave ? '本地存储空间不足或受限，本次结果仅在当前页面保留，请及时下载。' : '已存入下方「历史作品」。') + linkNote;
+        } catch (err) {
+            $('status').textContent = err.name === 'AbortError'
+                ? '已停止等待。服务端可能仍会完成生成并计费。'
+                : err instanceof TypeError
+                    ? '未能读取服务响应。请检查网络、HTTPS 地址及站方 CORS 配置：需允许本站来源、POST 和鉴权请求头，并响应 OPTIONS 预检。'
+                    : err.message;
+        } finally {
+            request = null;
+            $('fields').disabled = $('submit').disabled = false;
+            $('cancel').hidden = true;
+        }
+    };
+
+    (async function initHistory() {
+        try {
+            const all = await dbApi.getAll();
+            historyItems = all.sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_HISTORY);
+        } catch (err) {
+            historyPersistent = false;
+            updateHistoryBanner();
+        }
+        renderHistory();
+        updateHistoryBanner();
+        hintInit();
+    })();
 })();
 </script>
 </body>
