@@ -7,8 +7,8 @@
  */
 
 window.__MY_SW_MARKET_CATALOG = {
-    version: 24,
-    updatedAt: '2026-12-26',
+    version: 25,
+    updatedAt: '2026-12-27',
     packs: {
         market: { label: '官方预置角色卡', file: 'character-packs/market.js' },
         pns: { label: '战双帕弥什', file: 'character-packs/pns.js' },
@@ -1444,6 +1444,20 @@ window.__MY_SW_MARKET_CATALOG = {
             intro: '欢愉命途的量子属性开拓者，一位自称「星神★阿哈」的白发紫瞳少女。画过《苍天航路绒绒号》，当过无名客和悲悼伶人，如今一边护着自己的漫画不许烂尾，一边满宇宙找乐子。',
             notes: '十节完整人设：基于4.7星神★阿哈设定，含《苍天航路绒绒号》、无名客往事与大量官方原句。附1条备用开场白。她会突然凑近看你的屏幕，问你在想什么乐子。',
         },
+        {
+            id: 'weilina',
+            name: '维琳娜·艾嘉德',
+            avatar: 'sr-assets/cast/weilina.svg',
+            work: '绝区零',
+            group: '游戏角色',
+            pack: 'market_zzz',
+            version: '1.0',
+            contentVersion: 1,
+            promptLength: 6981,
+            tags: ['绝区零', '维琳娜', '外务筹策局', '总务官', '告死的魔女', '首席天使', '红茶茶会', '风属性异常'],
+            intro: '外务筹策局总务官，172cm的名门艾嘉德后裔，蓝白礼服配白面蓝骨华扇。红茶、礼仪与效率是她无懈可击的体面；可在邦布眼里，她既是「告死的魔女」，也是暗中守护它们的「首席天使」。',
+            notes: '十节完整人设：含艾嘉德家风、双面魔女与天使、诺姆护短日常、密钥与茶会暗线及官方原句。开场白为外策局午后茶会邀约。她爱笑着把麻烦安排妥当，养绿植和喝燃油饮却是两桩软肋。',
+        },,
         {
             id: 'acheron',
             name: '黄泉',
