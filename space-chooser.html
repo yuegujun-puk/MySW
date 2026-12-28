@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>路径重名 - My SW</title>
+<style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+        margin: 0; min-height: 100vh; padding: 28px 18px;
+        display: flex; align-items: center; justify-content: center;
+        background: radial-gradient(1200px 600px at 50% -10%, #262b38 0%, #171a21 55%, #12141a 100%);
+        color: #e9ecf4;
+        font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+        line-height: 1.7;
+    }
+    main { width: min(680px, 100%); }
+    .kicker { font-size: .72rem; letter-spacing: .18em; color: #8f96a3; margin-bottom: 10px; }
+    h1 { margin: 0 0 12px; font-size: clamp(1.35rem, 4vw, 1.75rem); color: #e6c78a; word-break: break-all; }
+    .desc { margin: 0 0 22px; color: #c6ccd8; }
+    .desc code { color: #e6c78a; background: rgba(230, 199, 138, .1); padding: 1px 6px; border-radius: 5px; }
+    .choices { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .choice {
+        display: flex; flex-direction: column; gap: 4px;
+        padding: 18px 18px 16px; border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, .12);
+        background: rgba(255, 255, 255, .04);
+        color: inherit; text-decoration: none;
+        transition: transform .15s ease, border-color .15s ease, background .15s ease;
+    }
+    .choice:hover, .choice:focus-visible {
+        transform: translateY(-2px); outline: none;
+        border-color: rgba(230, 199, 138, .65);
+        background: rgba(230, 199, 138, .08);
+    }
+    .choice strong { font-size: 1.02rem; color: #f4f1e8; word-break: break-all; }
+    .choice span { font-size: .85rem; color: #a9b0be; }
+    .choice.space strong { color: #e6c78a; }
+    .note { margin: 20px 0 0; font-size: .84rem; color: #8f96a3; }
+    .home { display: inline-block; margin-top: 14px; color: #e6c78a; text-decoration: none; font-size: .9rem; }
+    .home:hover { text-decoration: underline; }
+    .empty { margin-top: 8px; color: #c6ccd8; }
+</style>
+</head>
+<body>
+<main>
+    <div class="kicker">MY SW / SPACE</div>
+    <h1 id="title">这个地址重名了</h1>
+    <p class="desc" id="desc"></p>
+    <div class="choices" id="choices" hidden>
+        <a class="choice space" id="go-space" href="#">
+            <strong id="space-name">我的用户代码空间</strong>
+            <span>打开我自己用 Code 工作台写的那个站点</span>
+        </a>
+        <a class="choice site" id="go-site" href="#">
+            <strong id="site-name">MySW 页面</strong>
+            <span>打开 MySW 原来的功能页面</span>
+        </a>
+    </div>
+    <p class="empty" id="empty" hidden></p>
+    <p class="note" id="note"></p>
+    <a class="home" href="index.html">← 返回主站</a>
+</main>
+<script src="space-route-guard.js"></script>
+<script>
+(function () {
+    'use strict';
+    var R = window.MySWSpaceRoute;
+    var q = new URLSearchParams(location.search);
+    var id = (q.get('id') || '').trim();
+    var route = R ? R.routeOf(q.get('site') || id) : null;
+    var space = R ? R.findSpace(id) : null;
+
+    var $ = function (k) { return document.getElementById(k); };
+    $('title').textContent = '「/' + id + '」重名了';
+
+    if (!R || !id || !R.SPACE_ID_RE.test(id)) {
+        $('desc').textContent = '没有找到要打开的空间，请回到主站重新选择。';
+        return;
+    }
+    if (!space) {
+        $('desc').textContent = '这个地址对应的用户代码空间已经不存在了。';
+        $('empty').hidden = false;
+        $('empty').textContent = route
+            ? '如果你只是想打开 MySW 的「' + route.label + '」页面，可以直接访问 /' + route.href + '。'
+            : '请回到主站重新选择。';
+        if (route) {
+            $('choices').hidden = false;
+            $('go-space').hidden = true;
+            $('go-site').href = route.href;
+            $('site-name').textContent = route.label;
+        }
+        return;
+    }
+    if (!route) {
+        // 不是重名页面路径：直接进空间
+        location.replace(R.spaceUrl(space.id));
+        return;
+    }
+
+    var spaceLabel = space.name || space.id;
+    $('desc').innerHTML = '这个地址既是你的用户代码空间 <code>/' + id.replace(/[&<>"]/g, '') + '</code>，'
+        + '也是 MySW 的「' + route.label + '」页面。你想打开哪一个？';
+    $('choices').hidden = false;
+    $('go-space').href = R.spaceUrl(space.id);
+    $('space-name').textContent = spaceLabel + '（/' + space.id + '）';
+    $('go-site').href = route.href;
+    $('site-name').textContent = route.label + '（/' + route.id + '）';
+    $('note').textContent = '以后直接输入 /' + space.id + ' 还会再问你一次；在「设置 → 实验室 → 用户代码空间」里点「打开」会直接进你的空间。';
+})();
+</script>
+</body>
+</html>

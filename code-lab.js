@@ -5423,7 +5423,11 @@
                 label.appendChild(el('b', '', p.name)); label.appendChild(el('small', '', '/' + p.spaceId));
                 var edit = el('button', '', CUR && CUR.id === p.id ? '当前空间' : '编辑');
                 edit.onclick = async function () { try { await switchProject(p.id); if (CUR && CUR.id === p.id) closeOvl('cl-proj-ovl'); } catch (err) { toast(err.message); } };
-                var run = el('a', 'cl-btn', '运行'); run.href = '/' + encodeURIComponent(p.spaceId) + '?run=1'; run.target = '_blank'; run.rel = 'noopener';
+                var R = window.MySWSpaceRoute;
+                var runHref = (R && typeof R.routeOf === 'function' && R.routeOf(p.spaceId))
+                    ? ('/index.html?space=' + encodeURIComponent(p.spaceId) + '&run=1')
+                    : ('/' + encodeURIComponent(p.spaceId) + '?run=1');
+                var run = el('a', 'cl-btn', '运行'); run.href = runHref; run.target = '_blank'; run.rel = 'noopener';
                 acts.append(edit, run); row.append(label, acts); box.appendChild(row);
             });
             if (!PROJECTS.length) box.appendChild(el('div', 'cl-emptybox', '还没有空间。点击「创建空间」开始。'));

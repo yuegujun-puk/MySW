@@ -2,6 +2,7 @@
 <html lang="zh-CN" class="docs-html">
 <head>
     <meta charset="UTF-8">
+<script src="space-route-guard.js"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>使用文档 · My SW AI 角色聊天</title>
     <meta name="description" content="My SW AI 角色聊天应用完整使用文档：API 配置、Token 计费、角色创建、世界书、插件系统、棋局实验室等功能说明。">
@@ -2150,6 +2151,7 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             <div class='feature-item' id='user-space'>
                 <div class='fi-head'><i class='ri-code-box-line'></i><h4>用户代码空间 · Code 工作台</h4></div>
                 <p>打开 Code 工作台，点顶部项目名，在「工作台模式」选择「用户代码空间」。可以创建空间或编辑已有空间，无需导入旧文件。空间列表中的「运行」打开本机空间的独立地址；需要测试空间存储或宿主 API 时请用这个入口。</p>
+                <p><strong>空间 ID 和现有页面重名怎么办：</strong>空间 ID 可以叫 <code>gal</code>、<code>docs</code>、<code>forum</code> 这类名字，但它们刚好也是 MySW 已有页面的地址（例如 <code>/gal</code> 本来是 GAL 工作室）。遇到这种重名，访问 <code>/gal</code> 时会先跳到一个选择页，问你「打开自己的 <code>/gal</code> 代码空间」还是「打开 GAL 工作室」，选哪个都不会丢。选过之后，设置里空间列表的「打开」和 Code 工作台里的「运行」会直接进你的空间（走 <code>/index.html?space=gal</code>）；像 <code>index.html</code>、<code>sw.js</code>、<code>assets</code> 这种基础设施路径仍然不能当空间 ID。</p>
                 <p>普通项目和空间共用一套 AI 编辑工具。工作台设置中的「允许 AI 提问」默认开启：配色等需求不明确时，AI 可以先给出几个选项；你可以点选、自填答案或让 AI 决定。等待回答期间不会继续写文件，点「停止」即可取消。</p>
             </div>
             <div class='feature-item'>
@@ -2263,6 +2265,7 @@ open -na "Google Chrome" --args --disable-web-security --disable-site-isolation-
 
 # Linux
 google-chrome --disable-web-security --disable-site-isolation-trials --user-data-dir=/tmp/mysw-cors</code></pre>
+        <p><strong>也可以装浏览器扩展来临时放行跨域。</strong>到 <a href="https://www.bing.com/search?q=%E5%85%B3%E9%97%AD+CORS+%E6%89%A9%E5%B1%95" target="_blank" rel="noopener">必应</a> 或 <a href="https://www.google.com/search?q=%E5%85%B3%E9%97%AD+CORS+%E6%89%A9%E5%B1%95" target="_blank" rel="noopener">谷歌</a> 搜「关闭 CORS 扩展」（英文可搜 <a href="https://www.bing.com/search?q=CORS+Unblock+extension" target="_blank" rel="noopener">CORS Unblock extension</a>），挑一个评价多、更新勤、权限说明清楚的装上，在扩展里打开开关后刷新 MySW 即可。这类扩展能改写所有网页的请求和响应，权限非常大：只装知名的开源扩展，别用来路不明的「破解版 / 绿色版」；只在需要生图时临时开启，用完就关掉或禁用；也不要在装了这类扩展的浏览器里登录网银、邮箱等重要账号。<strong>小心扩展下毒</strong>——它看得到你的 API Key、聊天记录和所有网页内容，装之前一定确认来源和权限。</p>
         <p>用这个窗口打开 MySW 再进生图工作室，跨域拦截就会消失。几点提醒：这个窗口里的浏览器完全不做同源检查，<strong>不要拿它登录网银、邮箱或常用账号</strong>，只在可信网站上用；<code>--user-data-dir</code> 一定要指向单独的临时目录，不要复用平时用的配置；手机浏览器一般做不到这一点，iPhone / Android 上请走 ① 或 ②。Firefox 没有对应的启动参数，可以装 CORS Everywhere 一类的扩展临时放开（同样只建议在单独的配置里用）。用完关掉这个窗口即可。</p>
 
         <h3 id='feature-data'><span class="doc-emoji" aria-hidden="true">💾</span> 数据管理</h3>

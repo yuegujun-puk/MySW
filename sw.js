@@ -8,8 +8,8 @@
 // 逐版本的变更记录不再写进代码（此前堆了 126 条、占了本文件八成篇幅）。
 // Cache Storage 是同源共享的；无法确定归属的旧版无 scope 缓存不自动删除。
 const CACHE_PREFIX = 'mysw:' + encodeURIComponent(new URL('./', self.location.href).pathname) + ':';
-const STATIC_CACHE = CACHE_PREFIX + 'static-v306';
-const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v298';
+const STATIC_CACHE = CACHE_PREFIX + 'static-v307';
+const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v299';
 
 /* 「设置 → 更多 → 刷新网站」的第 2/3/4 档会在地址后带一个 _mysw 时间戳再重载。
    见到这个参数就进入「强制走网络」窗口：
@@ -99,6 +99,9 @@ const STATIC_ASSETS = [
   './mysw-extensions.js',
   // 空间运行页与 Code 工作台共用同一份本地文件。
   './space-store.js',
+  // 用户代码空间与站点页面重名时的分流脚本 / 选择页。
+  './space-route-guard.js',
+  './space-chooser.html',
   // 实验室·Code 工作台（可单独关闭）：AI 直接读写项目文件，必须和主站一起离线可用
   './code-lab.js',
   // 实验室·PPT 工坊（默认开启）：离线也能打开、改字、换配色并导出 PPTX / HTML

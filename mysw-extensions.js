@@ -29256,10 +29256,20 @@ body.md-on .tx{white-space:normal;max-height:min(56vh,460px);overflow:auto}
     var IDB_STORE = 'code';
     var NS_PREFIX = 'us:';
     var RATE_DEFAULT = 10; // 默认每个空间每分钟 10 次 API 代理调用
-    // 主站已有的一级路径,用户空间不能占用
-    var RESERVED = ['docs', 'character', 'settings', 'official-site', 'assets', 'static',
-        'plugin-marketplace', 'index.html', '404.html', 'favicon.ico', 'robots.txt', 'sw.js'];
+    // 真正不能当空间 ID 的基础设施路径(页面路径如 gal / docs 可以和空间重名,
+    // 访问时由 space-route-guard.js 跳到选择页,让用户自己选打开空间还是原页面)
+    var RESERVED = ['index', 'index.html', '404.html', 'favicon.ico', 'robots.txt', 'sw.js',
+        'manifest.json', 'sitemap.xml', 'assets', 'static', 'settings'];
     var SPACE_ID_RE = /^[a-zA-Z0-9_-]{1,32}$/;
+    function routeOf(id) {
+        var R = window.MySWSpaceRoute;
+        return (R && typeof R.routeOf === 'function') ? R.routeOf(id) : null;
+    }
+    function spaceUrl(id) {
+        var R = window.MySWSpaceRoute;
+        if (R && typeof R.spaceUrl === 'function') return '/' + R.spaceUrl(id);
+        return routeOf(id) ? '/index.html?space=' + encodeURIComponent(id) : '/' + encodeURIComponent(id);
+    }
     // 沙箱内允许代理的 API 端点白名单(按路径后缀匹配)
     var API_WHITELIST = ['/chat/completions', '/embeddings'];
 
@@ -29483,10 +29493,17 @@ body.md-on .tx{white-space:normal;max-height:min(56vh,460px);overflow:auto}
 
     /* ---------------- 路径识别 ---------------- */
     function currentSpaceId() {
+        // 显式入口 /index.html?space=gal:选择页与空间列表直接进空间时用,不受重名影响
+        try {
+            var qid = new URLSearchParams(location.search).get('space');
+            if (qid && SPACE_ID_RE.test(qid) && RESERVED.indexOf(qid.toLowerCase()) < 0) return qid;
+        } catch (e) { }
         var m = /^\/([a-zA-Z0-9_-]{1,32})\/?$/.exec(location.pathname);
         if (!m) return '';
         var id = m[1];
         if (RESERVED.indexOf(id.toLowerCase()) >= 0) return '';
+        // 和站点页面重名的路径:交给 space-route-guard.js / 选择页分流,这里不抢页面
+        if (routeOf(id)) return '';
         return id;
     }
     var spaceId = currentSpaceId();
@@ -30087,7 +30104,7 @@ body.md-on .tx{white-space:normal;max-height:min(56vh,460px);overflow:auto}
         panel.style.marginTop = '15px';
         panel.innerHTML = [
             '<h3 style="display:flex;align-items:center;gap:8px;"><i class="ri-code-box-line"></i> 用户代码空间</h3>',
-            '<p class="laboratory-hint">创建一份属于你自己的 MySW 副本,访问 <code>' + esc(location.origin) + '/{空间ID}</code> 即可打开。副本与主站数据互相隔离,可用「编辑 / AI」让 AI 帮你改。</p>',
+            '<p class="laboratory-hint">创建一份属于你自己的 MySW 副本,访问 <code>' + esc(location.origin) + '/{空间ID}</code> 即可打开。副本与主站数据互相隔离,可用「编辑 / AI」让 AI 帮你改。空间 ID 如果和现有页面重名(如 <code>gal</code>),访问时会先让你选打开自己的空间还是原页面。</p>',
             '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">',
             '  <span style="font-size:.85rem;">默认界面</span>',
             '  <select id="us-default-ui" style="min-width:210px;">',
@@ -30167,7 +30184,9 @@ body.md-on .tx{white-space:normal;max-height:min(56vh,460px);overflow:auto}
         saveReg(r);
         $('us-new-id').value = '';
         renderSpaceList();
-        toast('创建成功!访问 ' + location.origin + '/' + raw + ' 即可打开。', 'ri-party-line');
+        var clash = routeOf(raw);
+        if (clash) toast('创建成功!「/' + raw + '」和现有页面「' + clash.label + '」重名,访问时会先让你选打开空间还是页面。', 'ri-party-line');
+        else toast('创建成功!访问 ' + location.origin + '/' + raw + ' 即可打开。', 'ri-party-line');
     }
 
     function renderSpaceList() {
@@ -30204,7 +30223,7 @@ body.md-on .tx{white-space:normal;max-height:min(56vh,460px);overflow:auto}
             acts.style.cssText = 'display:flex;gap:6px;margin-top:6px;flex-wrap:wrap;';
             var open = document.createElement('a');
             open.className = 'btn btn-outline btn-sm';
-            open.href = '/' + encodeURIComponent(sp.id);
+            open.href = routeOf(sp.id) ? spaceUrl(sp.id) : '/' + encodeURIComponent(sp.id);
             open.textContent = '打开';
             // 版本切换:改的是这个空间自己的偏好,刷新后生效,不影响其它空间
             var sw = document.createElement('button');

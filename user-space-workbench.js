@@ -885,7 +885,11 @@
             els.input.focus();
         });
         $('usb-open-site').addEventListener('click', function () {
-            window.open('/' + encodeURIComponent(SP.id), '_blank');
+            var R = window.MySWSpaceRoute;
+            var url = (R && typeof R.routeOf === 'function' && R.routeOf(SP.id))
+                ? ('/index.html?space=' + encodeURIComponent(SP.id))
+                : ('/' + encodeURIComponent(SP.id));
+            window.open(url, '_blank');
         });
         $('usb-home').addEventListener('click', function () { location.href = '/'; });
         $('usb-switch-classic').addEventListener('click', function () {
