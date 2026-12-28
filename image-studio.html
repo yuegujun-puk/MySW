@@ -627,7 +627,7 @@ body.studio-page {
             <h2><i class="ri-sliders-4-line" aria-hidden="true"></i> 创作设置</h2>
             <details>
                 <summary>连接与存储须知：仅使用可信且支持跨域的服务</summary>
-                <p>提示词、参考图和 API Key 会直接发到下方填写的服务地址。请只使用你信任的 HTTPS 站点，不要把密钥交给公共跨域代理。<br>本页会把创作设置（接口格式、根地址、模型、比例、分辨率、质量、提示词等）存进浏览器 localStorage，参考图草稿与历史作品存进 IndexedDB，全部留在你自己的浏览器里，不会上传到本站服务器。刷新或重开页面会自动恢复。<br>默认勾选「在本机记住 API Key」，Key 也会随设置保存在 localStorage；在共用电脑上使用建议取消勾选（会立刻抹掉本地已存的 Key），或点下方「清除已存设置」。「清空历史」只删历史图片，不清创作设置。若服务只允许服务器调用，请联系站方开放本站来源的跨域请求；不要关闭浏览器安全设置。</p>
+                <p>提示词、参考图和 API Key 会直接发到下方填写的服务地址。请只使用你信任的 HTTPS 站点，不要把密钥交给公共跨域代理。<br>本页会把创作设置（接口格式、根地址、模型、比例、分辨率、质量、提示词等）存进浏览器 localStorage，参考图草稿与历史作品存进 IndexedDB，全部留在你自己的浏览器里，不会上传到本站服务器。刷新或重开页面会自动恢复。<br>默认勾选「在本机记住 API Key」，Key 也会随设置保存在 localStorage；在共用电脑上使用建议取消勾选（会立刻抹掉本地已存的 Key），或点下方「清除已存设置」。「清空历史」只删历史图片，不清创作设置。若服务只允许服务器调用（浏览器报跨域 / CORS 错误），可以按<a href="docs.html#image-cors" target="_blank" rel="noopener">使用文档里的跨域解决办法</a>处理：让站方放行、用自己的反代，或在专用浏览器配置里临时关闭跨域检查。</p>
             </details>
             <form id="studio">
                 <fieldset id="fields">
@@ -662,7 +662,7 @@ body.studio-page {
                         <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="添加参考图">
                             <i class="ri-image-edit-line" aria-hidden="true"></i>
                             <strong id="dropzone-title">点击上传、拖入图片，或直接 Ctrl+V 粘贴</strong>
-                            <span>添加参考图即开启以图生图；最多 4 张，超大图自动压缩到 2048px 内</span>
+                            <span>添加参考图即开启以图生图；张数不限，超大图自动压缩到 2048px 内</span>
                         </div>
                         <input type="file" id="ref-input" accept="image/*" multiple hidden>
                         <div class="ref-toolbar" id="ref-toolbar" hidden>
@@ -832,7 +832,6 @@ body.studio-page {
         chat: ['', '', '/chat/completions'],
         gemini: ['https://generativelanguage.googleapis.com/v1beta', 'gemini-2.5-flash-image', '/models/{模型 ID}:generateContent']
     };
-    const MAX_REFS = 4;
     const MAX_REF_EDGE = 2048;
     const MAX_HISTORY = 200;
     const DB_NAME = 'my-sw-image-studio';
@@ -910,10 +909,10 @@ body.studio-page {
             $('route').textContent = '填写含版本的根地址，例如 ' + (format === 'gemini' ? 'https://服务域名/v1beta' : 'https://服务域名/v1') + '。本页会追加 ' + basePath.replace('{模型 ID}', '<模型 ID>') + '。';
         }
 
-        $('ref-count-label').textContent = hasRefs ? refs.length + ' / ' + MAX_REFS + ' 张' : '未添加';
+        $('ref-count-label').textContent = hasRefs ? refs.length + ' 张' : '未添加';
         $('ref-toolbar').hidden = !hasRefs;
         $('ref-mode-text').textContent = hasRefs ? '当前为「以图生图」模式' : '';
-        $('dropzone-title').textContent = hasRefs ? '继续添加参考图（' + refs.length + '/' + MAX_REFS + '）' : '点击上传、拖入图片，或直接 Ctrl+V 粘贴';
+        $('dropzone-title').textContent = hasRefs ? '继续添加参考图（已添加 ' + refs.length + ' 张）' : '点击上传、拖入图片，或直接 Ctrl+V 粘贴';
         $('prompt-hint').textContent = hasRefs
             ? '以图生图：描述希望参考图变成什么样、改哪里、保留什么（如「改成赛博朋克霓虹雨夜，人物姿势不变」）。'
             : '写清楚主体、环境、光线和画风；添加参考图后可按参考图改画。';
@@ -1007,10 +1006,6 @@ body.studio-page {
         if (!items || !items.length) return 0;
         let added = 0;
         for (const it of items) {
-            if (refs.length >= MAX_REFS) {
-                toast('参考图最多 ' + MAX_REFS + ' 张，已达上限');
-                break;
-            }
             try {
                 const norm = await normalizeRefBlob(it.blob, it.name);
                 refs.push({ id: 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), blob: norm.blob, name: norm.name, url: URL.createObjectURL(norm.blob) });
@@ -1400,7 +1395,7 @@ body.studio-page {
     async function itemToRefBlobs(it) {
         const main = await normalizeRefBlob(await ensureBlob(it), 'history.png');
         const out = [{ blob: main.blob, name: main.name }];
-        for (const r of (it.refs || []).slice(0, MAX_REFS - 1)) {
+        for (const r of (it.refs || [])) {
             if (r && r.blob) out.push({ blob: r.blob, name: r.name || 'ref.png' });
         }
         return out;
@@ -1896,7 +1891,7 @@ body.studio-page {
                     401: '请检查 API Key。',
                     403: '请检查密钥权限或模型访问权限。',
                     404: '请检查根地址、接口格式和模型 ID' + (refSnapshot.length && format === 'images' ? '（以图生图需服务支持 /images/edits）' : '') + '。',
-                    413: '参考图体积过大，请减少张数后再试。',
+                    413: '参考图总大小超过服务端限制，请减少张数或压缩图片后再试。',
                     429: '请检查额度或稍后再试。'
                 }[res.status] || '请检查服务状态、模型和接口格式。') + (detail ? ' 服务提示：' + detail.slice(0, 220) : ''));
             }
@@ -1942,7 +1937,7 @@ body.studio-page {
             $('status').textContent = err.name === 'AbortError'
                 ? '已停止等待。服务端可能仍会完成生成并计费。'
                 : err instanceof TypeError
-                    ? '未能读取服务响应。请检查网络、HTTPS 地址及站方 CORS 配置：需允许本站来源、POST 和鉴权请求头，并响应 OPTIONS 预检。'
+                    ? '未能读取服务响应。请检查网络、HTTPS 地址及站方 CORS 配置：需允许本站来源、POST 和鉴权请求头，并响应 OPTIONS 预检。跨域解决办法见 docs.html#image-cors。'
                     : err.message;
         } finally {
             request = null;
@@ -1959,7 +1954,7 @@ body.studio-page {
             historyItems = all.sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_HISTORY);
             if (draft && Array.isArray(draft.items) && draft.items.length && !refsTouched) {
                 const restored = [];
-                draft.items.slice(0, MAX_REFS).forEach((r, i) => {
+                draft.items.forEach((r, i) => {
                     if (!r || !r.blob) return;
                     restored.push({
                         id: 'd' + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5),
