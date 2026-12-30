@@ -172,8 +172,8 @@
          必加载脚本（角色、API、主程序、对话框等）不在这里，始终保留在页面底部。 -->
     <script src="script-loader.js"></script>
     <!-- 自定义开屏（boot-splash.js）需要在解析阶段同步执行，才来得及在主内容之前
-         点亮 #boot-splash；代码高亮（highlight.js）与 ZIP 打包（jszip）也在此
-         统一按「加载 JS 文件设置」条件注入 —— 这三项原本关不掉（前一项是静态
+         点亮 #boot-splash；代码高亮（highlight.js）、ZIP 打包（jszip）与 PDF 解析（pdf.js）也在此
+         统一按「加载 JS 文件设置」条件注入 —— 前两项原本关不掉（一项是静态
          引用、后两项是静态 CDN 引用）。document.write 处于解析阶段，加载与执行
          时机与静态引用一致（仍为解析期阻塞脚本）；关闭的项不再下载。加载器缺失
          时按「默认加载」处理，与旧行为保持一致。 -->
@@ -200,6 +200,10 @@
             key: 'jszip', src: 'vendor/jszip.min.js',
             fallback: CDN + 'jszip@3.10.1/dist/jszip.min.js',
             integrity: 'sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG'
+        });
+        if (on('pdf.min.js')) list.push({
+            key: 'pdf', src: 'vendor/pdf.min.js',
+            fallback: CDN + 'pdfjs-dist@3.11.174/legacy/build/pdf.min.js'
         });
         if (!list.length) return;
         list.forEach(function (it) { if (it.key) FALLBACK[it.key] = it; });
@@ -363,7 +367,7 @@
             <!-- 底部输入框 -->
             <footer class="chat-input-area" role="contentinfo">
                 <input type="file" id="avatar-upload" accept="image/*" hidden>
-                <input type="file" id="file-upload" accept="image/*,video/*,.txt,.md,.markdown,.zip,application/zip" multiple hidden>
+                <input type="file" id="file-upload" accept="image/*,video/*,.txt,.md,.markdown,.json,.csv,.log,.js,.ts,.jsx,.tsx,.py,.html,.css,.xml,.yaml,.yml,.ini,.conf,.zip,application/zip" multiple hidden>
                 <input type="file" id="import-upload" accept=".json,.jsonl" hidden>
                 <input type="file" id="char-avatar-upload" accept="image/*" hidden>
                 <input type="file" id="friend-avatar-upload" accept="image/*" hidden>
@@ -456,8 +460,8 @@
                     <textarea id="fc-input" rows="2" aria-label="输入消息" placeholder="输入消息…" enterkeyhint="send"></textarea>
                     <div class="fc-actions">
                         <button id="fc-emoji" type="button" aria-label="表情包" title="表情包"><i class="ri-emotion-happy-line" aria-hidden="true"></i> <span>表情</span></button>
-                        <button id="fc-upload" type="button" aria-label="上传图片或文件" title="上传图片或文件"><i class="ri-attachment-2" aria-hidden="true"></i> <span>上传</span></button>
-                        <input type="file" id="fc-file" multiple hidden accept="image/*,.txt,.md,.markdown,.json,.csv,.log,.js,.ts,.jsx,.tsx,.py,.html,.css,.xml,.yaml,.yml,.ini,.conf">
+                        <button id="fc-upload" type="button" aria-label="上传图片或文件" title="上传图片或文件（支持 ZIP 压缩包，会自动解压）"><i class="ri-attachment-2" aria-hidden="true"></i> <span>上传</span></button>
+                        <input type="file" id="fc-file" multiple hidden accept="image/*,.txt,.md,.markdown,.json,.csv,.log,.js,.ts,.jsx,.tsx,.py,.html,.css,.xml,.yaml,.yml,.ini,.conf,.zip,application/zip">
                         <button id="fc-persona" type="button"><i class="ri-quill-pen-line" aria-hidden="true"></i> <span id="fc-prompt-label">对话设定</span></button>
                         <button id="fc-delete" type="button" aria-label="删除本次对话" title="删除本次对话" hidden><i class="ri-delete-bin-line" aria-hidden="true"></i></button>
                         <button id="fc-send" class="fc-primary" type="submit" disabled><i class="ri-arrow-up-line" aria-hidden="true"></i> 发送</button>
@@ -704,7 +708,7 @@
                             <option value="">-- 请选择模型 --</option>
                         </select>
                         <label for="api-backup-models" style="margin-top: 10px;">备用模型（第一个失败就换下一个）</label>
-                        <textarea id="api-backup-models" rows="2" placeholder="每行一个，或用逗号分隔。例如：&#10;gpt-4o-mini&#10;deepseek-chat"></textarea>
+                        <textarea id="api-backup-models" rows="2" placeholder="每行一个，或用逗号分隔。例如：&#10;deepseek-flash&#10;gpt-6.2-sol"></textarea>
                         <p style="font-size: 0.75em; color: #888; margin: 4px 0 0;">备用模型只在<strong>当前站点</strong>内切换；若开启轮流请求，本站点全部模型失败后会再换下一个站点。</p>
                     </div>
                     <!-- 自定义请求头：一些中转站用额外头开关联网搜索 / 传组织 ID。
@@ -2379,11 +2383,11 @@
                         
                         <div class="form-group" style="border-top: 1px dashed #444; padding-top: 15px; margin-top: 15px;">
                             <h3 style="margin-bottom: 12px; color: #e6c78a;"><i class="ri-folder-upload-line"></i> 上传文档</h3>
-                            <p style="font-size: 0.85em; color: #888; margin-bottom: 10px;">上传文档后前端会提取文本、分块并写入 IndexedDB；配置 Embedding 后会同时生成向量用于相似度检索</p>
+                            <p style="font-size: 0.85em; color: #888; margin-bottom: 10px;">支持 .txt / .md / .markdown / .pdf / .docx（旧版 .doc 请先另存为 .docx 或 .txt）。上传后前端会提取文本、分块并写入 IndexedDB；配置 Embedding 后会同时生成向量用于相似度检索</p>
                             <button class="btn btn-outline" id="kb-upload-btn" style="width: 100%; justify-content: center;">
                                 <i class="ri-file-add-line"></i> 选择并上传文档
                             </button>
-                            <input type="file" id="kb-file-upload" accept=".txt,.pdf,.doc,.docx,.md" multiple style="display: none;">
+                            <input type="file" id="kb-file-upload" accept=".txt,.md,.markdown,.pdf,.docx" multiple style="display: none;">
                             
                             <p style="font-size: 0.78em; color: #888; margin-top: 6px;">
                                 <i class="ri-cursor-line"></i> 直接点击文档行即可<strong>预览并修改正文</strong>，无需删掉重传。

@@ -314,7 +314,11 @@
             steps: [],
             quote: '',
             source: '',
-            notes: ''
+            notes: '',
+            /* 自由元素：文本框 / 图片 / 视频 / 形状，任意叠在版式之上 */
+            elements: [],
+            /* 自定义排版里的「自由文本组件」在本页的改写（extraId -> 文字） */
+            customText: {}
         };
     }
 
@@ -495,11 +499,14 @@
         var id = String(raw.id || '').replace(/[^\w-]/g, '').toLowerCase();
         if (!id || id.indexOf(CUSTOM_PREFIX) !== 0) id = CUSTOM_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
         return {
-            v: 1,
+            v: 2,
             id: id,
             name: name,
             bg: raw.bg === 'surface' ? 'surface' : 'bg',
-            comps: normalizeCustomComps(raw.comps || raw.components || {})
+            bgImage: typeof raw.bgImage === 'string' && /^data:image\//i.test(raw.bgImage) ? raw.bgImage : '',
+            comps: normalizeCustomComps(raw.comps || raw.components || {}),
+            /* 样式里自由添加的组件：文本 / 图片 / 视频 / 形状 / 线条 */
+            extras: normalizeElements(raw.extras || raw.elements || [])
         };
     }
 
@@ -552,7 +559,8 @@
         return st;
     }
 
-    function customSlideBody(spec, slide, deck, editable, idx, total) {
+    function customSlideBody(spec, slide, deck, editable, idx, total, opts) {
+        opts = opts || {};
         var comps = spec.comps || {};
         var xml = [];
         function ed(path, cls, tag, text, style) {
@@ -608,6 +616,18 @@
             var cn = comps.num;
             xml.push('<div class="ppt-c-num" style="' + customCompBoxStyle(cn, 'font-size:' + cn.size + 'px;opacity:.8;letter-spacing:1px;') + '">' + pad2(idx + 1) + ' / ' + pad2(total) + '</div>');
         }
+        /* 样式里自由添加的组件：文本可逐页改写，图片 / 视频 / 形状原样叠上去 */
+        (spec.extras || []).forEach(function (ex) {
+            var override = null;
+            if (ex.type === 'text' && slide.customText && typeof slide.customText[ex.id] === 'string') override = slide.customText[ex.id];
+            xml.push(elementHtml(ex, deck, {
+                editable: editable,
+                customEl: true,
+                customTextEditable: ex.type === 'text',
+                editing: opts.editingCustom === ex.id,
+                textOverride: override
+            }));
+        });
         return xml.join('');
     }
 
@@ -663,6 +683,473 @@
             var m = String(b).match(/^([^：:]{2,14})[：:]\s*(.+)$/);
             return m ? { heading: m[1], text: m[2].slice(0, 110) } : { heading: '', text: String(b).slice(0, 110) };
         });
+    }
+
+    /* ================= 自由元素：文本 / 图片 / 视频 / 形状 =================
+       每一页都可以在版式之上自由叠元素（slide.elements），自定义排版里也能
+       随意添加同类组件（layout.extras）。坐标统一用 1280×720 画布像素。 */
+
+    var EL_TYPES = ['text', 'image', 'video', 'shape'];
+    var EL_SHAPES = ['rect', 'round', 'ellipse', 'triangle', 'diamond', 'arrow', 'line'];
+    var EL_FONTS = {
+        '': '',
+        sans: '"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif',
+        serif: '"Songti SC","SimSun","Noto Serif CJK SC",serif',
+        kai: '"Kaiti SC","KaiTi","STKaiti",serif',
+        mono: '"Consolas","Menlo","Courier New",monospace',
+        enserif: 'Georgia,"Times New Roman",serif'
+    };
+    var EL_FONT_LABELS = [
+        ['', '默认字体', 'Default'],
+        ['sans', '黑体 / 无衬线', 'Sans-serif'],
+        ['serif', '宋体 / 衬线', 'Serif (CJK)'],
+        ['kai', '楷体', 'Kai'],
+        ['mono', '等宽', 'Monospace'],
+        ['enserif', '英文衬线', 'Georgia']
+    ];
+    var COLOR_TOKENS = ['text', 'muted', 'accent', 'accent2', 'surface', 'bg', 'line'];
+
+    function isColorToken(v) { return COLOR_TOKENS.indexOf(String(v || '')) >= 0; }
+    function resolveColor(v, th, fallback) {
+        var s = String(v == null ? '' : v).trim();
+        if (!s) return fallback || '';
+        if (isColorToken(s)) return th[s] || fallback || '';
+        return normHex(s) || fallback || '';
+    }
+    function normColorValue(v, fallback) {
+        var s = String(v == null ? '' : v).trim();
+        if (!s) return fallback == null ? '' : fallback;
+        if (isColorToken(s)) return s;
+        var h = normHex(s);
+        return h || (fallback == null ? '' : fallback);
+    }
+    function fontCss(key) { return EL_FONTS[key] || ''; }
+
+    function emptyElement(type, extra) {
+        var base = {
+            id: 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+            type: EL_TYPES.indexOf(type) >= 0 ? type : 'text',
+            x: 160, y: 200, w: 460, h: 140,
+            rot: 0, opacity: 1, locked: false
+        };
+        if (base.type === 'text') {
+            base.text = t('双击编辑文字', 'Double-click to edit');
+            base.size = 32; base.color = 'text'; base.bold = false; base.italic = false;
+            base.align = 'left'; base.valign = 'top'; base.lineHeight = 1.35;
+            base.letterSpacing = 0; base.font = ''; base.bg = ''; base.radius = 0;
+            base.border = ''; base.borderWidth = 0; base.padding = 0;
+        } else if (base.type === 'shape') {
+            base.shape = 'rect'; base.fill = 'accent'; base.fill2 = '';
+            base.stroke = ''; base.strokeWidth = 0; base.radius = 0;
+        } else if (base.type === 'image') {
+            base.src = ''; base.fit = 'cover'; base.radius = 0;
+            base.border = ''; base.borderWidth = 0; base.alt = '';
+        } else if (base.type === 'video') {
+            base.src = ''; base.poster = ''; base.controls = true;
+            base.autoplay = false; base.loop = false; base.muted = true; base.radius = 0;
+        }
+        if (extra) Object.keys(extra).forEach(function (k) { base[k] = extra[k]; });
+        return normalizeElement(base);
+    }
+
+    function normalizeElement(raw) {
+        raw = raw && typeof raw === 'object' ? raw : {};
+        var type = EL_TYPES.indexOf(raw.type) >= 0 ? raw.type : 'text';
+        var out = {
+            id: String(raw.id || '').replace(/[^\w-]/g, '').slice(0, 40) || ('e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)),
+            type: type,
+            x: clampNum(raw.x, -800, CANVAS_W + 800, 160),
+            y: clampNum(raw.y, -800, CANVAS_H + 800, 160),
+            w: clampNum(raw.w, 8, 3200, 460),
+            h: clampNum(raw.h, 8, 3200, 140),
+            rot: clampNum(raw.rot, -360, 360, 0),
+            opacity: clampNum(raw.opacity != null ? raw.opacity : 1, 0, 1, 1),
+            locked: !!raw.locked
+        };
+        if (type === 'text') {
+            out.text = raw.text == null ? '' : String(raw.text).slice(0, 4000);
+            out.size = clampNum(raw.size, 6, 260, 32);
+            out.color = normColorValue(raw.color, 'text');
+            out.bold = !!raw.bold;
+            out.italic = !!raw.italic;
+            out.align = (raw.align === 'center' || raw.align === 'right') ? raw.align : 'left';
+            out.valign = (raw.valign === 'middle' || raw.valign === 'bottom') ? raw.valign : 'top';
+            out.lineHeight = clampNum(raw.lineHeight != null ? raw.lineHeight : 1.35, 0.8, 3, 1.35);
+            out.letterSpacing = clampNum(raw.letterSpacing, -3, 30, 0);
+            out.font = EL_FONTS[raw.font] != null ? raw.font : '';
+            out.bg = normColorValue(raw.bg, '');
+            out.radius = clampNum(raw.radius, 0, 400, 0);
+            out.border = normColorValue(raw.border, '');
+            out.borderWidth = clampNum(raw.borderWidth, 0, 30, 0);
+            out.padding = clampNum(raw.padding, 0, 120, 0);
+        } else if (type === 'shape') {
+            out.shape = EL_SHAPES.indexOf(raw.shape) >= 0 ? raw.shape : 'rect';
+            out.fill = normColorValue(raw.fill, 'accent');
+            out.fill2 = normColorValue(raw.fill2, '');
+            out.stroke = normColorValue(raw.stroke, '');
+            out.strokeWidth = clampNum(raw.strokeWidth, 0, 40, 0);
+            out.radius = clampNum(raw.radius, 0, 600, 0);
+        } else if (type === 'image') {
+            out.src = typeof raw.src === 'string' ? raw.src.slice(0, 12000000) : '';
+            out.fit = raw.fit === 'contain' ? 'contain' : 'cover';
+            out.radius = clampNum(raw.radius, 0, 600, 0);
+            out.border = normColorValue(raw.border, '');
+            out.borderWidth = clampNum(raw.borderWidth, 0, 30, 0);
+            out.alt = String(raw.alt || '').slice(0, 120);
+        } else if (type === 'video') {
+            out.src = typeof raw.src === 'string' ? raw.src.slice(0, 2000) : '';
+            out.poster = typeof raw.poster === 'string' ? raw.poster.slice(0, 4000000) : '';
+            out.controls = raw.controls !== false;
+            out.autoplay = !!raw.autoplay;
+            out.loop = !!raw.loop;
+            out.muted = raw.muted !== false;
+            out.radius = clampNum(raw.radius, 0, 600, 0);
+        }
+        return out;
+    }
+
+    function normalizeElements(list) {
+        if (!Array.isArray(list)) return [];
+        return list.slice(0, 80).map(normalizeElement).filter(function (x) { return x && x.id; });
+    }
+
+    /* ---------- 媒体：上传的视频存 IndexedDB，图片压成 data URL ---------- */
+
+    var MEDIA_DB = 'my-sw-ppt-media';
+    var MEDIA_STORE = 'media';
+    var videoUrlCache = {};
+    var videoPending = {};
+    var mediaDbPromise = null;
+
+    function openMediaDb() {
+        if (mediaDbPromise) return mediaDbPromise;
+        mediaDbPromise = new Promise(function (resolve, reject) {
+            if (!window.indexedDB) { reject(new Error('no indexedDB')); return; }
+            var req = indexedDB.open(MEDIA_DB, 1);
+            req.onupgradeneeded = function () {
+                var db = req.result;
+                if (!db.objectStoreNames.contains(MEDIA_STORE)) db.createObjectStore(MEDIA_STORE, { keyPath: 'id' });
+            };
+            req.onsuccess = function () { resolve(req.result); };
+            req.onerror = function () { reject(req.error || new Error('indexedDB open failed')); };
+        });
+        return mediaDbPromise;
+    }
+    function mediaSaveBlob(blob, name) {
+        return openMediaDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+                var id = 'v' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+                var tx = db.transaction(MEDIA_STORE, 'readwrite');
+                tx.objectStore(MEDIA_STORE).put({ id: id, blob: blob, name: name || 'video.mp4', type: blob.type || 'video/mp4', createdAt: Date.now() });
+                tx.oncomplete = function () { resolve(id); };
+                tx.onerror = function () { reject(tx.error || new Error('save failed')); };
+            });
+        });
+    }
+    function mediaLoadBlob(id) {
+        return openMediaDb().then(function (db) {
+            return new Promise(function (resolve, reject) {
+                var tx = db.transaction(MEDIA_STORE, 'readonly');
+                var req = tx.objectStore(MEDIA_STORE).get(id);
+                req.onsuccess = function () { resolve(req.result || null); };
+                req.onerror = function () { reject(req.error || new Error('load failed')); };
+            });
+        });
+    }
+    function videoSrcOf(el) {
+        if (!el || !el.src) return '';
+        var s = String(el.src);
+        if (s.indexOf('idbvideo:') === 0) {
+            var id = s.slice(9);
+            if (videoUrlCache[id]) return videoUrlCache[id];
+            if (!videoPending[id]) {
+                videoPending[id] = true;
+                mediaLoadBlob(id).then(function (rec) {
+                    if (rec && rec.blob) {
+                        videoUrlCache[id] = URL.createObjectURL(rec.blob);
+                        if (stage && state.deck) { renderCanvas(); renderList(); }
+                    }
+                }).catch(function () { /* 忽略 */ }).finally(function () { videoPending[id] = false; });
+            }
+            return '';
+        }
+        return s;
+    }
+    function preloadDeckMedia(deck) {
+        if (!deck) return Promise.resolve();
+        var ids = {};
+        function scanEl(el) {
+            if (el && el.type === 'video' && typeof el.src === 'string' && el.src.indexOf('idbvideo:') === 0) ids[el.src.slice(9)] = 1;
+        }
+        (deck.slides || []).forEach(function (sl) {
+            (sl.elements || []).forEach(scanEl);
+        });
+        Object.keys(deck.customLayouts || {}).forEach(function (k) {
+            ((deck.customLayouts[k] && deck.customLayouts[k].extras) || []).forEach(scanEl);
+        });
+        try {
+            loadCustomLayouts().forEach(function (spec) { (spec.extras || []).forEach(scanEl); });
+        } catch (e) { /* 忽略 */ }
+        var list = Object.keys(ids).filter(function (id) { return !videoUrlCache[id]; });
+        if (!list.length) return Promise.resolve();
+        return Promise.all(list.map(function (id) {
+            return mediaLoadBlob(id).then(function (rec) {
+                if (rec && rec.blob) videoUrlCache[id] = URL.createObjectURL(rec.blob);
+            }).catch(function () { /* 忽略 */ });
+        }));
+    }
+
+    function blobToDataUrl(blob) {
+        return new Promise(function (resolve, reject) {
+            var r = new FileReader();
+            r.onload = function () { resolve(String(r.result || '')); };
+            r.onerror = function () { reject(r.error || new Error('read failed')); };
+            r.readAsDataURL(blob);
+        });
+    }
+    function readFileAsDataUrl(file) {
+        return new Promise(function (resolve, reject) {
+            var r = new FileReader();
+            r.onload = function () { resolve(String(r.result || '')); };
+            r.onerror = function () { reject(r.error || new Error('read failed')); };
+            r.readAsDataURL(file);
+        });
+    }
+    function loadImg(src) {
+        return new Promise(function (resolve, reject) {
+            var img = new Image();
+            img.onload = function () { resolve(img); };
+            img.onerror = function () { reject(new Error('image load failed')); };
+            img.src = src;
+        });
+    }
+    /* 统一压到 maxEdge 内：PNG 小图保留 PNG，其余转 JPEG，避免撑爆 localStorage */
+    function compressImageDataUrl(src, maxEdge) {
+        return loadImg(src).then(function (img) {
+            var w = img.naturalWidth || img.width, h = img.naturalHeight || img.height;
+            if (!w || !h) return src;
+            var edge = maxEdge || 1600;
+            var scale = Math.min(1, edge / Math.max(w, h));
+            var cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
+            var cv = document.createElement('canvas');
+            cv.width = cw; cv.height = ch;
+            var cx = cv.getContext('2d');
+            cx.fillStyle = '#FFFFFF';
+            cx.fillRect(0, 0, cw, ch);
+            cx.drawImage(img, 0, 0, cw, ch);
+            var isPng = /^data:image\/png/i.test(src);
+            var out = isPng ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', 0.84);
+            if (isPng && out.length > 1200000) out = cv.toDataURL('image/jpeg', 0.86);
+            return out;
+        }).catch(function () { return src; });
+    }
+    function compressImageFile(file, maxEdge) {
+        return readFileAsDataUrl(file).then(function (url) {
+            return compressImageDataUrl(url, maxEdge || 1600);
+        });
+    }
+    function dataUrlToBytes(dataUrl) {
+        try {
+            var m = /^data:([^;,]+)?(;base64)?,(.*)$/i.exec(String(dataUrl || ''));
+            if (!m) return null;
+            var mime = m[1] || 'application/octet-stream';
+            var bytes;
+            if (m[2]) {
+                var bin = atob(m[3]);
+                bytes = new Uint8Array(bin.length);
+                for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            } else {
+                bytes = new TextEncoder().encode(decodeURIComponent(m[3]));
+            }
+            return { bytes: bytes, mime: mime };
+        } catch (e) { return null; }
+    }
+    function extForMime(mime) {
+        var m = String(mime || '').toLowerCase();
+        if (m.indexOf('png') >= 0) return 'png';
+        if (m.indexOf('jpeg') >= 0 || m.indexOf('jpg') >= 0) return 'jpeg';
+        if (m.indexOf('gif') >= 0) return 'gif';
+        if (m.indexOf('webp') >= 0) return 'webp';
+        if (m.indexOf('mp4') >= 0) return 'mp4';
+        if (m.indexOf('webm') >= 0) return 'webm';
+        if (m.indexOf('quicktime') >= 0) return 'mov';
+        return 'png';
+    }
+    function directVideoUrl(src) {
+        return /^data:video\//i.test(src) || /\.(mp4|webm|ogv|ogg|mov|m4v)([?#]|$)/i.test(src) || /^blob:/i.test(src);
+    }
+    function videoEmbedUrl(src) {
+        var s = String(src || '').trim();
+        var m = s.match(/(?:youtube\.com\/watch\?[^#]*v=|youtu\.be\/|youtube\.com\/shorts\/)([\w-]{6,})/i);
+        if (m) return 'https://www.youtube.com/embed/' + m[1];
+        m = s.match(/youtube\.com\/embed\/([\w-]{6,})/i);
+        if (m) return 'https://www.youtube.com/embed/' + m[1];
+        m = s.match(/bilibili\.com\/video\/(BV[\w]+|av\d+)/i);
+        if (m) return 'https://player.bilibili.com/player.html?bvid=' + m[1] + '&autoplay=0';
+        if (/player\.bilibili\.com\//i.test(s) || /youtube\.com\/embed\//i.test(s)) return s;
+        return '';
+    }
+    function makeDefaultPoster() {
+        try {
+            var cv = document.createElement('canvas');
+            cv.width = 640; cv.height = 360;
+            var cx = cv.getContext('2d');
+            var g = cx.createLinearGradient(0, 0, 640, 360);
+            g.addColorStop(0, '#1b2030'); g.addColorStop(1, '#0b0d14');
+            cx.fillStyle = g; cx.fillRect(0, 0, 640, 360);
+            cx.fillStyle = 'rgba(230,199,138,.92)';
+            cx.beginPath();
+            cx.moveTo(292, 136); cx.lineTo(292, 224); cx.lineTo(368, 180); cx.closePath(); cx.fill();
+            cx.font = '600 18px sans-serif'; cx.fillStyle = 'rgba(255,255,255,.55)';
+            cx.textAlign = 'center'; cx.fillText('VIDEO', 320, 262);
+            return cv.toDataURL('image/jpeg', 0.72);
+        } catch (e) { return ''; }
+    }
+    function captureVideoPoster(url) {
+        return new Promise(function (resolve) {
+            var done = false;
+            var timer = setTimeout(function () { finish(''); }, 2600);
+            var v = document.createElement('video');
+            function finish(p) {
+                if (done) return; done = true;
+                clearTimeout(timer);
+                try { v.removeAttribute('src'); v.load(); } catch (e) { /* 忽略 */ }
+                resolve(p || '');
+            }
+            v.muted = true; v.playsInline = true; v.preload = 'metadata';
+            v.addEventListener('loadeddata', function () {
+                try {
+                    v.currentTime = Math.min(0.3, (v.duration || 1) / 3);
+                } catch (e) { draw(); }
+            });
+            v.addEventListener('seeked', draw);
+            v.addEventListener('error', function () { finish(''); });
+            function draw() {
+                try {
+                    var cv = document.createElement('canvas');
+                    cv.width = 640; cv.height = 360;
+                    var cx = cv.getContext('2d');
+                    var vr = v.videoWidth / Math.max(1, v.videoHeight) || 16 / 9;
+                    var sw = vr > 16 / 9 ? v.videoHeight * 16 / 9 : v.videoWidth;
+                    var sh = vr > 16 / 9 ? v.videoHeight : v.videoWidth * 9 / 16;
+                    var sx = (v.videoWidth - sw) / 2, sy = (v.videoHeight - sh) / 2;
+                    cx.drawImage(v, sx, sy, sw, sh, 0, 0, 640, 360);
+                    finish(cv.toDataURL('image/jpeg', 0.72));
+                } catch (e) { finish(''); }
+            }
+            v.src = url;
+        });
+    }
+
+    /* ---------- 元素 DOM ---------- */
+
+    function elementBoxStyle(el, extra) {
+        var st = 'left:' + el.x + 'px;top:' + el.y + 'px;width:' + el.w + 'px;height:' + el.h + 'px;opacity:' + el.opacity + ';';
+        if (el.rot) st += 'transform:rotate(' + el.rot + 'deg);';
+        if (extra) st += extra;
+        return st;
+    }
+    function shapeClipClass(shape) {
+        if (shape === 'triangle') return ' ppt-shape-triangle';
+        if (shape === 'diamond') return ' ppt-shape-diamond';
+        if (shape === 'arrow') return ' ppt-shape-arrow';
+        return '';
+    }
+    function videoInnerHtml(el, editable, present) {
+        var url = videoSrcOf(el);
+        var poster = el.poster ? ' poster="' + xesc(el.poster) + '"' : '';
+        if (!el.src) {
+            return '<div class="ppt-el-ph"><i class="ri-video-line"></i>' + t('视频：点右侧「换视频」', 'Video: use Replace on the right') + '</div>';
+        }
+        var embed = videoEmbedUrl(el.src);
+        if (embed) {
+            return '<iframe src="' + xesc(embed) + '" allowfullscreen loading="lazy" referrerpolicy="no-referrer" title="video" style="width:100%;height:100%;border:0;display:block' + (editable ? ';pointer-events:none' : '') + '"></iframe>';
+        }
+        if (directVideoUrl(el.src) || el.src.indexOf('idbvideo:') === 0) {
+            if (!url) return '<div class="ppt-el-ph"><i class="ri-loader-4-line ppt-spin"></i>' + t('正在加载视频…', 'Loading video…') + '</div>';
+            var attrs = 'src="' + xesc(url) + '"' + poster + ' preload="metadata" playsinline';
+            if (el.controls && (present || !editable)) attrs += ' controls';
+            if (el.loop) attrs += ' loop';
+            if (el.muted) attrs += ' muted';
+            if (el.autoplay && (present || !editable)) attrs += ' autoplay';
+            if (editable) attrs += ' style="pointer-events:none"';
+            return '<video ' + attrs + '></video>';
+        }
+        return '<div class="ppt-el-ph"><i class="ri-link"></i>' + t('无法嵌入这个视频地址，换一个 MP4 直链或 YouTube / Bilibili 链接', 'Cannot embed this URL; use an MP4 link or YouTube / Bilibili') + '</div>';
+    }
+
+    function elementHtml(el, deck, opts) {
+        opts = opts || {};
+        var th = paletteOf(deck);
+        var editable = !!opts.editable;
+        var selected = !!opts.selected;
+        var editing = !!opts.editing;
+        var cls = 'ppt-el ppt-el-' + el.type + (selected ? ' is-sel' : '') + (editable ? ' is-edit' : '');
+        var attrs = '';
+        if (opts.slideEl) attrs += ' data-el-id="' + xesc(el.id) + '"';
+        if (opts.customEl) attrs += ' data-custom-el="' + xesc(el.id) + '"';
+        if (opts.customTextEditable) attrs += ' data-custom-edit="' + xesc(el.id) + '"';
+        var inner = '';
+        var style = elementBoxStyle(el, '');
+        if (el.type === 'text') {
+            var color = resolveColor(el.color, th, th.text);
+            var bg = el.bg ? resolveColor(el.bg, th, 'transparent') : 'transparent';
+            var border = (el.borderWidth > 0 && el.border) ? (el.borderWidth + 'px solid ' + resolveColor(el.border, th, th.line)) : 'none';
+            var just = el.valign === 'middle' ? 'center' : el.valign === 'bottom' ? 'flex-end' : 'flex-start';
+            var align = el.align === 'center' ? 'center' : el.align === 'right' ? 'flex-end' : 'flex-start';
+            style += 'display:flex;flex-direction:column;justify-content:' + just + ';align-items:' + align + ';text-align:' + (el.align || 'left') + ';' +
+                'color:' + color + ';font-size:' + el.size + 'px;font-weight:' + (el.bold ? '800' : '400') + ';font-style:' + (el.italic ? 'italic' : 'normal') + ';' +
+                'line-height:' + el.lineHeight + ';letter-spacing:' + el.letterSpacing + 'px;font-family:' + (fontCss(el.font) || 'inherit') + ';' +
+                'background:' + bg + ';border:' + border + ';border-radius:' + el.radius + 'px;padding:' + el.padding + 'px;' +
+                'white-space:pre-wrap;overflow-wrap:anywhere;outline:none;';
+            var text = opts.textOverride != null ? opts.textOverride : el.text;
+            var ce = (editable && editing) ? ' contenteditable="true"' : '';
+            var ph = editable ? ' data-ph="' + xesc(t('双击编辑文字', 'Double-click to edit')) + '"' : '';
+            inner = '<div class="ppt-el-text-inner" style="width:100%;white-space:pre-wrap;overflow-wrap:anywhere;outline:none"' + ce + ph + '>' + xesc(text || '') + '</div>';
+            cls += ' ppt-el-text';
+            return '<div class="' + cls + '"' + attrs + ' style="' + style + '">' + inner + '</div>';
+        }
+        if (el.type === 'image') {
+            if (!el.src) {
+                inner = '<div class="ppt-el-ph"><i class="ri-image-line"></i>' + t('图片：点右侧「换图」或双击', 'Image: use Replace on the right or double-click') + '</div>';
+            } else {
+                var imgStyle = 'width:100%;height:100%;display:block;object-fit:' + (el.fit === 'contain' ? 'contain' : 'cover') + ';border-radius:' + el.radius + 'px;pointer-events:none;user-select:none;' +
+                    ((el.borderWidth > 0 && el.border) ? ('border:' + el.borderWidth + 'px solid ' + resolveColor(el.border, th, th.line) + ';box-sizing:border-box;') : '');
+                inner = '<img class="ppt-el-img" src="' + xesc(el.src) + '" alt="' + xesc(el.alt || '') + '" draggable="false" style="' + imgStyle + '">';
+            }
+            return '<div class="' + cls + '"' + attrs + ' style="' + style + '">' + inner + '</div>';
+        }
+        if (el.type === 'video') {
+            var vs = 'width:100%;height:100%;overflow:hidden;border-radius:' + el.radius + 'px;background:#000;';
+            return '<div class="' + cls + '"' + attrs + ' style="' + style + '">' +
+                '<div class="ppt-el-video" style="' + vs + '">' + videoInnerHtml(el, editable, !!opts.present) + '</div></div>';
+        }
+        /* shape */
+        var shape = el.shape || 'rect';
+        var fill = resolveColor(el.fill, th, '');
+        var fill2 = el.fill2 ? resolveColor(el.fill2, th, '') : '';
+        var background = fill2 ? ('linear-gradient(135deg,' + (fill || th.accent) + ',' + fill2 + ')') : (fill || 'transparent');
+        var border2 = (el.strokeWidth > 0 && el.stroke) ? (el.strokeWidth + 'px solid ' + resolveColor(el.stroke, th, th.line)) : 'none';
+        var radius = shape === 'ellipse' ? '50%' : shape === 'line' ? '999px' : (shape === 'round' ? (el.radius || 24) : el.radius) + 'px';
+        var shapeStyle = 'width:100%;height:100%;background:' + background + ';border:' + border2 + ';border-radius:' + radius + ';box-sizing:border-box;';
+        inner = '<div class="ppt-el-shape-inner' + shapeClipClass(shape) + '" style="' + shapeStyle + '"></div>';
+        return '<div class="' + cls + ' ppt-el-shape" data-shape="' + xesc(shape) + '"' + attrs + ' style="' + style + '">' + inner + '</div>';
+    }
+
+    function elementsHtml(list, deck, opts) {
+        if (!list || !list.length) return '';
+        var out = '';
+        list.forEach(function (el) {
+            if (!el) return;
+            out += elementHtml(el, deck, opts);
+        });
+        return out;
+    }
+
+    function elementHandlesHtml() {
+        return '<span class="ppt-el-handle" data-handle="nw"></span><span class="ppt-el-handle" data-handle="ne"></span>' +
+            '<span class="ppt-el-handle" data-handle="sw"></span><span class="ppt-el-handle" data-handle="se"></span>' +
+            '<span class="ppt-el-handle" data-handle="rot"></span>';
     }
 
     function normalizeSlide(raw, index) {
@@ -757,6 +1244,13 @@
                 x.left.bullets = x.bullets.slice(0, half);
                 x.right.bullets = x.bullets.slice(half);
                 x.bullets = [];
+            }
+            x.elements = normalizeElements(raw.elements || raw.freeElements || []);
+            if (raw.customText && typeof raw.customText === 'object' && !Array.isArray(raw.customText)) {
+                Object.keys(raw.customText).forEach(function (k) {
+                    var v = raw.customText[k];
+                    if (typeof v === 'string') x.customText[String(k).slice(0, 40)] = v.slice(0, 1200);
+                });
             }
         }
         return x;
@@ -1237,7 +1731,8 @@
             (p.bold ? ' b="1"' : '') + (p.italic ? ' i="1"' : '') + (p.spc ? ' spc="' + xpx(p.spc) + '"' : '') + ' dirty="0"';
         var fill = p.color ? '<a:solidFill><a:srgbClr val="' + xhex(p.color) + '"/>' +
             (p.alpha != null ? '<a:alpha val="' + xpx(p.alpha) + '"/>' : '') + '</a:solidFill>' : '';
-        var fonts = '<a:latin typeface="' + PPTX_FONT + '"/><a:ea typeface="' + PPTX_FONT + '"/><a:cs typeface="' + PPTX_FONT + '"/>';
+        var face = p.font || PPTX_FONT;
+        var fonts = '<a:latin typeface="' + xesc(face) + '"/><a:ea typeface="' + xesc(face) + '"/><a:cs typeface="' + xesc(face) + '"/>';
         var lines = String(p.text == null ? '' : p.text).split(/\r?\n/);
         return lines.map(function (line) {
             return '<a:p><a:pPr' + attrs + '>' + pr + '</a:pPr>' +
@@ -1246,15 +1741,24 @@
         }).join('');
     }
 
+    function xRotAttr(rot) {
+        return rot ? ' rot="' + Math.round(rot * 60000) + '"' : '';
+    }
     function xTextBox(id, name, x, y, w, h, paras, opts) {
         var o = opts || {};
-        var body = ' wrap="' + (o.wrap || 'square') + '" lIns="0" tIns="0" rIns="0" bIns="0" anchor="' + (o.anchor || 't') + '"';
+        var pad = o.padEmu != null ? xpx(o.padEmu) : 0;
+        var body = ' wrap="' + (o.wrap || 'square') + '" lIns="' + pad + '" tIns="' + pad + '" rIns="' + pad + '" bIns="' + pad + '" anchor="' + (o.anchor || 't') + '"';
         body += o.autofit === false ? '/>' : '><a:normAutofit/></a:bodyPr>';
-        var fill = o.fill ? '<a:solidFill><a:srgbClr val="' + xhex(o.fill) + '"/></a:solidFill>' : '<a:noFill/>';
-        var line = o.line ? '<a:ln w="' + xpx(o.lineWidth || 12700) + '"><a:solidFill><a:srgbClr val="' + xhex(o.line) + '"/></a:solidFill></a:ln>' : '<a:ln><a:noFill/></a:ln>';
+        var fill = o.fill ? '<a:solidFill><a:srgbClr val="' + xhex(o.fill) + '"/>' +
+            (o.alpha != null ? '<a:alpha val="' + xpx(o.alpha) + '"/>' : '') + '</a:solidFill>' : '<a:noFill/>';
+        var line = o.line ? '<a:ln w="' + xpx(o.lineWidth || 12700) + '"><a:solidFill><a:srgbClr val="' + xhex(o.line) + '"/>' +
+            (o.lineAlpha != null ? '<a:alpha val="' + xpx(o.lineAlpha) + '"/>' : '') + '</a:solidFill></a:ln>' : '<a:ln><a:noFill/></a:ln>';
+        var geom = o.prst && o.prst !== 'rect'
+            ? '<a:prstGeom prst="' + o.prst + '"><a:avLst>' + (o.adj != null ? '<a:gd name="adj" fmla="val ' + xpx(o.adj) + '"/>' : '') + '</a:avLst></a:prstGeom>'
+            : '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>';
         return '<p:sp><p:nvSpPr><p:cNvPr id="' + id + '" name="' + xesc(name) + '"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>' +
-            '<p:spPr><a:xfrm><a:off x="' + xpx(x) + '" y="' + xpx(y) + '"/><a:ext cx="' + xpx(w) + '" cy="' + xpx(h) + '"/></a:xfrm>' +
-            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>' + fill + line + '</p:spPr>' +
+            '<p:spPr><a:xfrm' + xRotAttr(o.rot) + '><a:off x="' + xpx(x) + '" y="' + xpx(y) + '"/><a:ext cx="' + xpx(w) + '" cy="' + xpx(h) + '"/></a:xfrm>' +
+            geom + fill + line + '</p:spPr>' +
             '<p:txBody><a:bodyPr' + body + '<a:lstStyle/>' + paras + '</p:txBody></p:sp>';
     }
 
@@ -1268,11 +1772,105 @@
             (o.line ? '<a:solidFill><a:srgbClr val="' + xhex(o.line) + '"/>' + (o.lineAlpha != null ? '<a:alpha val="' + xpx(o.lineAlpha) + '"/>' : '') + '</a:solidFill>' : '<a:noFill/>') +
             '</a:ln>';
         return '<p:sp><p:nvSpPr><p:cNvPr id="' + id + '" name="' + xesc(name) + '"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>' +
-            '<p:spPr><a:xfrm><a:off x="' + xpx(x) + '" y="' + xpx(y) + '"/><a:ext cx="' + xpx(w) + '" cy="' + xpx(h) + '"/></a:xfrm>' +
+            '<p:spPr><a:xfrm' + xRotAttr(o.rot) + '><a:off x="' + xpx(x) + '" y="' + xpx(y) + '"/><a:ext cx="' + xpx(w) + '" cy="' + xpx(h) + '"/></a:xfrm>' +
             geom + fillXml + lineXml + '</p:spPr></p:sp>';
     }
 
-    function xSlideXml(deck, slide, index, total, th) {
+    function xPicXml(id, name, x, y, w, h, rot, rid) {
+        return '<p:pic><p:nvPicPr><p:cNvPr id="' + id + '" name="' + xesc(name) + '"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>' +
+            '<p:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>' +
+            '<p:spPr><a:xfrm' + xRotAttr(rot) + '><a:off x="' + xpx(x) + '" y="' + xpx(y) + '"/><a:ext cx="' + xpx(w) + '" cy="' + xpx(h) + '"/></a:xfrm>' +
+            '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
+    }
+    function xVideoXml(id, name, x, y, w, h, el, ctx, th) {
+        var vid = el.src && el.src.indexOf('idbvideo:') === 0 ? el.src.slice(9) : '';
+        var v = vid && ctx && ctx.videos ? ctx.videos[vid] : null;
+        if (v && v.bytes && ctx.addRel && ctx.shared) {
+            var ext = extForMime(v.mime || 'video/mp4');
+            if (ext === 'png' || ext === 'jpeg') ext = 'mp4';
+            var mediaTarget = ctx.shared.addMediaBytes(v.bytes, ext);
+            var videoRel = ctx.addRel('video', '../' + mediaTarget);
+            var mediaRel = ctx.addRel('media', '../' + mediaTarget);
+            var poster = el.poster || makeDefaultPoster();
+            var pinfo = poster && ctx.addImage ? ctx.addImage(poster) : null;
+            if (pinfo) {
+                return '<p:pic><p:nvPicPr><p:cNvPr id="' + id + '" name="' + xesc(name) + '"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr>' +
+                    '<p:nvPr><a:videoFile r:link="' + videoRel + '"/><p:extLst><p:ext uri="{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}">' +
+                    '<p14:media xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" r:embed="' + mediaRel + '"/></p:ext></p:extLst></p:nvPr></p:nvPicPr>' +
+                    '<p:blipFill><a:blip r:embed="' + pinfo.rid + '"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>' +
+                    '<p:spPr><a:xfrm' + xRotAttr(el.rot) + '><a:off x="' + xpx(x) + '" y="' + xpx(y) + '"/><a:ext cx="' + xpx(w) + '" cy="' + xpx(h) + '"/></a:xfrm>' +
+                    '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>';
+            }
+        }
+        if (el.poster && ctx && ctx.addImage) {
+            var p2 = ctx.addImage(el.poster);
+            if (p2) return xPicXml(id, 'Video poster', x, y, w, h, el.rot, p2.rid);
+        }
+        var label = t('▶ 视频', '▶ Video') + (el.src ? (' · ' + String(el.src).slice(0, 90)) : '');
+        return xTextBox(id, 'Video', x, y, w, h, [xPara({ text: label, size: 13, color: th.muted, align: 'ctr' })],
+            { anchor: 'ctr', rot: el.rot, fill: th.surface, line: th.line, lineWidth: 9525 });
+    }
+    function xElementXml(el, deck, th, next, ctx, opts) {
+        if (!el) return '';
+        var EMU = 9525;
+        var x = el.x * EMU, y = el.y * EMU, w = el.w * EMU, h = el.h * EMU;
+        var id = next();
+        var op = Math.round((el.opacity == null ? 1 : el.opacity) * 100000);
+        if (el.type === 'shape') {
+            var shape = el.shape || 'rect';
+            if (shape === 'line') {
+                return xShape(id, 'Line', x, y, w, h, resolveColor(el.fill || el.stroke, th, th.accent), { rot: el.rot, alpha: op });
+            }
+            var prstMap = { rect: 'rect', round: 'roundRect', ellipse: 'ellipse', triangle: 'triangle', diamond: 'diamond', arrow: 'rightArrow' };
+            var fill = resolveColor(el.fill, th, '');
+            var stroke = (el.strokeWidth > 0 && el.stroke) ? resolveColor(el.stroke, th, th.line) : '';
+            var minSide = Math.max(1, Math.min(el.w, el.h));
+            return xShape(id, 'Shape', x, y, w, h, fill || null, {
+                prst: prstMap[shape] || 'rect',
+                adj: shape === 'round' ? Math.round(Math.min(50000, (el.radius || 24) / minSide * 100000)) : null,
+                alpha: op, rot: el.rot,
+                line: stroke || null, lineWidth: Math.max(1, el.strokeWidth) * EMU, lineAlpha: op
+            });
+        }
+        if (el.type === 'text') {
+            var color = resolveColor(el.color, th, th.text);
+            var align = el.align === 'center' ? 'ctr' : el.align === 'right' ? 'r' : 'l';
+            var text = opts && opts.text != null ? opts.text : el.text;
+            var fontMap = { serif: 'SimSun', kai: 'KaiTi', mono: 'Consolas', enserif: 'Georgia', sans: 'Microsoft YaHei' };
+            var face = fontMap[el.font] || PPTX_FONT;
+            var paras = String(text || '').split(/\r?\n/).map(function (line) {
+                return xPara({
+                    text: line, size: el.size, color: color, bold: el.bold, italic: el.italic, align: align,
+                    alpha: op, lineSpacing: Math.round((el.lineHeight || 1.35) * 100),
+                    spc: Math.round((el.letterSpacing || 0) * 100), font: face
+                });
+            }).join('');
+            var bg = el.bg ? resolveColor(el.bg, th, '') : '';
+            var border = (el.borderWidth > 0 && el.border) ? resolveColor(el.border, th, th.line) : '';
+            var anchor = el.valign === 'middle' ? 'ctr' : el.valign === 'bottom' ? 'b' : 't';
+            var minSide2 = Math.max(1, Math.min(el.w, el.h));
+            return xTextBox(id, 'Text', x, y, w, h, paras, {
+                rot: el.rot, anchor: anchor,
+                fill: bg || null, alpha: op,
+                line: border || null, lineWidth: Math.max(1, el.borderWidth) * EMU, lineAlpha: op,
+                padEmu: (el.padding || 0) * EMU,
+                prst: el.radius ? 'roundRect' : 'rect',
+                adj: el.radius ? Math.round(Math.min(50000, el.radius / minSide2 * 100000)) : null
+            });
+        }
+        if (el.type === 'image') {
+            if (!el.src) return '';
+            var info = ctx && ctx.addImage ? ctx.addImage(el.src) : null;
+            if (!info) return '';
+            return xPicXml(id, 'Image', x, y, w, h, el.rot, info.rid);
+        }
+        if (el.type === 'video') {
+            return xVideoXml(id, 'Video', x, y, w, h, el, ctx, th);
+        }
+        return '';
+    }
+
+    function xSlideXml(deck, slide, index, total, th, ctx) {
         var shapes = [];
         var id = 2;
         function next() { return id++; }
@@ -1397,6 +1995,10 @@
         } else if (layout === '__custom' && customSpec) {
             /* 自定义排版：按样式里的坐标 / 字号 / 颜色逐个放文本框，导出的 PPTX 也保持这套版式 */
             shapes.push(bg(customSpec.bg === 'surface' ? th.surface : th.bg));
+            if (customSpec.bgImage && ctx && ctx.addImage) {
+                var bgi = ctx.addImage(customSpec.bgImage);
+                if (bgi) shapes.push(xPicXml(next(), 'BgImage', 0, 0, 12192000, 6858000, 0, bgi.rid));
+            }
             var ccomps = customSpec.comps || {};
             var alMap = { left: 'l', center: 'ctr', right: 'r' };
             var EMU = 9525;
@@ -1449,6 +2051,13 @@
                 if (!paras || !text) return;
                 shapes.push(xTextBox(next(), def.key, X, Y, W, xpx(H * EMU), paras));
             });
+            /* 样式里自由添加的组件（文本 / 图片 / 视频 / 形状） */
+            (customSpec.extras || []).forEach(function (ex) {
+                var ov = null;
+                if (ex.type === 'text' && slide.customText && typeof slide.customText[ex.id] === 'string') ov = slide.customText[ex.id];
+                var sx = xElementXml(ex, deck, th, next, ctx, { text: ov });
+                if (sx) shapes.push(sx);
+            });
         } else {
             shapes.push(bg(th.bg));
             shapes.push(xTextBox(next(), 'Kicker', 820000, 520000, 8000000, 300000, [xPara({ text: kicker, size: 10, color: th.muted, alpha: 75000 })]));
@@ -1463,12 +2072,18 @@
             footer(true);
         }
 
+        /* 每页自由元素（文本 / 图片 / 视频 / 形状） */
+        (slide.elements || []).forEach(function (el) {
+            var sx = xElementXml(el, deck, th, next, ctx, null);
+            if (sx) shapes.push(sx);
+        });
+
         var all = shapes.join('');
         var bgMatch = all.match(/<p:bg>[\s\S]*?<\/p:bg>/);
         var bgXml = bgMatch ? bgMatch[0] : '';
         var body = all.replace(bgXml, '');
         return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-            '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
+            '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">' +
             '<p:cSld>' + bgXml + '<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>' +
             '<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>' +
             body + '</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>';
@@ -1571,10 +2186,15 @@
         for (var i = 0; i < n; i++) r += '<Relationship Id="rId' + (i + 3) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="slides/slide' + (i + 1) + '.xml"/>';
         return r + '</Relationships>';
     }
-    function xContentTypesXml(n, hasNotes) {
+    function xContentTypesXml(n, hasNotes, exts) {
+        var mimeMap = { png: 'image/png', jpeg: 'image/jpeg', jpg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime' };
+        var extraDefaults = '';
+        Object.keys(exts || {}).forEach(function (ext) {
+            if (mimeMap[ext]) extraDefaults += '<Default Extension="' + ext + '" ContentType="' + mimeMap[ext] + '"/>';
+        });
         var s = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
             '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
-            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+            '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' + extraDefaults +
             '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
             '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>' +
             '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>' +
@@ -1667,12 +2287,60 @@
         return out;
     }
 
-    function buildPptx(deck) {
+    function buildPptx(deck, mediaCtx) {
         var slides = deck.slides || [];
         var th = paletteOf(deck);
         var hasNotes = slides.some(function (s) { return s.notes && String(s.notes).trim(); });
+        var shared = {
+            media: [], exts: {}, imageMap: {}, mediaSeq: 0,
+            addMediaBytes: function (bytes, ext) {
+                this.mediaSeq++;
+                var file = 'media/media' + this.mediaSeq + '.' + ext;
+                this.media.push({ name: 'ppt/' + file, data: bytes });
+                this.exts[ext] = 1;
+                return file;
+            }
+        };
+        var slideEntries = [];
+        slides.forEach(function (slide, i) {
+            var notes = !!(slide.notes && String(slide.notes).trim());
+            var sctx = {
+                shared: shared,
+                videos: (mediaCtx && mediaCtx.videos) || {},
+                relSeq: 3,
+                rels: [],
+                addRel: function (kind, target) {
+                    var rid = 'rId' + (this.relSeq++);
+                    var typeMap = {
+                        image: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/image',
+                        video: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/video',
+                        media: 'http://schemas.microsoft.com/office/2007/relationships/media'
+                    };
+                    this.rels.push({ id: rid, type: typeMap[kind] || typeMap.image, target: target });
+                    return rid;
+                },
+                addImage: function (dataUrl) {
+                    if (!dataUrl) return null;
+                    if (shared.imageMap[dataUrl]) {
+                        var info = shared.imageMap[dataUrl];
+                        var rid0 = this.addRel('image', '../' + info.file);
+                        return { rid: rid0, target: info.file };
+                    }
+                    var d = dataUrlToBytes(dataUrl);
+                    if (!d || !d.bytes.length) return null;
+                    var ext = extForMime(d.mime);
+                    var file = shared.addMediaBytes(d.bytes, ext);
+                    shared.imageMap[dataUrl] = { file: file };
+                    var rid = this.addRel('image', '../' + file);
+                    return { rid: rid, target: file };
+                }
+            };
+            var xml = xSlideXml(deck, slide, i, slides.length, th, sctx);
+            slideEntries.push({ xml: xml, rels: sctx.rels, notes: notes });
+        });
+
         var files = [];
-        files.push({ name: '[Content_Types].xml', data: xContentTypesXml(slides.length, hasNotes) });
+        files.push({ name: '[Content_Types].xml', data: xContentTypesXml(slides.length, hasNotes, shared.exts) });
         files.push({
             name: '_rels/.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="ppt/presentation.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>'
         });
@@ -1694,20 +2362,25 @@
                 name: 'ppt/notesMasters/_rels/notesMaster1.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="../theme/theme1.xml"/></Relationships>'
             });
         }
-        slides.forEach(function (slide, i) {
-            var notes = !!(slide.notes && String(slide.notes).trim());
-            files.push({ name: 'ppt/slides/slide' + (i + 1) + '.xml', data: xSlideXml(deck, slide, i, slides.length, th) });
-            files.push({
-                name: 'ppt/slides/_rels/slide' + (i + 1) + '.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>' +
-                    (notes ? '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide' + (i + 1) + '.xml"/>' : '') + '</Relationships>'
+        slideEntries.forEach(function (entry, i) {
+            files.push({ name: 'ppt/slides/slide' + (i + 1) + '.xml', data: entry.xml });
+            var relsXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+                '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>' +
+                (entry.notes ? '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide' + (i + 1) + '.xml"/>' : '');
+            entry.rels.forEach(function (r) {
+                relsXml += '<Relationship Id="' + r.id + '" Type="' + r.type + '" Target="' + xesc(r.target) + '"/>';
             });
-            if (notes) {
-                files.push({ name: 'ppt/notesSlides/notesSlide' + (i + 1) + '.xml', data: xNotesSlideXml(slide.notes, i + 1) });
+            relsXml += '</Relationships>';
+            files.push({ name: 'ppt/slides/_rels/slide' + (i + 1) + '.xml.rels', data: relsXml });
+            if (entry.notes) {
+                var slideObj = slides[i];
+                files.push({ name: 'ppt/notesSlides/notesSlide' + (i + 1) + '.xml', data: xNotesSlideXml(slideObj.notes, i + 1) });
                 files.push({
                     name: 'ppt/notesSlides/_rels/notesSlide' + (i + 1) + '.xml.rels', data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster" Target="../notesMasters/notesMaster1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide" Target="../slides/slide' + (i + 1) + '.xml"/></Relationships>'
                 });
             }
         });
+        shared.media.forEach(function (f) { files.push(f); });
         return zipStore(files);
     }
 
@@ -1792,7 +2465,24 @@
         '.ppt-slide.is-editable [contenteditable="true"]:hover{outline:1px dashed rgba(128,128,128,.45);outline-offset:6px}',
         '.ppt-slide.is-editable [contenteditable="true"]:focus{outline:2px dashed var(--p-accent);outline-offset:6px}',
         '.ppt-slide.is-editable .ppt-bullets>div:empty::after{content:attr(data-ph);color:var(--p-muted);opacity:.45;font-weight:400}',
-        '.ppt-slide.is-editable [data-edit="title"]:empty::before{content:attr(data-ph);opacity:.35;font-weight:400}'
+        '.ppt-slide.is-editable [data-edit="title"]:empty::before{content:attr(data-ph);opacity:.35;font-weight:400}',
+        /* 自由元素 */
+        '.ppt-slide.ppt-custom-surface{background:var(--p-surface)}',
+        '.ppt-slide .ppt-el{position:absolute;box-sizing:border-box;line-height:1.35}',
+        '.ppt-slide .ppt-el-text-inner{min-height:1em}',
+        '.ppt-slide .ppt-el-img{display:block}',
+        '.ppt-slide .ppt-el-video video{width:100%;height:100%;display:block;object-fit:contain;background:#000}',
+        '.ppt-slide .ppt-el-video iframe{width:100%;height:100%;border:0;display:block}',
+        '.ppt-slide .ppt-el-shape-inner{width:100%;height:100%;box-sizing:border-box}',
+        '.ppt-shape-triangle{clip-path:polygon(50% 0,100% 100%,0 100%)}',
+        '.ppt-shape-diamond{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}',
+        '.ppt-shape-arrow{clip-path:polygon(0 25%,60% 25%,60% 0,100% 50%,60% 100%,60% 75%,0 75%)}',
+        '.ppt-slide .ppt-el-ph{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;height:100%;min-height:40px;background:rgba(127,127,127,.12);border:1px dashed rgba(127,127,127,.5);border-radius:6px;color:#9aa0b0;font-size:13px;text-align:center;padding:6px}',
+        '.ppt-bgimg{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;pointer-events:none;user-select:none}',
+        '.ppt-slide.is-editable .ppt-el-text-inner:empty::before{content:attr(data-ph);opacity:.4;font-weight:400}',
+        '.ppt-slide.is-editable .ppt-el{cursor:move;touch-action:none}',
+        '.ppt-slide.is-editable .ppt-el.is-locked{cursor:default}',
+        '.ppt-slide.is-editable .ppt-el-text-inner[contenteditable="true"]{cursor:text;user-select:text}'
     ].join('');
 
     var EXPORT_CSS = [
@@ -1815,7 +2505,7 @@
         var th = paletteOf(deck);
         var slides = deck.slides.map(function (s, i) {
             return '<section class="slide' + (i === 0 ? ' active' : '') + '" data-i="' + i + '">' +
-                slideFrame(s, deck, { editable: false, preview: true }) + '</section>';
+                slideFrame(s, deck, { editable: false, preview: true, present: true }) + '</section>';
         }).join('');
         var title = esc(deck.title || t('演示文稿', 'Presentation'));
         var hint = t('← → 翻页 · F 全屏 · P 打印 / 存 PDF', '← → navigate · F fullscreen · P print / PDF');
@@ -1862,6 +2552,7 @@
         }
         var vars = paletteVars(th);
         var body = '';
+        var extraCls = '';
 
         if (layout === 'cover') {
             body = '<div class="ppt-cover-bar"></div><div class="ppt-ring r1"></div><div class="ppt-ring r2"></div>' +
@@ -1929,10 +2620,9 @@
                 }).join('') + '</div>' + foot(true);
         } else if (isCustomLayoutId(layout) && customLayoutSpec(layout, deck)) {
             var customSpec = customLayoutSpec(layout, deck);
-            body = customSlideBody(customSpec, slide, deck, editable, idx, total);
-            if (customSpec.bg === 'surface') {
-                return '<div class="ppt-slide ppt-layout-custom ppt-custom-surface' + (editable ? ' is-editable' : '') + (opts.className ? ' ' + opts.className : '') + '" data-layout="' + layout + '" style="' + vars + '">' + body + '</div>';
-            }
+            body = (customSpec.bgImage ? '<img class="ppt-bgimg" src="' + xesc(customSpec.bgImage) + '" alt="" draggable="false">' : '') +
+                customSlideBody(customSpec, slide, deck, editable, idx, total, opts);
+            if (customSpec.bg === 'surface') extraCls += ' ppt-custom-surface';
         } else {
             var items = slide.bullets || [];
             var bs = items.length >= 6 ? 20 : items.length === 5 ? 22 : items.length === 4 ? 25 : 27;
@@ -1944,7 +2634,26 @@
                 '<div class="ppt-rule"></div>' + bullets('bullets', items, '', 'font-size:' + Math.max(18, bs) + 'px') + foot(true);
         }
 
-        return '<div class="ppt-slide ppt-layout-' + layout + (editable ? ' is-editable' : '') + (opts.className ? ' ' + opts.className : '') + '" data-layout="' + layout + '" style="' + vars + '">' + body + '</div>';
+        /* 自由元素叠在版式最上层；选中时带缩放手柄（编辑态） */
+        var slideEls = slide.elements || [];
+        var elsHtml = '';
+        if (slideEls.length) {
+            elsHtml = slideEls.map(function (el) {
+                var selected = !!opts.selectedEl && opts.selectedEl === el.id;
+                var html = elementHtml(el, deck, {
+                    editable: editable,
+                    slideEl: true,
+                    selected: selected,
+                    editing: !!opts.editingEl && opts.editingEl === el.id,
+                    present: !!opts.present
+                });
+                if (selected && editable) {
+                    html = html.replace(/<\/div>$/, elementHandlesHtml() + '</div>');
+                }
+                return html;
+            }).join('');
+        }
+        return '<div class="ppt-slide ppt-layout-' + layout + extraCls + (editable ? ' is-editable' : '') + (opts.className ? ' ' + opts.className : '') + '" data-layout="' + layout + '" style="' + vars + '">' + body + elsHtml + '</div>';
     }
 
     /* ================= 界面样式 ================= */
@@ -2036,7 +2745,8 @@
         '.ppt-left-note{font-size:10.5px;line-height:1.6;color:#666c7c;padding:2px 4px 0;margin:0}',
         /* 中间画布 */
         '.ppt-main{flex:1;min-width:0;display:flex;flex-direction:column;background:radial-gradient(circle at 50% 0%,#1a1d27 0,#0b0d12 55%)}',
-        '.ppt-canvas-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:22px;overflow:auto}',
+        '.ppt-canvas-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:22px;overflow:auto;transition:padding .18s ease}',
+        '.ppt-main.has-inspector .ppt-canvas-wrap{padding-right:294px}',
         '.ppt-canvas{position:relative;flex:none;background:#000;border-radius:10px;box-shadow:0 18px 60px rgba(0,0,0,.55)}',
         '.ppt-canvas>.ppt-slide{position:absolute;left:0;top:0;transform-origin:top left;border-radius:10px}',
         '.ppt-toolbar{flex:none;min-height:52px;display:flex;align-items:center;gap:10px;padding:6px 14px;background:#12141b;border-top:1px solid #242835;flex-wrap:wrap}',
@@ -2085,6 +2795,8 @@
         '.ppt-select{min-width:82px}',
         '.ppt-canvas-wrap{padding:10px}',
         '.ppt-present-hint{display:none}',
+        '.ppt-main.has-inspector .ppt-canvas-wrap{padding-right:10px}',
+        '.ppt-inspector{right:8px;top:52px;bottom:60px;width:min(260px,72vw)}',
         '}',
         /* 浅色主题 */
         'body.light-theme .ppt-stage{background:#f2f0ea;color:#24262d}',
@@ -2147,6 +2859,8 @@
         '.ppt-lm-hot.active b{display:block}',
         '.ppt-lm-handle{position:absolute;right:-6px;bottom:-6px;width:12px;height:12px;border-radius:3px;background:#e6c78a;border:2px solid #14161e;cursor:nwse-resize;display:none}',
         '.ppt-lm-hot.active .ppt-lm-handle{display:block}',
+        '.ppt-lm-rot{position:absolute;left:50%;top:-22px;margin-left:-6px;width:12px;height:12px;border-radius:50%;background:#e6c78a;border:2px solid #14161e;cursor:grab;display:none}',
+        '.ppt-lm-hot.active .ppt-lm-rot{display:block}',
         '.ppt-lm-props{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}',
         '.ppt-lm-props label{display:flex;flex-direction:column;gap:3px;font-size:10.5px;color:#8f95a6}',
         '.ppt-lm-props input,.ppt-lm-props select{width:78px;height:30px;padding:4px 6px;border:1px solid #333949;border-radius:7px;background:#0f1219;color:#e8e9ef;font-size:12px;outline:none;font-family:inherit}',
@@ -2163,7 +2877,67 @@
         'body.light-theme .ppt-lm-side{border-color:#e2ddd1}',
         'body.light-theme .ppt-lm-props input,body.light-theme .ppt-lm-props select{background:#fff;border-color:#d8d2c5;color:#24262d}',
         'body.light-theme .ppt-lm-comp button{background:#fff;border-color:#e2ddd1;color:#6f7464}',
-        'body.light-theme .ppt-lm-comp button.on{border-color:#d9b46a;background:#fbf3e2;color:#6b5220}'
+        'body.light-theme .ppt-lm-comp button.on{border-color:#d9b46a;background:#fbf3e2;color:#6b5220}',
+        /* 自由元素工具条 / 检查器 / 对话框 */
+        '.ppt-insertbar{flex:none;display:flex;align-items:center;gap:6px;padding:7px 14px;background:#12141b;border-bottom:1px solid #242835;flex-wrap:wrap;z-index:4}',
+        '.ppt-ins-btn{height:30px;padding:0 10px;border-radius:7px;border:1px solid #363c4c;background:#1d212c;color:#d9dce6;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;font-family:inherit;white-space:nowrap;transition:.15s}',
+        '.ppt-ins-btn:hover{border-color:#e6c78a;color:#fff}',
+        '.ppt-ins-btn i{font-size:14px;color:#e6c78a}',
+        '.ppt-ins-btn.ai{background:linear-gradient(135deg,#2a2519,#1d212c);border-color:#6b5a2e;color:#f2e6c9}',
+        '.ppt-ins-hint{font-size:11px;color:#7f8494;margin-left:4px}',
+        '.ppt-main{position:relative}',
+        '.ppt-canvas .ppt-el.is-sel{outline:calc(2px * var(--ppt-inv,1)) solid #e6c78a;outline-offset:0;z-index:4}',
+        '.ppt-el-handle{position:absolute;width:calc(10px * var(--ppt-inv,1));height:calc(10px * var(--ppt-inv,1));background:#e6c78a;border:1px solid #14161e;border-radius:2px;z-index:6;display:block}',
+        '.ppt-el-handle[data-handle="nw"]{left:calc(-5px * var(--ppt-inv,1));top:calc(-5px * var(--ppt-inv,1));cursor:nwse-resize}',
+        '.ppt-el-handle[data-handle="ne"]{right:calc(-5px * var(--ppt-inv,1));top:calc(-5px * var(--ppt-inv,1));cursor:nesw-resize}',
+        '.ppt-el-handle[data-handle="sw"]{left:calc(-5px * var(--ppt-inv,1));bottom:calc(-5px * var(--ppt-inv,1));cursor:nesw-resize}',
+        '.ppt-el-handle[data-handle="se"]{right:calc(-5px * var(--ppt-inv,1));bottom:calc(-5px * var(--ppt-inv,1));cursor:nwse-resize}',
+        '.ppt-el-handle[data-handle="rot"]{left:50%;top:calc(-26px * var(--ppt-inv,1));margin-left:calc(-5px * var(--ppt-inv,1));border-radius:50%;cursor:grab}',
+        '.ppt-lm-stage .ppt-el{pointer-events:none}',
+        '.ppt-inspector{position:absolute;right:12px;top:56px;bottom:66px;width:274px;z-index:7;background:rgba(23,26,35,.97);border:1px solid #303544;border-radius:12px;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.55)}',
+        '.ppt-inspector[hidden]{display:none}',
+        '.ppt-insp-head{display:flex;align-items:center;gap:6px;padding:9px 11px;border-bottom:1px solid #282d3a;font-size:12.5px;font-weight:700;color:#e8e9ef}',
+        '.ppt-insp-head i{color:#e6c78a}',
+        '.ppt-insp-head button{margin-left:auto;width:24px;height:24px;border:0;border-radius:6px;background:transparent;color:#9aa0b0;cursor:pointer;font-size:16px;line-height:1}',
+        '.ppt-insp-head button:hover{background:#232735;color:#fff}',
+        '.ppt-insp-body{padding:10px 11px 14px;overflow:auto;display:flex;flex-direction:column;gap:8px}',
+        '.ppt-insp-sec{font-size:10.5px;color:#7f8494;font-weight:600;letter-spacing:.3px;margin-top:4px}',
+        '.ppt-insp-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}',
+        '.ppt-insp-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}',
+        '.ppt-insp-field{display:flex;flex-direction:column;gap:3px;font-size:10.5px;color:#8f95a6;min-width:0}',
+        '.ppt-insp-field input[type=number],.ppt-insp-field input[type=text],.ppt-insp-field select,.ppt-insp-field textarea{width:100%;height:29px;padding:4px 6px;border:1px solid #333949;border-radius:7px;background:#0f1219;color:#e8e9ef;font-size:12px;outline:none;font-family:inherit}',
+        '.ppt-insp-field textarea{height:64px;resize:vertical;line-height:1.45}',
+        '.ppt-insp-field input[type=color]{width:100%;height:29px;padding:0;border:1px solid #333949;border-radius:7px;background:#0f1219;cursor:pointer}',
+        '.ppt-insp-color{display:flex;gap:4px;align-items:center}',
+        '.ppt-insp-color select{flex:1;min-width:0}',
+        '.ppt-insp-color input[type=color]{width:34px;flex:none}',
+        '.ppt-insp-checks{display:flex;flex-wrap:wrap;gap:8px;align-items:center}',
+        '.ppt-insp-checks label{display:flex;align-items:center;gap:4px;font-size:11.5px;color:#c8ccd6}',
+        '.ppt-insp-acts{display:flex;flex-wrap:wrap;gap:5px}',
+        '.ppt-insp-acts button{height:27px;padding:0 8px;border:1px solid #363c4c;border-radius:7px;background:#1d212c;color:#cfd3dd;font-size:11px;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:4px}',
+        '.ppt-insp-acts button:hover{border-color:#e6c78a;color:#fff}',
+        '.ppt-insp-acts button.danger{color:#ff9b9b}',
+        '.ppt-insp-empty{font-size:11.5px;line-height:1.7;color:#8f95a6}',
+        '.ppt-lm-addrow{display:flex;flex-wrap:wrap;gap:5px;align-items:center}',
+        '.ppt-lm-addrow span{font-size:10.5px;color:#8f95a6;margin-right:2px}',
+        '.ppt-lm-addrow button{height:26px;padding:0 8px;border:1px dashed #4a5163;border-radius:7px;background:transparent;color:#cfd3dd;font-size:11px;cursor:pointer;font-family:inherit;display:inline-flex;align-items:center;gap:4px}',
+        '.ppt-lm-addrow button:hover{border-color:#e6c78a;color:#fff}',
+        '.ppt-lm-extra{display:inline-flex;align-items:center;gap:4px}',
+        '.ppt-dialog-row{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:#9aa0b0;margin-bottom:9px}',
+        '.ppt-dialog-row input[type=text],.ppt-dialog-row input[type=password],.ppt-dialog-row input[type=url],.ppt-dialog-row select,.ppt-dialog-row textarea{width:100%;background:#0f1219;border:1px solid #333949;border-radius:8px;color:#e8e9ef;font-size:13px;padding:8px 9px;outline:none;font-family:inherit}',
+        '.ppt-dialog-row textarea{min-height:70px;resize:vertical;line-height:1.5}',
+        '.ppt-dialog-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}',
+        '.ppt-dialog-note{font-size:11.5px;line-height:1.65;color:#8f95a6;margin:4px 0 0}',
+        '.ppt-dialog-note a{color:#e6c78a}',
+        '.ppt-file-drop{border:1px dashed #4a5163;border-radius:9px;padding:14px;text-align:center;color:#9aa0b0;font-size:12px;cursor:pointer;background:#12141b}',
+        '.ppt-file-drop:hover{border-color:#e6c78a;color:#e8e9ef}',
+        'body.light-theme .ppt-insertbar{background:#fbfaf7;border-color:#ddd8cb}',
+        'body.light-theme .ppt-ins-btn,body.light-theme .ppt-insp-acts button{background:#fff;border-color:#d5cfc2;color:#3a3d46}',
+        'body.light-theme .ppt-ins-hint{color:#7a7f6f}',
+        'body.light-theme .ppt-inspector{background:#fff;border-color:#ded8ca}',
+        'body.light-theme .ppt-insp-head{color:#24262d;border-color:#eee8dc}',
+        'body.light-theme .ppt-insp-field input,body.light-theme .ppt-insp-field select,body.light-theme .ppt-insp-field textarea,body.light-theme .ppt-dialog-row input,body.light-theme .ppt-dialog-row select,body.light-theme .ppt-dialog-row textarea{background:#fff;border-color:#d8d2c5;color:#24262d}',
+        'body.light-theme .ppt-insp-field,body.light-theme .ppt-insp-sec,body.light-theme .ppt-dialog-row{color:#6f7464}'
     ].join('');
 
     /* ================= 实验室入口 ================= */
@@ -2171,14 +2945,16 @@
     function panelInner() {
         return '<h3><i class="ri-slideshow-2-line" style="color:#e6c78a;margin-right:6px"></i>' + t('PPT 工坊', 'PPT Studio') + '</h3>' +
             '<p class="ppt-panel-lead">' + t(
-                '把一句主题变成整套幻灯片：AI 先搭结构，再逐页写要点；你只负责改字、换配色，最后一键导出真正的 .pptx。',
-                'Turn one topic into a full deck: AI drafts the structure and fills each slide, you edit the words and colours, then export a real .pptx.'
+                '把一句主题变成整套幻灯片：AI 先搭结构，再逐页写要点；还能在任意一页自由加文本、图片、视频、形状，自己拖位置、调样式，最后一键导出真正的 .pptx。',
+                'Turn one topic into a full deck: AI drafts the structure and fills each slide; add text, images, videos and shapes anywhere, style them freely, then export a real .pptx.'
             ) + '</p>' +
             '<ul class="ppt-panel-points">' +
-            '<li><i class="ri-checkbox-circle-line"></i>' + t('导出真正的 PPTX：PowerPoint / WPS / 金山文档都能打开，演讲备注一起带走', 'Real PPTX that opens in PowerPoint, WPS and Kingsoft Docs, speaker notes included') + '</li>' +
+            '<li><i class="ri-checkbox-circle-line"></i>' + t('导出真正的 PPTX：PowerPoint / WPS / 金山文档都能打开，图片与上传的视频一起打包，演讲备注也带走', 'Real PPTX that opens in PowerPoint, WPS and Kingsoft Docs, with images and uploaded videos embedded and speaker notes included') + '</li>' +
+            '<li><i class="ri-checkbox-circle-line"></i>' + t('自由画布：文本、标题、图片、视频、形状、线条随便加，拖动、缩放、旋转、改层级，双击就能改字', 'Free canvas: add text, headings, images, videos, shapes and lines; drag, resize, rotate, reorder, and double-click to edit') + '</li>' +
             '<li><i class="ri-checkbox-circle-line"></i>' + t('封面、章节、要点、双栏、引言、结尾六种版式，改字像改文档一样直接', 'Six layouts: cover, section, bullets, two columns, quote and end; click any text to edit') + '</li>' +
             '<li><i class="ri-checkbox-circle-line"></i>' + t('不调用 AI 也能排：把笔记、提纲或 Markdown 粘进来，直接分页', 'No AI needed: paste notes, an outline or Markdown and typeset it instantly') + '</li>' +
-            '<li><i class="ri-checkbox-circle-line"></i>' + t('自定义排版样式：拖动组件定义自己的版式，新建页面时直接选用，还能导出 JSON 分享', 'Custom layouts: drag components to build your own layout, pick it for new slides, and share it as JSON') + '</li>' +
+            '<li><i class="ri-checkbox-circle-line"></i>' + t('自定义排版样式：除了标题要点，还能往样式里加自由文本、图片、视频、形状和背景图，还能导出 JSON 分享', 'Custom layouts: beyond title and bullets, add free text, images, videos, shapes and a background image, and share it as JSON') + '</li>' +
+            '<li><i class="ri-checkbox-circle-line"></i>' + t('AI 配图：填自己的 API Key，在页面里直接生成并插入插图', 'AI images: use your own API key to generate and insert illustrations right on the slide') + '</li>' +
             '<li><i class="ri-checkbox-circle-line"></i>' + t('纯本机：草稿、文稿库和导出都在浏览器里完成，不上传文件', 'All local: drafts, library and export stay in your browser') + '</li>' +
             '</ul>' +
             '<div class="ppt-panel-actions">' +
@@ -2230,7 +3006,7 @@
     /* ================= 工作台 ================= */
 
     var stage = null;
-    var state = { deck: null, index: 0, busy: false, notesOpen: false, libOpen: false, paletteMode: 'manual', paletteBusy: false };
+    var state = { deck: null, index: 0, busy: false, notesOpen: false, libOpen: false, paletteMode: 'manual', paletteBusy: false, selectedEl: null, editingEl: null, editingCustom: null, canvasScale: 1 };
     var listTimer = null;
     var resizeTimer = null;
 
@@ -2323,6 +3099,16 @@
             '<p class="ppt-left-note">' + t('草稿自动保存在本机；换设备请先在「文件」里导出 JSON。', 'Drafts autosave on this device. Export JSON before switching devices.') + '</p>' +
             '</aside>' +
             '<main class="ppt-main">' +
+            '<div class="ppt-insertbar" id="ppt-insertbar">' +
+            '<button type="button" class="ppt-ins-btn" data-insert="text"><i class="ri-text"></i>' + t('文本', 'Text') + '</button>' +
+            '<button type="button" class="ppt-ins-btn" data-insert="title"><i class="ri-heading"></i>' + t('标题', 'Heading') + '</button>' +
+            '<button type="button" class="ppt-ins-btn" data-insert="image"><i class="ri-image-add-line"></i>' + t('图片', 'Image') + '</button>' +
+            '<button type="button" class="ppt-ins-btn" data-insert="video"><i class="ri-video-add-line"></i>' + t('视频', 'Video') + '</button>' +
+            '<button type="button" class="ppt-ins-btn" data-insert="shape"><i class="ri-shape-line"></i>' + t('形状', 'Shape') + '</button>' +
+            '<button type="button" class="ppt-ins-btn" data-insert="line"><i class="ri-subtract-line"></i>' + t('线条', 'Line') + '</button>' +
+            '<button type="button" class="ppt-ins-btn ai" data-insert="ai"><i class="ri-magic-line"></i>' + t('AI 配图', 'AI image') + '</button>' +
+            '<span class="ppt-ins-hint">' + t('元素可拖动、缩放、旋转；双击文字直接改', 'Drag, resize, rotate; double-click text to edit') + '</span>' +
+            '</div>' +
             '<div class="ppt-canvas-wrap" id="ppt-canvas-wrap"><div class="ppt-canvas" id="ppt-canvas"></div></div>' +
             '<div class="ppt-toolbar">' +
             '<div class="ppt-nav"><button type="button" class="ppt-icon" id="ppt-prev" title="' + t('上一页', 'Previous') + '"><i class="ri-arrow-left-s-line"></i></button>' +
@@ -2338,6 +3124,7 @@
             '<button type="button" class="ppt-btn ghost" id="ppt-present-btn"><i class="ri-play-circle-line"></i>' + t('放映', 'Present') + '</button></div>' +
             '</div>' +
             '<div class="ppt-notes-bar" id="ppt-notes-bar" hidden><label>' + t('演讲者备注 · 会写进 PPTX 的备注栏', 'Speaker notes · written into the PPTX notes pane') + '</label><textarea id="ppt-notes" class="ppt-textarea"></textarea></div>' +
+            '<aside class="ppt-inspector" id="ppt-inspector" hidden></aside>' +
             '</main></div>';
     }
 
@@ -2365,6 +3152,7 @@
         var prefs = loadPrefs();
         state.paletteMode = prefs.paletteMode;
         renderAll();
+        preloadDeckMedia(deck).then(function () { if (stage && state.deck === deck) { renderCanvas(); renderList(); } });
         var countEl = $('#ppt-count'), audEl = $('#ppt-audience'), styleEl = $('#ppt-style'), langEl = $('#ppt-lang');
         var layoutModeEl = $('#ppt-layout-mode');
         if (countEl) countEl.value = prefs.count;
@@ -2524,9 +3312,14 @@
         var deck = state.deck;
         state.index = clamp(state.index, 0, deck.slides.length - 1);
         var s = deck.slides[state.index];
-        wrap.innerHTML = slideFrame(s, deck, { editable: true, index: state.index, total: deck.slides.length });
+        if (state.selectedEl && !(s.elements || []).some(function (e) { return e.id === state.selectedEl; })) state.selectedEl = null;
+        wrap.innerHTML = slideFrame(s, deck, {
+            editable: true, index: state.index, total: deck.slides.length,
+            selectedEl: state.selectedEl, editingEl: state.editingEl, editingCustom: state.editingCustom
+        });
         fitCanvas();
         bindCanvasEditing();
+        syncInspector();
         var pos = $('#ppt-pos');
         if (pos) pos.textContent = (state.index + 1) + ' / ' + deck.slides.length;
         var layoutSel = $('#ppt-layout');
@@ -2569,6 +3362,705 @@
         return builtin + extra;
     }
 
+    /* ================= 自由元素：编辑、检查器、插入 ================= */
+
+    function selectedSlide() {
+        if (!state.deck) return null;
+        return state.deck.slides[state.index] || null;
+    }
+    function selectedElement() {
+        var s = selectedSlide();
+        if (!s || !state.selectedEl) return null;
+        var list = s.elements || [];
+        for (var i = 0; i < list.length; i++) if (list[i].id === state.selectedEl) return list[i];
+        return null;
+    }
+    function applyElNodeStyle(node, el) {
+        if (!node) return;
+        node.style.left = el.x + 'px';
+        node.style.top = el.y + 'px';
+        node.style.width = el.w + 'px';
+        node.style.height = el.h + 'px';
+        node.style.opacity = el.opacity;
+        node.style.transform = el.rot ? ('rotate(' + el.rot + 'deg)') : '';
+        node.classList.toggle('is-locked', !!el.locked);
+    }
+
+    var COLOR_TOKEN_LABELS = {
+        text: ['正文', 'Text'], muted: ['次要', 'Muted'], accent: ['强调', 'Accent'],
+        accent2: ['强调 2', 'Accent 2'], surface: ['卡片底', 'Surface'], bg: ['页面底', 'Background'], line: ['线条', 'Line']
+    };
+    function tokenLabel(k) {
+        var x = COLOR_TOKEN_LABELS[k];
+        return x ? t(x[0], x[1]) : k;
+    }
+    function elColorFieldHtml(label, prop, val, th, allowEmpty) {
+        var custom = !!val && !isColorToken(val);
+        var html = '<label class="ppt-insp-field">' + esc(label) + '<div class="ppt-insp-color"><select data-eprop="' + prop + '">';
+        if (allowEmpty) html += '<option value=""' + (!val ? ' selected' : '') + '>' + t('无', 'None') + '</option>';
+        COLOR_TOKENS.forEach(function (k) {
+            html += '<option value="' + k + '"' + (val === k ? ' selected' : '') + '>' + esc(tokenLabel(k)) + '</option>';
+        });
+        html += '<option value="custom"' + (custom ? ' selected' : '') + '>' + t('自定义', 'Custom') + '</option></select>';
+        html += '<input type="color" data-eprop="' + prop + 'Pick" value="' + esc(resolveColor(val, th, '#888888') || '#888888') + '" title="' + esc(t('自选颜色', 'Pick a colour')) + '"></div></label>';
+        return html;
+    }
+    function elNumFieldHtml(label, prop, val, min, max, step) {
+        return '<label class="ppt-insp-field">' + esc(label) + '<input type="number" data-eprop="' + prop + '" data-min="' + min + '" data-max="' + max + '" step="' + (step || 1) + '" value="' + val + '"></label>';
+    }
+    function elSelectFieldHtml(label, prop, val, options) {
+        return '<label class="ppt-insp-field">' + esc(label) + '<select data-eprop="' + prop + '">' + options.map(function (o) {
+            return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+        }).join('') + '</select></label>';
+    }
+    function elCheckHtml(label, prop, checked) {
+        return '<label><input type="checkbox" data-eprop="' + prop + '"' + (checked ? ' checked' : '') + '> ' + esc(label) + '</label>';
+    }
+
+    function elementPropFieldsHtml(el, deck) {
+        var th = paletteOf(deck);
+        var h = '';
+        h += '<div class="ppt-insp-sec">' + t('位置与大小', 'Position & size') + '</div>';
+        h += '<div class="ppt-insp-grid">' +
+            elNumFieldHtml('X', 'x', Math.round(el.x), -800, 2080, 2) +
+            elNumFieldHtml('Y', 'y', Math.round(el.y), -800, 1520, 2) +
+            elNumFieldHtml(t('宽', 'Width'), 'w', Math.round(el.w), 8, 3200, 2) +
+            elNumFieldHtml(t('高', 'Height'), 'h', Math.round(el.h), 8, 3200, 2) +
+            elNumFieldHtml(t('旋转 °', 'Rotation °'), 'rot', Math.round(el.rot), -360, 360, 1) +
+            elNumFieldHtml(t('不透明度', 'Opacity'), 'opacity', Math.round(el.opacity * 100) / 100, 0, 1, 0.05) +
+            '</div>';
+        if (el.type === 'text') {
+            h += '<div class="ppt-insp-sec">' + t('文字', 'Text') + '</div>';
+            h += '<label class="ppt-insp-field">' + t('内容', 'Content') + '<textarea data-eprop="text">' + esc(el.text || '') + '</textarea></label>';
+            h += '<div class="ppt-insp-grid">' +
+                elNumFieldHtml(t('字号', 'Font size'), 'size', el.size, 6, 260, 1) +
+                elSelectFieldHtml(t('字体', 'Font'), 'font', el.font, EL_FONT_LABELS.map(function (f) { return [f[0], lang() === 'en' ? f[2] : f[1]]; })) +
+                elNumFieldHtml(t('行高', 'Line height'), 'lineHeight', el.lineHeight, 0.8, 3, 0.05) +
+                elNumFieldHtml(t('字距', 'Letter spacing'), 'letterSpacing', el.letterSpacing, -3, 30, 0.5) +
+                elSelectFieldHtml(t('水平对齐', 'Align'), 'align', el.align, [['left', t('左对齐', 'Left')], ['center', t('居中', 'Center')], ['right', t('右对齐', 'Right')]]) +
+                elSelectFieldHtml(t('垂直对齐', 'Vertical'), 'valign', el.valign, [['top', t('顶部', 'Top')], ['middle', t('居中', 'Middle')], ['bottom', t('底部', 'Bottom')]]) +
+                '</div>';
+            h += '<div class="ppt-insp-checks">' + elCheckHtml(t('加粗', 'Bold'), 'bold', el.bold) + elCheckHtml(t('斜体', 'Italic'), 'italic', el.italic) + '</div>';
+            h += '<div class="ppt-insp-grid">' +
+                elColorFieldHtml(t('文字颜色', 'Text colour'), 'color', el.color, th, false) +
+                elColorFieldHtml(t('文字底色', 'Text background'), 'bg', el.bg, th, true) +
+                elNumFieldHtml(t('圆角', 'Corner radius'), 'radius', el.radius, 0, 400, 1) +
+                elNumFieldHtml(t('内边距', 'Padding'), 'padding', el.padding, 0, 120, 1) +
+                '</div>';
+            h += '<div class="ppt-insp-grid">' +
+                elColorFieldHtml(t('边框颜色', 'Border colour'), 'border', el.border, th, true) +
+                elNumFieldHtml(t('边框粗细', 'Border width'), 'borderWidth', el.borderWidth, 0, 30, 1) +
+                '</div>';
+        } else if (el.type === 'shape') {
+            h += '<div class="ppt-insp-sec">' + t('形状', 'Shape') + '</div>';
+            h += elSelectFieldHtml(t('类型', 'Type'), 'shape', el.shape, [
+                ['rect', t('矩形', 'Rectangle')], ['round', t('圆角矩形', 'Rounded')], ['ellipse', t('椭圆 / 圆', 'Ellipse')],
+                ['triangle', t('三角形', 'Triangle')], ['diamond', t('菱形', 'Diamond')], ['arrow', t('箭头', 'Arrow')], ['line', t('线条', 'Line')]
+            ]);
+            h += '<div class="ppt-insp-grid">' +
+                elColorFieldHtml(t('填充', 'Fill'), 'fill', el.fill, th, true) +
+                elColorFieldHtml(t('渐变第二色', 'Gradient end'), 'fill2', el.fill2, th, true) +
+                elColorFieldHtml(t('描边', 'Stroke'), 'stroke', el.stroke, th, true) +
+                elNumFieldHtml(t('描边粗细', 'Stroke width'), 'strokeWidth', el.strokeWidth, 0, 40, 1) +
+                elNumFieldHtml(t('圆角', 'Corner radius'), 'radius', el.radius, 0, 600, 1) +
+                '</div>';
+        } else if (el.type === 'image') {
+            h += '<div class="ppt-insp-sec">' + t('图片', 'Image') + '</div>';
+            h += '<div class="ppt-insp-grid">' +
+                elSelectFieldHtml(t('适应方式', 'Fit'), 'fit', el.fit, [['cover', t('裁切铺满', 'Cover')], ['contain', t('完整显示', 'Contain')]]) +
+                elNumFieldHtml(t('圆角', 'Corner radius'), 'radius', el.radius, 0, 600, 1) +
+                elColorFieldHtml(t('边框颜色', 'Border colour'), 'border', el.border, th, true) +
+                elNumFieldHtml(t('边框粗细', 'Border width'), 'borderWidth', el.borderWidth, 0, 30, 1) +
+                '</div>';
+            h += '<div class="ppt-insp-acts"><button type="button" data-act="replace-image"><i class="ri-image-edit-line"></i>' + t('换一张图片', 'Replace image') + '</button></div>';
+        } else if (el.type === 'video') {
+            h += '<div class="ppt-insp-sec">' + t('视频', 'Video') + '</div>';
+            h += '<div class="ppt-insp-grid">' + elNumFieldHtml(t('圆角', 'Corner radius'), 'radius', el.radius, 0, 600, 1) + '</div>';
+            h += '<div class="ppt-insp-checks">' +
+                elCheckHtml(t('显示控件', 'Controls'), 'controls', el.controls) +
+                elCheckHtml(t('自动播放', 'Autoplay'), 'autoplay', el.autoplay) +
+                elCheckHtml(t('循环', 'Loop'), 'loop', el.loop) +
+                elCheckHtml(t('静音', 'Muted'), 'muted', el.muted) +
+                '</div>';
+            h += '<div class="ppt-insp-acts"><button type="button" data-act="replace-video"><i class="ri-video-change-line"></i>' + t('换一个视频', 'Replace video') + '</button></div>';
+        }
+        return h;
+    }
+
+    function renderInspector() {
+        var box = $('#ppt-inspector');
+        if (!box) return;
+        var mainEl = stage && stage.querySelector('.ppt-main');
+        var el = selectedElement();
+        if (!el || !state.deck) {
+            box.hidden = true;
+            box.innerHTML = '';
+            if (mainEl) mainEl.classList.remove('has-inspector');
+            requestAnimationFrame(fitCanvas);
+            return;
+        }
+        box.hidden = false;
+        if (mainEl) mainEl.classList.add('has-inspector');
+        requestAnimationFrame(fitCanvas);
+        var typeNames = { text: t('文本', 'Text'), image: t('图片', 'Image'), video: t('视频', 'Video'), shape: t('形状', 'Shape') };
+        box.innerHTML =
+            '<div class="ppt-insp-head"><i class="ri-cursor-line"></i><span>' + esc(typeNames[el.type] || '') + '</span>' +
+            '<button type="button" data-act="deselect" title="' + t('取消选择', 'Deselect') + '"><i class="ri-close-line"></i></button></div>' +
+            '<div class="ppt-insp-body">' +
+            elementPropFieldsHtml(el, state.deck) +
+            '<div class="ppt-insp-sec">' + t('排列与层级', 'Arrange') + '</div>' +
+            '<div class="ppt-insp-acts">' +
+            '<button type="button" data-act="up" title="' + t('上移一层', 'Bring forward') + '"><i class="ri-arrow-up-line"></i>' + t('上移', 'Up') + '</button>' +
+            '<button type="button" data-act="down" title="' + t('下移一层', 'Send backward') + '"><i class="ri-arrow-down-line"></i>' + t('下移', 'Down') + '</button>' +
+            '<button type="button" data-act="front">' + t('置顶', 'Front') + '</button>' +
+            '<button type="button" data-act="back">' + t('置底', 'Back') + '</button>' +
+            '<button type="button" data-act="dup"><i class="ri-file-copy-line"></i>' + t('复制', 'Duplicate') + '</button>' +
+            '<button type="button" data-act="lock"><i class="ri-' + (el.locked ? 'lock-unlock-line' : 'lock-line') + '"></i>' + (el.locked ? t('解锁', 'Unlock') : t('锁定', 'Lock')) + '</button>' +
+            '<button type="button" data-act="del" class="danger"><i class="ri-delete-bin-6-line"></i>' + t('删除', 'Delete') + '</button>' +
+            '</div></div>';
+    }
+    function syncInspector() {
+        var box = $('#ppt-inspector');
+        if (!box) return;
+        var mainEl = stage && stage.querySelector('.ppt-main');
+        var el = selectedElement();
+        if (!el) {
+            box.hidden = true;
+            box.innerHTML = '';
+            if (mainEl) mainEl.classList.remove('has-inspector');
+            requestAnimationFrame(fitCanvas);
+            return;
+        }
+        box.hidden = false;
+        if (mainEl) mainEl.classList.add('has-inspector');
+        if (box.contains(document.activeElement)) return;
+        renderInspector();
+    }
+
+    function applyElementProp(el, prop, value) {
+        if (!el) return;
+        if (prop === 'opacity') value = clamp(parseFloat(value) || 0, 0, 1);
+        el[prop] = value;
+        var norm = normalizeElement(el);
+        Object.keys(norm).forEach(function (k) { el[k] = norm[k]; });
+    }
+
+    function bindElementPropInput(root, getEl, onChange) {
+        if (!root || root.__pptPropBound) return;
+        root.__pptPropBound = true;
+        function handler(e) {
+            var inp = e.target && e.target.closest ? e.target.closest('[data-eprop]') : null;
+            if (!inp) return;
+            var el = getEl();
+            if (!el) return;
+            var prop = inp.getAttribute('data-eprop');
+            if (/Pick$/.test(prop)) {
+                var base = prop.slice(0, -4);
+                el[base] = String(inp.value || '').toUpperCase();
+                var sel = root.querySelector('[data-eprop="' + base + '"]');
+                if (sel && sel.tagName === 'SELECT') sel.value = 'custom';
+                onChange(el, false);
+                return;
+            }
+            if (inp.type === 'checkbox') applyElementProp(el, prop, inp.checked);
+            else if (inp.type === 'number') {
+                var n = Number(inp.value);
+                if (!isFinite(n)) return;
+                applyElementProp(el, prop, n);
+            } else {
+                var v = inp.value;
+                if (inp.tagName === 'SELECT' && v === 'custom') return;
+                applyElementProp(el, prop, v);
+                if (inp.tagName === 'SELECT' && /^(color|fill|fill2|stroke|bg|border)$/.test(prop)) {
+                    var pick = root.querySelector('[data-eprop="' + prop + 'Pick"]');
+                    if (pick) {
+                        var th = state.deck ? paletteOf(state.deck) : themeOf('gold');
+                        pick.value = resolveColor(el[prop], th, '#888888') || '#888888';
+                    }
+                }
+            }
+            onChange(el, false);
+        }
+        root.addEventListener('input', handler);
+        root.addEventListener('change', handler);
+    }
+
+    function elementArrangement(el, act) {
+        var s = selectedSlide();
+        if (!s || !el) return;
+        var list = s.elements || [];
+        var i = list.indexOf(el);
+        if (i < 0) return;
+        if (act === 'up' && i < list.length - 1) { list.splice(i, 1); list.splice(i + 1, 0, el); }
+        else if (act === 'down' && i > 0) { list.splice(i, 1); list.splice(i - 1, 0, el); }
+        else if (act === 'front') { list.splice(i, 1); list.push(el); }
+        else if (act === 'back') { list.splice(i, 1); list.unshift(el); }
+        else if (act === 'dup') {
+            var copy = JSON.parse(JSON.stringify(el));
+            copy.id = 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+            copy.x = clamp(copy.x + 24, -800, CANVAS_W);
+            copy.y = clamp(copy.y + 24, -800, CANVAS_H);
+            list.push(copy);
+            state.selectedEl = copy.id;
+        } else if (act === 'del') {
+            list.splice(i, 1);
+            state.selectedEl = null;
+            state.editingEl = null;
+        } else if (act === 'lock') {
+            el.locked = !el.locked;
+        }
+    }
+
+    function elementDefaultBox(type) {
+        var n = ((selectedSlide() && selectedSlide().elements) || []).length;
+        var off = (n % 6) * 26;
+        if (type === 'text') return { w: 520, h: 120 };
+        if (type === 'title') return { w: 760, h: 110 };
+        if (type === 'shape') return { w: 320, h: 180 };
+        if (type === 'line') return { w: 380, h: 6 };
+        if (type === 'video') return { w: 720, h: 405 };
+        return { w: 640, h: 400 };
+    }
+    function addSlideElement(type, extra) {
+        var s = selectedSlide();
+        if (!s || !state.deck) return null;
+        var box = elementDefaultBox(type);
+        var realType = type === 'line' ? 'shape' : (type === 'title' ? 'text' : type);
+        var opts = {
+            x: Math.round((CANVAS_W - box.w) / 2 + (box.w < 600 ? 0 : 0)),
+            y: Math.round((CANVAS_H - box.h) / 2),
+            w: box.w, h: box.h
+        };
+        if (type === 'title') { opts.text = t('标题文字', 'Heading'); opts.size = 54; opts.bold = true; }
+        if (type === 'line') { opts.shape = 'line'; opts.fill = 'accent'; opts.radius = 3; }
+        if (extra) Object.keys(extra).forEach(function (k) { opts[k] = extra[k]; });
+        var el = emptyElement(realType, opts);
+        s.elements = s.elements || [];
+        s.elements.push(el);
+        state.selectedEl = el.id;
+        state.editingEl = null;
+        renderCanvas();
+        refreshListSoon();
+        touch();
+        renderInspector();
+        return el;
+    }
+
+    function addImageDataUrl(dataUrl, replaceEl, onDone) {
+        return loadImg(dataUrl).then(function (img) {
+            var nw = img.naturalWidth || 640, nh = img.naturalHeight || 400;
+            if (replaceEl) {
+                replaceEl.src = dataUrl;
+                var ratio = nw / Math.max(1, nh);
+                if (replaceEl.w / replaceEl.h > ratio) replaceEl.h = Math.round(replaceEl.w / ratio);
+                else replaceEl.w = Math.round(replaceEl.h * ratio);
+                var norm = normalizeElement(replaceEl);
+                Object.keys(norm).forEach(function (k) { replaceEl[k] = norm[k]; });
+                if (typeof onDone === 'function') onDone();
+                else { renderCanvas(); refreshListSoon(); touch(); renderInspector(); }
+                return;
+            }
+            var maxW = 720, maxH = 460;
+            var scale = Math.min(1, maxW / nw, maxH / nh);
+            var w = Math.max(80, Math.round(nw * scale)), h = Math.max(60, Math.round(nh * scale));
+            var el = addSlideElement('image', {
+                src: dataUrl, w: w, h: h,
+                x: Math.round((CANVAS_W - w) / 2), y: Math.round((CANVAS_H - h) / 2)
+            });
+            toast(t('图片已加到这一页', 'Image added to this slide'), 'ri-image-line');
+            return el;
+        });
+    }
+
+    function insertImageFile(file, replaceEl, onDone) {
+        if (!file) return;
+        if (!/^image\//.test(file.type || '')) {
+            toast(t('请选择图片文件', 'Please choose an image file'), 'ri-error-warning-line');
+            return;
+        }
+        compressImageFile(file, 1600).then(function (url) {
+            return addImageDataUrl(url, replaceEl, onDone);
+        }).catch(function (err) {
+            toast(t('图片处理失败：', 'Could not process image: ') + (err && err.message ? err.message : err), 'ri-error-warning-line');
+        });
+    }
+
+    function fetchImageUrlToDataUrl(url) {
+        return fetch(url, { mode: 'cors', credentials: 'omit', cache: 'no-store' }).then(function (r) {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.blob();
+        }).then(function (blob) {
+            return compressImageFile(new File([blob], 'image', { type: blob.type || 'image/png' }), 1600);
+        });
+    }
+
+    /* ---------- 媒体对话框（图片 / 视频） ---------- */
+
+    function closeMediaDialog() {
+        var m = $('#ppt-media-mask');
+        if (m) m.remove();
+    }
+    function openImageDialog(replaceEl, onDone) {
+        if (!stage || $('#ppt-media-mask')) return;
+        stage.insertAdjacentHTML('beforeend',
+            '<div class="ppt-mask" id="ppt-media-mask"><div class="ppt-modal" role="dialog" aria-modal="true" style="width:min(520px,100%)">' +
+            '<header><i class="ri-image-add-line" style="color:#e6c78a"></i><span>' + t(replaceEl ? '替换图片' : '添加图片', replaceEl ? 'Replace image' : 'Add image') + '</span>' +
+            '<button type="button" class="ppt-icon" data-close-media><i class="ri-close-line"></i></button></header>' +
+            '<div class="body">' +
+            '<label class="ppt-file-drop" for="ppt-media-file"><i class="ri-upload-2-line"></i> ' + t('点这里选择图片（自动压缩到 1600px 内）', 'Choose an image (auto-compressed to 1600px)') + '</label>' +
+            '<input type="file" id="ppt-media-file" accept="image/*" style="display:none">' +
+            '<div class="ppt-dialog-row" style="margin-top:10px">' + t('或者粘贴图片链接（需要对方允许跨域）', 'Or paste an image URL (must allow CORS)') +
+            '<input type="text" id="ppt-media-url" placeholder="https://example.com/photo.png"></div>' +
+            '<p class="ppt-dialog-note" id="ppt-media-status"></p>' +
+            '</div><footer><button type="button" class="ppt-btn ghost" data-close-media>' + t('取消', 'Cancel') + '</button>' +
+            '<button type="button" class="ppt-btn primary" id="ppt-media-ok"><i class="ri-check-line"></i>' + t('添加', 'Add') + '</button></footer></div></div>');
+        var mask = $('#ppt-media-mask');
+        if (!mask) return;
+        var status = $('#ppt-media-status');
+        function done() { closeMediaDialog(); }
+        mask.addEventListener('click', function (e) {
+            if (e.target === mask || e.target.closest('[data-close-media]')) done();
+        });
+        var fileInput = $('#ppt-media-file');
+        if (fileInput) fileInput.addEventListener('change', function () {
+            var f = fileInput.files && fileInput.files[0];
+            if (!f) return;
+            status.textContent = t('正在处理图片…', 'Processing image…');
+            compressImageFile(f, 1600).then(function (url) {
+                return addImageDataUrl(url, replaceEl, onDone);
+            }).then(done).catch(function (err) {
+                status.textContent = t('处理失败：', 'Failed: ') + (err && err.message ? err.message : err);
+            });
+        });
+        var ok = $('#ppt-media-ok');
+        if (ok) ok.addEventListener('click', function () {
+            var url = ($('#ppt-media-url') && $('#ppt-media-url').value || '').trim();
+            if (!url) { status.textContent = t('先选一张图片，或粘贴图片链接。', 'Choose an image or paste a URL first.'); return; }
+            if (!/^https?:\/\//i.test(url) && !/^data:image\//i.test(url)) { status.textContent = t('链接需要以 http(s):// 开头。', 'The URL must start with http(s)://.'); return; }
+            status.textContent = t('正在下载图片…', 'Downloading image…');
+            fetchImageUrlToDataUrl(url).then(function (dataUrl) {
+                return addImageDataUrl(dataUrl, replaceEl, onDone);
+            }).then(done).catch(function (err) {
+                status.innerHTML = t('下载失败：', 'Download failed: ') + esc(err && err.message ? err.message : err) +
+                    ' · ' + t('可能是对方不允许跨域，可以下载到本地再上传。', 'The site may block CORS; download it and upload instead.');
+            });
+        });
+    }
+
+    function addVideoElement(src, poster, name, replaceEl, onDone) {
+        if (replaceEl) {
+            replaceEl.src = src;
+            replaceEl.poster = poster || '';
+            if (typeof onDone === 'function') onDone();
+            else { renderCanvas(); refreshListSoon(); touch(); renderInspector(); }
+            return;
+        }
+        var el = addSlideElement('video', { src: src, poster: poster || '' });
+        if (el) toast(t('视频已加到这一页', 'Video added to this slide'), 'ri-video-line');
+    }
+    function openVideoDialog(replaceEl, onDone) {
+        if (!stage || $('#ppt-media-mask')) return;
+        stage.insertAdjacentHTML('beforeend',
+            '<div class="ppt-mask" id="ppt-media-mask"><div class="ppt-modal" role="dialog" aria-modal="true" style="width:min(540px,100%)">' +
+            '<header><i class="ri-video-add-line" style="color:#e6c78a"></i><span>' + t(replaceEl ? '替换视频' : '添加视频', replaceEl ? 'Replace video' : 'Add video') + '</span>' +
+            '<button type="button" class="ppt-icon" data-close-media><i class="ri-close-line"></i></button></header>' +
+            '<div class="body">' +
+            '<label class="ppt-file-drop" for="ppt-media-file"><i class="ri-upload-2-line"></i> ' + t('上传本地视频（建议 60MB 以内，存在本机浏览器里）', 'Upload a local video (under 60MB, stored in this browser)') + '</label>' +
+            '<input type="file" id="ppt-media-file" accept="video/*" style="display:none">' +
+            '<div class="ppt-dialog-row" style="margin-top:10px">' + t('或者粘贴视频链接（MP4 / WebM 直链、YouTube、Bilibili）', 'Or paste a video URL (MP4 / WebM, YouTube, Bilibili)') +
+            '<input type="text" id="ppt-media-url" placeholder="https://www.youtube.com/watch?v=... 或 https://.../demo.mp4"></div>' +
+            '<p class="ppt-dialog-note" id="ppt-media-status">' + t('上传的视频会随 PPTX 一起打包（MP4 / WebM / MOV）；链接视频在网页版与放映里直接播放，PPTX 里保留封面与说明。', 'Uploaded videos are embedded in the PPTX (MP4 / WebM / MOV); linked videos play in HTML and Present mode, and keep a poster in PPTX.') + '</p>' +
+            '</div><footer><button type="button" class="ppt-btn ghost" data-close-media>' + t('取消', 'Cancel') + '</button>' +
+            '<button type="button" class="ppt-btn primary" id="ppt-media-ok"><i class="ri-check-line"></i>' + t('添加', 'Add') + '</button></footer></div></div>');
+        var mask = $('#ppt-media-mask');
+        if (!mask) return;
+        var status = $('#ppt-media-status');
+        function done() { closeMediaDialog(); }
+        mask.addEventListener('click', function (e) {
+            if (e.target === mask || e.target.closest('[data-close-media]')) done();
+        });
+        var fileInput = $('#ppt-media-file');
+        if (fileInput) fileInput.addEventListener('change', function () {
+            var f = fileInput.files && fileInput.files[0];
+            if (!f) return;
+            if (!/^video\//.test(f.type || '') && !/\.(mp4|webm|mov|m4v)$/i.test(f.name || '')) {
+                status.textContent = t('请选择视频文件（MP4 / WebM / MOV）。', 'Choose a video file (MP4 / WebM / MOV).');
+                return;
+            }
+            if (f.size > 80 * 1024 * 1024) {
+                status.textContent = t('视频超过 80MB，太大了；请压缩后再上传，或改用视频链接。', 'Video is over 80MB; compress it or use a URL instead.');
+                return;
+            }
+            status.textContent = t('正在保存视频并截取封面…', 'Saving video and capturing a poster…');
+            var objUrl = URL.createObjectURL(f);
+            captureVideoPoster(objUrl).then(function (poster) {
+                return mediaSaveBlob(f, f.name || 'video.mp4').then(function (id) {
+                    videoUrlCache[id] = objUrl;
+                    return { id: id, poster: poster || makeDefaultPoster() };
+                });
+            }).then(function (res) {
+                addVideoElement('idbvideo:' + res.id, res.poster, f.name, replaceEl, onDone);
+                done();
+            }).catch(function (err) {
+                try { URL.revokeObjectURL(objUrl); } catch (e) { /* 忽略 */ }
+                status.textContent = t('保存失败：', 'Save failed: ') + (err && err.message ? err.message : err);
+            });
+        });
+        var ok = $('#ppt-media-ok');
+        if (ok) ok.addEventListener('click', function () {
+            var url = ($('#ppt-media-url') && $('#ppt-media-url').value || '').trim();
+            if (!url) { status.textContent = t('先选一个视频文件，或粘贴视频链接。', 'Choose a video file or paste a URL first.'); return; }
+            if (!/^https?:\/\//i.test(url)) { status.textContent = t('链接需要以 http(s):// 开头。', 'The URL must start with http(s)://.'); return; }
+            addVideoElement(url, '', '', replaceEl, onDone);
+            done();
+        });
+    }
+
+    /* ---------- AI 配图：填自己的 Key 生成插图 ---------- */
+
+    var PPT_IMG_KEY = 'mySWPptImage';
+    function loadPptImgSettings() {
+        var s = readJson(PPT_IMG_KEY, null);
+        if (!s || typeof s !== 'object') {
+            /* 没单独配过就借用「AI 生图工作室」的配置，省得再填一次 */
+            try {
+                var is = JSON.parse(localStorage.getItem('mySwImageStudio.settings.v1') || 'null');
+                if (is && typeof is === 'object' && (is.format === 'images' || is.format === 'gemini')) {
+                    s = { format: is.format, base: is.base || '', model: is.model || '', key: is.rememberKey === false ? '' : (is.key || ''), remember: is.rememberKey !== false, size: 'auto', ratio: 'auto' };
+                }
+            } catch (e) { s = null; }
+        }
+        s = s || {};
+        return {
+            format: s.format === 'gemini' ? 'gemini' : 'images',
+            base: s.base || (s.format === 'gemini' ? 'https://generativelanguage.googleapis.com/v1beta' : 'https://api.openai.com/v1'),
+            model: s.model || (s.format === 'gemini' ? 'gemini-2.5-flash-image' : 'gpt-image-1'),
+            key: s.key || '',
+            remember: s.remember !== false,
+            size: s.size || 'auto',
+            ratio: s.ratio || 'auto'
+        };
+    }
+    function savePptImgSettings(s) {
+        writeJson(PPT_IMG_KEY, {
+            format: s.format, base: s.base, model: s.model,
+            key: s.remember ? s.key : '', remember: !!s.remember,
+            size: s.size, ratio: s.ratio, updatedAt: Date.now()
+        });
+    }
+    function extractAiImages(data, format) {
+        var out = [];
+        function push(x) { if (x && out.indexOf(x) < 0) out.push(x); }
+        if (format === 'gemini') {
+            var cands = (data && data.candidates) || [];
+            cands.forEach(function (c) {
+                ((c && c.content && c.content.parts) || []).forEach(function (p) {
+                    var inl = p && (p.inlineData || p.inline_data);
+                    if (inl && inl.data) push('data:' + (inl.mimeType || inl.mime_type || 'image/png') + ';base64,' + inl.data);
+                    if (p && p.fileData && p.fileData.fileUri) push(p.fileData.fileUri);
+                });
+            });
+        } else {
+            ((data && data.data) || []).forEach(function (d) {
+                if (d.b64_json) push('data:image/png;base64,' + d.b64_json);
+                else if (d.url) push(d.url);
+                else if (d.image) push(d.image);
+            });
+            if (!out.length && data && data.image) push(data.image);
+        }
+        return out;
+    }
+    function openAiImageDialog() {
+        if (!stage || $('#ppt-aiimg-mask')) return;
+        var s = loadPptImgSettings();
+        var slide = selectedSlide();
+        var title = (slide && slide.title) || (state.deck && state.deck.title) || '';
+        stage.insertAdjacentHTML('beforeend',
+            '<div class="ppt-mask" id="ppt-aiimg-mask"><div class="ppt-modal" role="dialog" aria-modal="true" style="width:min(600px,100%)">' +
+            '<header><i class="ri-magic-line" style="color:#e6c78a"></i><span>' + t('AI 配图（用你自己的 Key）', 'AI image (your own key)') + '</span>' +
+            '<button type="button" class="ppt-icon" data-close-aiimg><i class="ri-close-line"></i></button></header>' +
+            '<div class="body">' +
+            '<div class="ppt-dialog-grid">' +
+            '<label class="ppt-dialog-row">' + t('接口格式', 'API format') + '<select id="ppt-ai-format">' +
+            '<option value="images"' + (s.format === 'images' ? ' selected' : '') + '>OpenAI 兼容（/images/generations）</option>' +
+            '<option value="gemini"' + (s.format === 'gemini' ? ' selected' : '') + '>Gemini 原生（generateContent）</option></select></label>' +
+            '<label class="ppt-dialog-row">' + t('模型', 'Model') + '<input type="text" id="ppt-ai-model" value="' + esc(s.model) + '" placeholder="gpt-image-1"></label>' +
+            '</div>' +
+            '<label class="ppt-dialog-row">' + t('API 根地址（HTTPS）', 'API base URL (HTTPS)') + '<input type="text" id="ppt-ai-base" value="' + esc(s.base) + '" placeholder="https://api.openai.com/v1"></label>' +
+            '<label class="ppt-dialog-row">' + t('API Key', 'API key') + '<input type="password" id="ppt-ai-key" value="' + esc(s.key) + '" placeholder="sk-..." autocomplete="off"></label>' +
+            '<label class="ppt-dialog-row" style="flex-direction:row;align-items:center;gap:6px;font-size:12px"><input type="checkbox" id="ppt-ai-remember"' + (s.remember ? ' checked' : '') + '> ' + t('在本机记住 Key（只存这个浏览器）', 'Remember the key on this device (this browser only)') + '</label>' +
+            '<label class="ppt-dialog-row">' + t('画面描述', 'Prompt') + '<textarea id="ppt-ai-prompt">' + esc(title ? t('为幻灯片「' + title + '」配一张简洁的示意图，无文字', 'A clean illustration for the slide "' + title + '", no text') : t('一张简洁的幻灯片配图，无文字', 'A clean slide illustration, no text')) + '</textarea></label>' +
+            '<div class="ppt-dialog-grid">' +
+            '<label class="ppt-dialog-row" id="ppt-ai-size-row">' + t('尺寸', 'Size') + '<select id="ppt-ai-size">' +
+            '<option value="auto"' + (s.size === 'auto' ? ' selected' : '') + '>' + t('自动', 'Auto') + '</option>' +
+            '<option value="1024x1024"' + (s.size === '1024x1024' ? ' selected' : '') + '>1024×1024</option>' +
+            '<option value="1536x1024"' + (s.size === '1536x1024' ? ' selected' : '') + '>1536×1024</option>' +
+            '<option value="1024x1536"' + (s.size === '1024x1536' ? ' selected' : '') + '>1024×1536</option></select></label>' +
+            '<label class="ppt-dialog-row" id="ppt-ai-ratio-row">' + t('画幅比例', 'Aspect ratio') + '<select id="ppt-ai-ratio">' +
+            ['auto', '1:1', '16:9', '9:16', '4:3', '3:4'].map(function (r) {
+                return '<option value="' + r + '"' + (s.ratio === r ? ' selected' : '') + '>' + (r === 'auto' ? t('自动', 'Auto') : r) + '</option>';
+            }).join('') + '</select></label>' +
+            '</div>' +
+            '<p class="ppt-dialog-note" id="ppt-ai-status">' + t('请求由浏览器直接发给你填的服务；有些生图站不允许网页直连，会报跨域错误。', 'Requests go straight from your browser to the service; some sites block browser calls with a CORS error.') +
+            ' <a href="docs.html#image-cors" target="_blank" rel="noopener">' + t('跨域解决办法', 'CORS workarounds') + '</a></p>' +
+            '</div><footer><button type="button" class="ppt-btn ghost" data-close-aiimg>' + t('取消', 'Cancel') + '</button>' +
+            '<button type="button" class="ppt-btn primary" id="ppt-ai-go"><i class="ri-sparkling-line"></i>' + t('生成并插入', 'Generate & insert') + '</button></footer></div></div>');
+        var mask = $('#ppt-aiimg-mask');
+        if (!mask) return;
+        var status = $('#ppt-ai-status');
+        function syncRows() {
+            var f = $('#ppt-ai-format').value;
+            var sr = $('#ppt-ai-size-row'), rr = $('#ppt-ai-ratio-row');
+            if (sr) sr.style.display = f === 'images' ? '' : 'none';
+            if (rr) rr.style.display = f === 'gemini' ? '' : 'none';
+        }
+        syncRows();
+        var fmt = $('#ppt-ai-format');
+        if (fmt) fmt.addEventListener('change', function () {
+            var f = this.value;
+            var baseEl = $('#ppt-ai-base'), modelEl = $('#ppt-ai-model');
+            if (f === 'gemini') {
+                if (baseEl && !baseEl.value.trim()) baseEl.value = 'https://generativelanguage.googleapis.com/v1beta';
+                if (modelEl && (!modelEl.value.trim() || modelEl.value === 'gpt-image-1')) modelEl.value = 'gemini-2.5-flash-image';
+            } else {
+                if (baseEl && !baseEl.value.trim()) baseEl.value = 'https://api.openai.com/v1';
+                if (modelEl && (!modelEl.value.trim() || modelEl.value === 'gemini-2.5-flash-image')) modelEl.value = 'gpt-image-1';
+            }
+            syncRows();
+        });
+        mask.addEventListener('click', function (e) {
+            if (e.target === mask || e.target.closest('[data-close-aiimg]')) mask.remove();
+        });
+        var go = $('#ppt-ai-go');
+        if (go) go.addEventListener('click', function () {
+            var format = $('#ppt-ai-format').value === 'gemini' ? 'gemini' : 'images';
+            var base = ($('#ppt-ai-base').value || '').trim().replace(/\/+$/, '');
+            var model = ($('#ppt-ai-model').value || '').trim();
+            var key = ($('#ppt-ai-key').value || '').trim();
+            var prompt = ($('#ppt-ai-prompt').value || '').trim();
+            var remember = !!$('#ppt-ai-remember').checked;
+            var size = $('#ppt-ai-size').value;
+            var ratio = $('#ppt-ai-ratio').value;
+            var settings = { format: format, base: base, model: model, key: key, remember: remember, size: size, ratio: ratio };
+            if (!/^https:\/\//i.test(base) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//i.test(base)) {
+                status.textContent = t('根地址需要是 https:// 开头（本机调试可用 http://localhost）。', 'Base URL must start with https:// (http://localhost is allowed for local testing).');
+                return;
+            }
+            if (!model || !prompt) { status.textContent = t('模型和画面描述都要填。', 'Model and prompt are required.'); return; }
+            savePptImgSettings(settings);
+            go.disabled = true;
+            go.innerHTML = '<i class="ri-loader-4-line ppt-spin"></i>' + t('正在生成…', 'Generating…');
+            status.textContent = t('正在等 ' + base.replace(/^https?:\/\//, '').split('/')[0] + ' 返回图片…', 'Waiting for ' + base.replace(/^https?:\/\//, '').split('/')[0] + ' to return an image…');
+            var endpoint, headers, body;
+            if (format === 'images') {
+                endpoint = /\/images\/generations$/i.test(base) ? base : (base + '/images/generations');
+                headers = { 'Content-Type': 'application/json' };
+                if (key) headers.Authorization = 'Bearer ' + key;
+                var payload = { model: model, prompt: prompt, n: 1 };
+                if (size && size !== 'auto') payload.size = size;
+                body = JSON.stringify(payload);
+            } else {
+                endpoint = /:generateContent$/i.test(base) ? base : (base + '/models/' + encodeURIComponent(model) + ':generateContent');
+                headers = { 'Content-Type': 'application/json' };
+                if (key) headers['x-goog-api-key'] = key;
+                var genCfg = { responseModalities: ['TEXT', 'IMAGE'] };
+                if (ratio && ratio !== 'auto') genCfg.imageConfig = { aspectRatio: ratio };
+                body = JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: genCfg });
+            }
+            var ctrl = new AbortController();
+            var timer = setTimeout(function () { ctrl.abort(); }, 180000);
+            fetch(endpoint, { method: 'POST', headers: headers, body: body, signal: ctrl.signal, credentials: 'omit', cache: 'no-store' })
+                .then(function (r) {
+                    return r.text().then(function (txt) {
+                        var data = null;
+                        try { data = JSON.parse(txt); } catch (e) { data = null; }
+                        if (!r.ok) {
+                            var detail = data && data.error && (data.error.message || data.error) || txt.slice(0, 160);
+                            throw new Error('HTTP ' + r.status + (detail ? ' · ' + detail : ''));
+                        }
+                        if (!data) throw new Error(t('接口没有返回 JSON，请确认填的是 API 地址而不是网站首页。', 'The endpoint did not return JSON; make sure this is the API URL.'));
+                        return data;
+                    });
+                })
+                .then(function (data) {
+                    var imgs = extractAiImages(data, format);
+                    if (!imgs.length) throw new Error(t('请求成功但没有拿到图片，请确认模型支持生图。', 'The request succeeded but returned no image; check that the model supports image output.'));
+                    var src = imgs[0];
+                    if (/^https?:\/\//i.test(src)) return fetchImageUrlToDataUrl(src);
+                    return compressImageDataUrl(src, 1600);
+                })
+                .then(function (dataUrl) {
+                    return addImageDataUrl(dataUrl);
+                })
+                .then(function () {
+                    mask.remove();
+                    toast(t('配图已插入到这一页', 'Image inserted'), 'ri-magic-line');
+                })
+                .catch(function (err) {
+                    clearTimeout(timer);
+                    go.disabled = false;
+                    go.innerHTML = '<i class="ri-sparkling-line"></i>' + t('生成并插入', 'Generate & insert');
+                    var msg = err && err.name === 'AbortError' ? t('等待超时，请稍后再试。', 'Timed out; try again later.') : (err && err.message ? err.message : String(err));
+                    var hint = /Failed to fetch|NetworkError|Load failed/i.test(msg)
+                        ? t('（请求没发出去：检查网络，或对方不允许浏览器跨域——点上面的「跨域解决办法」。）', ' (Request did not go out: check the network, or the site blocks browser CORS — see the CORS workarounds link above.)')
+                        : '';
+                    status.textContent = t('生成失败：', 'Generation failed: ') + msg.slice(0, 220) + hint;
+                });
+        });
+    }
+
+    /* ---------- 画布上的元素拖动 / 缩放 / 旋转 ---------- */
+
+    function beginElementDrag(e, el, node, scale, onMove, onDone) {
+        if (!el) return;
+        var handleEl = e.target.closest ? e.target.closest('[data-handle],[data-lm-el-handle]') : null;
+        var handle = handleEl ? (handleEl.getAttribute('data-handle') || handleEl.getAttribute('data-lm-el-handle')) : 'move';
+        if (handle === 'move' && el.locked) return;
+        e.preventDefault();
+        var sx = e.clientX, sy = e.clientY;
+        var ox = el.x, oy = el.y, ow = el.w, oh = el.h, orot = el.rot || 0;
+        var rect = node ? node.getBoundingClientRect() : null;
+        var cx = rect ? rect.left + rect.width / 2 : 0, cy = rect ? rect.top + rect.height / 2 : 0;
+        function move(ev) {
+            var dx = (ev.clientX - sx) / scale, dy = (ev.clientY - sy) / scale;
+            if (handle === 'rot') {
+                var ang = Math.atan2(ev.clientY - cy, ev.clientX - cx) * 180 / Math.PI + 90;
+                if (ev.shiftKey) ang = Math.round(ang / 15) * 15;
+                el.rot = Math.round(((ang + 540) % 360) - 180);
+            } else if (handle === 'move') {
+                el.x = Math.round(clampNum(ox + dx, -800, CANVAS_W + 800, ox) / 2) * 2;
+                el.y = Math.round(clampNum(oy + dy, -800, CANVAS_H + 800, oy) / 2) * 2;
+            } else {
+                var rad = -orot * Math.PI / 180;
+                var ldx = dx * Math.cos(rad) - dy * Math.sin(rad);
+                var ldy = dx * Math.sin(rad) + dy * Math.cos(rad);
+                var minS = 12;
+                if (handle === 'se') {
+                    el.w = Math.max(minS, ow + ldx); el.h = Math.max(minS, oh + ldy);
+                } else if (handle === 'sw') {
+                    var nw1 = Math.max(minS, ow - ldx); el.x = ox + (ow - nw1); el.w = nw1;
+                    el.h = Math.max(minS, oh + ldy);
+                } else if (handle === 'ne') {
+                    el.w = Math.max(minS, ow + ldx);
+                    var nh1 = Math.max(minS, oh - ldy); el.y = oy + (oh - nh1); el.h = nh1;
+                } else if (handle === 'nw') {
+                    var nw2 = Math.max(minS, ow - ldx); el.x = ox + (ow - nw2); el.w = nw2;
+                    var nh2 = Math.max(minS, oh - ldy); el.y = oy + (oh - nh2); el.h = nh2;
+                }
+            }
+            onMove(el);
+        }
+        function up() {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            window.removeEventListener('pointercancel', up);
+            onDone(el);
+        }
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+        window.addEventListener('pointercancel', up);
+    }
+
     function fitCanvas() {
         var wrap = $('#ppt-canvas');
         var outer = $('#ppt-canvas-wrap');
@@ -2576,10 +4068,14 @@
         var availW = Math.max(120, outer.clientWidth - 44);
         var availH = Math.max(80, outer.clientHeight - 44);
         var scale = Math.min(availW / CANVAS_W, availH / CANVAS_H);
+        state.canvasScale = scale;
         wrap.style.width = Math.round(CANVAS_W * scale) + 'px';
         wrap.style.height = Math.round(CANVAS_H * scale) + 'px';
         var slide = wrap.querySelector('.ppt-slide');
-        if (slide) slide.style.transform = 'scale(' + scale + ')';
+        if (slide) {
+            slide.style.transform = 'scale(' + scale + ')';
+            slide.style.setProperty('--ppt-inv', String(1 / Math.max(0.05, scale)));
+        }
     }
 
     function refreshListSoon() {
@@ -2640,6 +4136,29 @@
                 if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); node.blur(); }
             });
         });
+        /* 自由元素文字（slide.elements）与自定义排版自由文本（slide.customText） */
+        $all('.ppt-el-text-inner[contenteditable="true"]', wrap).forEach(function (node) {
+            node.addEventListener('input', function () {
+                var s = state.deck.slides[state.index];
+                if (!s) return;
+                var wrapEl = node.closest('[data-el-id],[data-custom-el]');
+                if (!wrapEl) return;
+                var text = String(node.innerText || '').replace(/\u00a0/g, ' ');
+                if (wrapEl.hasAttribute('data-el-id')) {
+                    var el = (s.elements || []).filter(function (x) { return x.id === wrapEl.getAttribute('data-el-id'); })[0];
+                    if (el) el.text = text.slice(0, 4000);
+                } else {
+                    s.customText = s.customText || {};
+                    s.customText[wrapEl.getAttribute('data-custom-el')] = text.slice(0, 1200);
+                }
+                touch();
+                refreshListSoon();
+            });
+            node.addEventListener('paste', onPastePlain);
+            node.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') { e.preventDefault(); node.blur(); }
+            });
+        });
     }
 
     function touch() {
@@ -2653,10 +4172,15 @@
     function setDeck(deck) {
         state.deck = normalizeDeck(deck);
         state.index = 0;
+        state.selectedEl = null;
+        state.editingEl = null;
+        state.editingCustom = null;
         closeDrawer();
         if (!stage) return;
         renderAll();
         saveDraft(state.deck);
+        var d = state.deck;
+        preloadDeckMedia(d).then(function () { if (stage && state.deck === d) { renderCanvas(); renderList(); } });
     }
 
     function go(n) {
@@ -2664,6 +4188,9 @@
         var next = clamp(n, 0, state.deck.slides.length - 1);
         if (next === state.index) return;
         state.index = next;
+        state.selectedEl = null;
+        state.editingEl = null;
+        state.editingCustom = null;
         renderCanvas();
         renderList();
         if (window.innerWidth <= 900) closeDrawer();
@@ -2744,14 +4271,40 @@
     var lmState = { editingId: null, draft: null, selected: 'title', newBase: 'bullets' };
 
     function lmNewDraft(base) {
-        return { v: 1, id: CUSTOM_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: t('我的排版', 'My layout'), bg: 'bg', comps: customCompDefaults(base || 'bullets') };
+        return { v: 2, id: CUSTOM_PREFIX + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name: t('我的排版', 'My layout'), bg: 'bg', bgImage: '', comps: customCompDefaults(base || 'bullets'), extras: [] };
     }
 
     function lmLoadSpec(spec) {
         lmState.editingId = spec ? spec.id : null;
         lmState.draft = JSON.parse(JSON.stringify(spec || lmNewDraft('bullets')));
         lmState.draft.comps = normalizeCustomComps(lmState.draft.comps);
+        lmState.draft.extras = normalizeElements(lmState.draft.extras || []);
+        lmState.draft.bgImage = typeof lmState.draft.bgImage === 'string' ? lmState.draft.bgImage : '';
         lmState.selected = 'title';
+    }
+    function lmSelectedExtra() {
+        var d = lmState.draft;
+        if (!d || !lmState.selected || lmState.selected.indexOf('x:') !== 0) return null;
+        var id = lmState.selected.slice(2);
+        var list = d.extras || [];
+        for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+        return null;
+    }
+    function lmAddExtra(kind) {
+        var d = lmState.draft;
+        if (!d) return;
+        d.extras = d.extras || [];
+        var type = kind === 'line' ? 'shape' : kind;
+        var opts = { x: 180 + (d.extras.length % 6) * 28, y: 200 + (d.extras.length % 6) * 28, w: 380, h: 120 };
+        if (kind === 'text') { opts.text = t('自由文字，可在每页单独改写', 'Free text, editable per slide'); opts.size = 28; opts.w = 420; opts.h = 100; }
+        if (kind === 'line') { opts.shape = 'line'; opts.w = 360; opts.h = 6; opts.fill = 'accent'; }
+        if (kind === 'image') { opts.w = 320; opts.h = 200; opts.fit = 'cover'; }
+        if (kind === 'video') { opts.w = 480; opts.h = 270; }
+        if (kind === 'shape') { opts.w = 260; opts.h = 160; }
+        var ex = emptyElement(type, opts);
+        d.extras.push(ex);
+        lmState.selected = 'x:' + ex.id;
+        renderLmEditor();
     }
 
     function openLayoutManager(editId) {
@@ -2834,7 +4387,21 @@
                 var on = d.comps[c.key] && d.comps[c.key].show;
                 return '<button type="button" data-lm-comp="' + c.key + '" class="' + (lmState.selected === c.key ? 'on' : '') + (on ? '' : ' off') + '" title="' + (on ? t('已显示，点一下选中并调整', 'Visible — click to select and adjust') : t('已隐藏，点一下选中后勾选「显示」', 'Hidden — select it, then tick Show')) + '">' +
                     '<span style="opacity:' + (on ? '1' : '.5') + '">' + (lang() === 'en' ? c.en : c.name) + '</span></button>';
-            }).join('') + '</div>' +
+            }).join('') +
+            (d.extras || []).map(function (ex) {
+                var icon = ex.type === 'image' ? 'ri-image-line' : ex.type === 'video' ? 'ri-video-line' : ex.type === 'shape' ? 'ri-shape-line' : 'ri-text';
+                var label = ex.type === 'text' ? ((ex.text || '').trim().slice(0, 8) || t('文本', 'Text')) : ex.type === 'image' ? t('图片', 'Image') : ex.type === 'video' ? t('视频', 'Video') : (ex.shape === 'line' ? t('线条', 'Line') : t('形状', 'Shape'));
+                return '<button type="button" data-lm-comp="x:' + esc(ex.id) + '" class="ppt-lm-extra' + (lmState.selected === 'x:' + ex.id ? ' on' : '') + '"><i class="' + icon + '" style="font-size:12px"></i><span>' + esc(label) + '</span></button>';
+            }).join('') +
+            '<div class="ppt-lm-addrow" style="width:100%;margin-top:2px"><span>' + t('添加组件', 'Add component') + '</span>' +
+            '<button type="button" data-lm-add="text"><i class="ri-text"></i>' + t('文本', 'Text') + '</button>' +
+            '<button type="button" data-lm-add="image"><i class="ri-image-add-line"></i>' + t('图片', 'Image') + '</button>' +
+            '<button type="button" data-lm-add="video"><i class="ri-video-add-line"></i>' + t('视频', 'Video') + '</button>' +
+            '<button type="button" data-lm-add="shape"><i class="ri-shape-line"></i>' + t('形状', 'Shape') + '</button>' +
+            '<button type="button" data-lm-add="line"><i class="ri-subtract-line"></i>' + t('线条', 'Line') + '</button>' +
+            '<button type="button" data-lm-add="bgimage"><i class="ri-image-line"></i>' + t('背景图', 'Background') + '</button>' +
+            (d.bgImage ? '<button type="button" data-lm-add="clearbg"><i class="ri-close-line"></i>' + t('清除背景图', 'Clear background') + '</button>' : '') +
+            '</div></div>' +
             '<div class="ppt-lm-props" id="ppt-lm-props"></div>' +
             '<div class="ppt-lm-actions">' +
             '<button type="button" class="ppt-btn primary" id="ppt-lm-save"><i class="ri-save-line"></i>' + t('保存样式', 'Save style') + '</button>' +
@@ -2850,6 +4417,34 @@
         if (bgEl) bgEl.addEventListener('change', function () { d.bg = this.value === 'surface' ? 'surface' : 'bg'; renderLmPreview(); });
         var compsEl = $('#ppt-lm-comps');
         if (compsEl) compsEl.addEventListener('click', function (e) {
+            var addBtn = e.target.closest('[data-lm-add]');
+            if (addBtn) {
+                var kind = addBtn.getAttribute('data-lm-add');
+                if (kind === 'bgimage') {
+                    var inp = document.createElement('input');
+                    inp.type = 'file'; inp.accept = 'image/*'; inp.style.display = 'none';
+                    document.body.appendChild(inp);
+                    inp.addEventListener('change', function () {
+                        var f = inp.files && inp.files[0];
+                        if (f) {
+                            compressImageFile(f, 1600).then(function (url) {
+                                lmState.draft.bgImage = url;
+                                renderLmEditor();
+                            }).catch(function (err) {
+                                toast(t('背景图处理失败：', 'Could not process background: ') + (err && err.message ? err.message : err), 'ri-error-warning-line');
+                            });
+                        }
+                        inp.remove();
+                    });
+                    inp.click();
+                } else if (kind === 'clearbg') {
+                    lmState.draft.bgImage = '';
+                    renderLmEditor();
+                } else {
+                    lmAddExtra(kind);
+                }
+                return;
+            }
             var b = e.target.closest('[data-lm-comp]');
             if (!b) return;
             lmState.selected = b.getAttribute('data-lm-comp');
@@ -2878,7 +4473,10 @@
         if (!st) return;
         st.style.height = Math.round((st.clientWidth || 640) * CANVAS_H / CANVAS_W) + 'px';
         var inner = $('#ppt-lm-inner');
-        if (inner) inner.style.transform = 'scale(' + lmStageScale() + ')';
+        var sc = lmStageScale();
+        if (inner) inner.style.transform = 'scale(' + sc + ')';
+        var slide = $('#ppt-lm-preview .ppt-slide');
+        if (slide) slide.style.setProperty('--ppt-inv', String(1 / Math.max(0.05, sc)));
     }
 
     function renderLmPreview() {
@@ -2897,6 +4495,12 @@
             var h = def.key === 'rule' ? (c.h || 5) : Math.max(28, Math.round(c.size * 1.5));
             return '<div class="ppt-lm-hot' + (lmState.selected === def.key ? ' active' : '') + '" data-lm-box="' + def.key + '" style="left:' + c.x + 'px;top:' + c.y + 'px;width:' + c.w + 'px;height:' + h + 'px">' +
                 '<b>' + (lang() === 'en' ? def.en : def.name) + '</b>' + (def.key === 'rule' || def.key === 'bullets' || def.key === 'title' || def.key === 'quote' ? '<span class="ppt-lm-handle" data-lm-handle="' + def.key + '"></span>' : '') + '</div>';
+        }).join('') +
+        (d.extras || []).map(function (ex) {
+            var label = ex.type === 'text' ? t('文本', 'Text') : ex.type === 'image' ? t('图片', 'Image') : ex.type === 'video' ? t('视频', 'Video') : (ex.shape === 'line' ? t('线条', 'Line') : t('形状', 'Shape'));
+            var rotStyle = ex.rot ? ';transform:rotate(' + ex.rot + 'deg)' : '';
+            return '<div class="ppt-lm-hot ppt-lm-hot-el' + (lmState.selected === 'x:' + ex.id ? ' active' : '') + '" data-lm-el="' + esc(ex.id) + '" style="left:' + ex.x + 'px;top:' + ex.y + 'px;width:' + ex.w + 'px;height:' + ex.h + 'px' + rotStyle + '">' +
+                '<b>' + label + '</b><span class="ppt-lm-handle" data-lm-el-handle="se"></span><span class="ppt-lm-rot" data-lm-el-handle="rot"></span></div>';
         }).join('');
         bindLmHot(hot);
     }
@@ -2912,6 +4516,14 @@
     }
 
     function syncLmPropsValues() {
+        var extra = lmSelectedExtra();
+        if (extra) {
+            ['x', 'y', 'w', 'h', 'rot', 'opacity'].forEach(function (k) {
+                var inp = document.querySelector('#ppt-lm-props [data-eprop="' + k + '"]');
+                if (inp && document.activeElement !== inp) inp.value = k === 'opacity' ? (Math.round(extra.opacity * 100) / 100) : Math.round(extra[k]);
+            });
+            return;
+        }
         var c = lmState.draft && lmState.draft.comps[lmState.selected];
         if (!c) return;
         var map = { x: c.x, y: c.y, w: c.w, h: c.h || 5, size: c.size };
@@ -2924,6 +4536,22 @@
     function bindLmHot(hot) {
         if (!hot) return;
         hot.onpointerdown = function (e) {
+            var elBox = e.target.closest('[data-lm-el]');
+            if (elBox && lmState.draft) {
+                var eid = elBox.getAttribute('data-lm-el');
+                var extra = (lmState.draft.extras || []).filter(function (x) { return x.id === eid; })[0];
+                if (!extra) return;
+                lmState.selected = 'x:' + eid;
+                syncLmSelection();
+                beginElementDrag(e, extra, elBox, lmStageScale(), function () {
+                    renderLmPreview();
+                    syncLmPropsValues();
+                }, function () {
+                    renderLmPreview();
+                    renderLmProps();
+                });
+                return;
+            }
             var box = e.target.closest('[data-lm-box]');
             if (!box || !lmState.draft) return;
             var key = box.getAttribute('data-lm-box');
@@ -2961,6 +4589,46 @@
     function renderLmProps() {
         var box = $('#ppt-lm-props');
         if (!box || !lmState.draft) return;
+        var extra = lmSelectedExtra();
+        if (extra) {
+            box.innerHTML = '<div class="ppt-insp-body" style="padding:0;width:100%;gap:8px">' +
+                elementPropFieldsHtml(extra, customSampleDeck(lmState.draft)) +
+                '<div class="ppt-insp-acts">' +
+                '<button type="button" data-lm-extra-act="dup"><i class="ri-file-copy-line"></i>' + t('复制组件', 'Duplicate') + '</button>' +
+                '<button type="button" data-lm-extra-act="del" class="danger"><i class="ri-delete-bin-6-line"></i>' + t('删除组件', 'Delete component') + '</button>' +
+                '</div></div>';
+            var host = box.firstElementChild;
+            if (!host) return;
+            bindElementPropInput(host, lmSelectedExtra, function () { renderLmPreview(); });
+            host.addEventListener('click', function (e) {
+                var actBtn = e.target.closest('[data-act]');
+                if (actBtn) {
+                    var act0 = actBtn.getAttribute('data-act');
+                    if (act0 === 'replace-image') openImageDialog(extra, function () { renderLmPreview(); renderLmProps(); });
+                    if (act0 === 'replace-video') openVideoDialog(extra, function () { renderLmPreview(); renderLmProps(); });
+                    return;
+                }
+                var b = e.target.closest('[data-lm-extra-act]');
+                if (!b) return;
+                var act = b.getAttribute('data-lm-extra-act');
+                var list = lmState.draft.extras || [];
+                var i = list.indexOf(extra);
+                if (act === 'del' && i >= 0) {
+                    list.splice(i, 1);
+                    lmState.selected = 'title';
+                    renderLmEditor();
+                } else if (act === 'dup') {
+                    var copy = JSON.parse(JSON.stringify(extra));
+                    copy.id = 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+                    copy.x = clamp(copy.x + 24, -800, CANVAS_W);
+                    copy.y = clamp(copy.y + 24, -800, CANVAS_H);
+                    list.push(copy);
+                    lmState.selected = 'x:' + copy.id;
+                    renderLmEditor();
+                }
+            });
+            return;
+        }
         var key = lmState.selected || 'title';
         var def = CUSTOM_COMPS.filter(function (c) { return c.key === key; })[0] || CUSTOM_COMPS[0];
         var c = lmState.draft.comps[key];
@@ -3391,25 +5059,57 @@
 
     /* ================= 导出 ================= */
 
+    function collectVideoIds(deck) {
+        var ids = {};
+        function scan(el) {
+            if (el && el.type === 'video' && typeof el.src === 'string' && el.src.indexOf('idbvideo:') === 0) ids[el.src.slice(9)] = 1;
+        }
+        (deck.slides || []).forEach(function (sl) { (sl.elements || []).forEach(scan); });
+        Object.keys(deck.customLayouts || {}).forEach(function (k) {
+            var spec = deck.customLayouts[k];
+            if (spec && spec.extras) spec.extras.forEach(scan);
+        });
+        try { loadCustomLayouts().forEach(function (spec) { (spec.extras || []).forEach(scan); }); } catch (e) { /* 忽略 */ }
+        return Object.keys(ids);
+    }
+    function prepareExportMedia(deck) {
+        var ids = collectVideoIds(deck);
+        var videos = {};
+        return Promise.all(ids.map(function (id) {
+            return mediaLoadBlob(id).then(function (rec) {
+                if (!rec || !rec.blob) return;
+                return rec.blob.arrayBuffer().then(function (buf) {
+                    videos[id] = { bytes: new Uint8Array(buf), mime: rec.type || rec.blob.type || 'video/mp4' };
+                });
+            }).catch(function () { /* 视频读取失败就退回占位图 */ });
+        })).then(function () { return { videos: videos }; });
+    }
+
     function exportPptx() {
         if (!state.deck) return;
         var btn = $('#ppt-export-btn');
         if (btn) btn.disabled = true;
         setGenStatus(t('正在打包 .pptx…', 'Packaging .pptx…'), 'loading');
-        setTimeout(function () {
-            try {
-                var bytes = buildPptx(state.deck);
-                var name = sanitizeFilename(state.deck.title) + '-' + dateStamp() + '.pptx';
-                downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), name);
-                setGenStatus(t('已导出 ', 'Exported ') + Math.max(1, Math.round(bytes.length / 1024)) + ' KB · ' + name, 'ok');
-                toast(t('PPTX 已开始下载', 'PPTX download started'), 'ri-download-2-line');
-            } catch (e) {
-                console.error('[PPT 工坊] 导出失败', e);
-                setGenStatus(t('导出失败：', 'Export failed: ') + (e && e.message ? e.message : e), 'err');
-            } finally {
-                if (btn) btn.disabled = false;
-            }
-        }, 30);
+        var deck = state.deck;
+        prepareExportMedia(deck).then(function (ctx) {
+            setTimeout(function () {
+                try {
+                    var bytes = buildPptx(deck, ctx);
+                    var name = sanitizeFilename(deck.title) + '-' + dateStamp() + '.pptx';
+                    downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }), name);
+                    setGenStatus(t('已导出 ', 'Exported ') + Math.max(1, Math.round(bytes.length / 1024)) + ' KB · ' + name, 'ok');
+                    toast(t('PPTX 已开始下载', 'PPTX download started'), 'ri-download-2-line');
+                } catch (e) {
+                    console.error('[PPT 工坊] 导出失败', e);
+                    setGenStatus(t('导出失败：', 'Export failed: ') + (e && e.message ? e.message : e), 'err');
+                } finally {
+                    if (btn) btn.disabled = false;
+                }
+            }, 30);
+        }).catch(function (e) {
+            if (btn) btn.disabled = false;
+            setGenStatus(t('导出失败：', 'Export failed: ') + (e && e.message ? e.message : e), 'err');
+        });
     }
 
     function exportJson() {
@@ -3429,9 +5129,32 @@
 
     function exportHtml() {
         if (!state.deck) return;
-        var html = buildHtmlDocument(state.deck);
-        downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), sanitizeFilename(state.deck.title) + '-' + dateStamp() + '.html');
-        toast(t('网页版已导出，可离线放映或打印成 PDF', 'HTML exported: present offline or print to PDF'), 'ri-html5-line');
+        var deck = state.deck;
+        var clone = JSON.parse(JSON.stringify(deck));
+        var ids = collectVideoIds(clone);
+        var skipped = false;
+        var tasks = ids.map(function (id) {
+            return mediaLoadBlob(id).then(function (rec) {
+                if (!rec || !rec.blob) return;
+                if (rec.blob.size > 30 * 1024 * 1024) { skipped = true; return; }
+                return blobToDataUrl(rec.blob).then(function (url) {
+                    function replaceIn(el) { if (el && el.src === 'idbvideo:' + id) el.src = url; }
+                    (clone.slides || []).forEach(function (sl) { (sl.elements || []).forEach(replaceIn); });
+                    Object.keys(clone.customLayouts || {}).forEach(function (k) {
+                        var spec = clone.customLayouts[k];
+                        if (spec && spec.extras) spec.extras.forEach(replaceIn);
+                    });
+                });
+            }).catch(function () { skipped = true; });
+        });
+        Promise.all(tasks).then(function () {
+            var html = buildHtmlDocument(clone);
+            downloadBlob(new Blob([html], { type: 'text/html;charset=utf-8' }), sanitizeFilename(deck.title) + '-' + dateStamp() + '.html');
+            toast(t('网页版已导出，可离线放映或打印成 PDF', 'HTML exported: present offline or print to PDF') +
+                (skipped ? t('（有视频超过 30MB 未内嵌，请改用视频链接或导出 PPTX）', ' (a video over 30MB was not inlined; use a video URL or export PPTX)') : ''), 'ri-html5-line');
+        }).catch(function (err) {
+            toast(t('网页版导出失败：', 'HTML export failed: ') + (err && err.message ? err.message : err), 'ri-error-warning-line');
+        });
     }
 
     /* ================= 文稿库 / 导入导出 ================= */
@@ -3630,7 +5353,7 @@
         function draw() {
             var holder = $('#ppt-present-holder');
             if (!holder) return;
-            holder.innerHTML = slideFrame(state.deck.slides[pi], state.deck, { editable: false, preview: true, index: pi, total: state.deck.slides.length });
+            holder.innerHTML = slideFrame(state.deck.slides[pi], state.deck, { editable: false, preview: true, present: true, index: pi, total: state.deck.slides.length });
             var pos = $('#ppt-present-pos');
             if (pos) pos.textContent = (pi + 1) + ' / ' + state.deck.slides.length;
             ov._index = pi;
@@ -3710,6 +5433,139 @@
         on('#ppt-add-slide', 'click', openSlidePicker);
         on('#ppt-layouts-btn', 'click', function () { openLayoutManager(); });
         on('#ppt-present-btn', 'click', startPresent);
+        /* 插入工具条：文本 / 标题 / 图片 / 视频 / 形状 / 线条 / AI 配图 */
+        var insBar = $('#ppt-insertbar');
+        if (insBar) insBar.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-insert]');
+            if (!b || !state.deck) return;
+            var kind = b.getAttribute('data-insert');
+            if (kind === 'image') openImageDialog(null);
+            else if (kind === 'video') openVideoDialog(null);
+            else if (kind === 'ai') openAiImageDialog();
+            else addSlideElement(kind);
+        });
+        /* 检查器：属性输入与排列按钮 */
+        var insp = $('#ppt-inspector');
+        if (insp) {
+            bindElementPropInput(insp, selectedElement, function () {
+                renderCanvas();
+                refreshListSoon();
+                touch();
+            });
+            insp.addEventListener('click', function (e) {
+                var b = e.target.closest('[data-act]');
+                if (!b) return;
+                var act = b.getAttribute('data-act');
+                if (act === 'deselect') { state.selectedEl = null; state.editingEl = null; renderCanvas(); return; }
+                if (act === 'replace-image') { openImageDialog(selectedElement()); return; }
+                if (act === 'replace-video') { openVideoDialog(selectedElement()); return; }
+                var el = selectedElement();
+                if (!el) return;
+                elementArrangement(el, act);
+                renderCanvas();
+                refreshListSoon();
+                touch();
+                renderInspector();
+            });
+        }
+        /* 画布：自由元素的选中、拖动、缩放、旋转、双击改字 */
+        var canvasEl = $('#ppt-canvas');
+        if (canvasEl) {
+            canvasEl.addEventListener('pointerdown', function (e) {
+                if (!state.deck) return;
+                var s = selectedSlide();
+                if (!s) return;
+                var node = e.target.closest ? e.target.closest('[data-el-id]') : null;
+                if (!node) {
+                    if (state.selectedEl) {
+                        state.selectedEl = null;
+                        state.editingEl = null;
+                        renderCanvas();
+                    }
+                    return;
+                }
+                var id = node.getAttribute('data-el-id');
+                var el = (s.elements || []).filter(function (x) { return x.id === id; })[0];
+                if (!el) return;
+                if (state.editingEl === id && e.target.closest('.ppt-el-text-inner[contenteditable="true"]')) return;
+                if (state.editingEl) state.editingEl = null;
+                if (state.selectedEl !== id) {
+                    state.selectedEl = id;
+                    renderCanvas();
+                    node = canvasEl.querySelector('[data-el-id="' + id + '"]');
+                    el = (s.elements || []).filter(function (x) { return x.id === id; })[0];
+                    if (!node || !el) return;
+                }
+                var scale = state.canvasScale || 1;
+                var moved = false;
+                beginElementDrag(e, el, node, scale, function (cur) {
+                    moved = true;
+                    applyElNodeStyle(node, cur);
+                }, function () {
+                    /* 只是点一下没拖动：不重绘画布，否则会吞掉双击改字 */
+                    if (!moved) return;
+                    state.editingEl = null;
+                    renderCanvas();
+                    refreshListSoon();
+                    touch();
+                    renderInspector();
+                });
+            });
+            canvasEl.addEventListener('dblclick', function (e) {
+                if (!state.deck) return;
+                var inner = e.target.closest ? e.target.closest('.ppt-el-text-inner') : null;
+                /* 选中时画布可能已重绘，e.target 会退化成画布本身，按坐标再命中一次 */
+                if (!inner && typeof document.elementFromPoint === 'function') {
+                    var hit = document.elementFromPoint(e.clientX, e.clientY);
+                    inner = hit && hit.closest ? hit.closest('.ppt-el-text-inner') : null;
+                }
+                if (inner) {
+                    var host = inner.closest('[data-el-id],[data-custom-el]');
+                    if (!host) return;
+                    if (host.hasAttribute('data-el-id')) {
+                        state.selectedEl = host.getAttribute('data-el-id');
+                        state.editingEl = state.selectedEl;
+                        state.editingCustom = null;
+                    } else {
+                        state.editingCustom = host.getAttribute('data-custom-el');
+                        state.editingEl = null;
+                    }
+                    renderCanvas();
+                    var focusNode = canvasEl.querySelector('.ppt-el-text-inner[contenteditable="true"]');
+                    if (focusNode) {
+                        focusNode.focus();
+                        try {
+                            var r = document.createRange();
+                            r.selectNodeContents(focusNode);
+                            r.collapse(false);
+                            var sel = window.getSelection();
+                            sel.removeAllRanges();
+                            sel.addRange(r);
+                        } catch (err) { /* 忽略 */ }
+                    }
+                    return;
+                }
+                var node2 = e.target.closest ? e.target.closest('[data-el-id]') : null;
+                if (!node2 && typeof document.elementFromPoint === 'function') {
+                    var hit2 = document.elementFromPoint(e.clientX, e.clientY);
+                    node2 = hit2 && hit2.closest ? hit2.closest('[data-el-id]') : null;
+                }
+                if (!node2) return;
+                var s2 = selectedSlide();
+                var el2 = s2 && (s2.elements || []).filter(function (x) { return x.id === node2.getAttribute('data-el-id'); })[0];
+                if (!el2) return;
+                if (el2.type === 'image') openImageDialog(el2);
+                else if (el2.type === 'video') openVideoDialog(el2);
+            });
+            canvasEl.addEventListener('focusout', function (e) {
+                if (!e.target || !e.target.classList || !e.target.classList.contains('ppt-el-text-inner')) return;
+                if (!state.editingEl && !state.editingCustom) return;
+                state.editingEl = null;
+                state.editingCustom = null;
+                touch();
+                setTimeout(function () { var ib = $('#ppt-inspector'); if (stage && !(ib && ib.contains(document.activeElement))) renderCanvas(); }, 0);
+            });
+        }
         on('#ppt-generate', 'click', doGenerate);
         on('#ppt-typeset', 'click', doTypeset);
         on('#ppt-notes-toggle', 'click', function () {
@@ -3832,6 +5688,41 @@
                 var el = e.target;
                 var tag = (el && el.tagName || '').toLowerCase();
                 if (tag === 'input' || tag === 'textarea' || tag === 'select' || (el && el.isContentEditable)) return;
+                /* 选中自由元素时：方向键微调、Delete 删除、Ctrl+D 复制、Esc 取消选择 */
+                if (state.selectedEl && !state.editingEl) {
+                    var selEl = selectedElement();
+                    if (selEl) {
+                        if (e.key === 'Delete' || e.key === 'Backspace') {
+                            e.preventDefault();
+                            elementArrangement(selEl, 'del');
+                            renderCanvas(); refreshListSoon(); touch(); renderInspector();
+                            return;
+                        }
+                        if ((e.ctrlKey || e.metaKey) && (e.key === 'd' || e.key === 'D')) {
+                            e.preventDefault();
+                            elementArrangement(selEl, 'dup');
+                            renderCanvas(); refreshListSoon(); touch(); renderInspector();
+                            return;
+                        }
+                        var step = e.shiftKey ? 10 : 2;
+                        var nudged = false;
+                        if (e.key === 'ArrowLeft') { selEl.x -= step; nudged = true; }
+                        else if (e.key === 'ArrowRight') { selEl.x += step; nudged = true; }
+                        else if (e.key === 'ArrowUp') { selEl.y -= step; nudged = true; }
+                        else if (e.key === 'ArrowDown') { selEl.y += step; nudged = true; }
+                        if (nudged) {
+                            e.preventDefault();
+                            renderCanvas(); refreshListSoon(); touch(); renderInspector();
+                            return;
+                        }
+                        if (e.key === 'Escape') {
+                            e.preventDefault();
+                            state.selectedEl = null;
+                            renderCanvas();
+                            return;
+                        }
+                    }
+                }
                 if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(state.index - 1); }
                 else if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(state.index + 1); }
                 else if (e.key === 'Escape') {

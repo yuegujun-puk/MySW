@@ -2025,9 +2025,9 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
                 <label>名称<input data-f="name" value="${esc(site.name)}" maxlength="24"></label>
                 <label>API 地址<input data-f="url" value="${esc(site.url)}" placeholder="https://api.xxx.com"></label>
                 <label>API Key<input data-f="key" type="password" value="${esc(site.key)}" placeholder="sk-..."></label>
-                <label>主模型<input data-f="model" value="${esc(chain[0] || '')}" placeholder="gpt-4o-mini"></label>
+                <label>主模型<input data-f="model" value="${esc(chain[0] || '')}" placeholder="deepseek-flash"></label>
                 <label class="ep-editor-wide">备用模型（每行一个，按顺序尝试）
-                    <textarea data-f="backupModels" rows="3" placeholder="deepseek-chat&#10;claude-3-5-haiku">${esc(chain.slice(1).join('\n'))}</textarea>
+                    <textarea data-f="backupModels" rows="3" placeholder="gpt-6.2-sol&#10;deepseek-flash">${esc(chain.slice(1).join('\n'))}</textarea>
                 </label>
             </div>
             <div class="ep-editor-actions">

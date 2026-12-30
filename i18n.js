@@ -1480,7 +1480,7 @@ window.SiteI18n && window.SiteI18n.addPhrases({
     '中文': 'Chinese',
     '确认': 'Confirm',
     '本站为《崩坏：星穹铁道》等游戏玩家/动漫作品观众二次创作的非官方网站，AI 内容仅供娱乐互动，不代表官方设定。': 'Unofficial fan-made site by players and audiences of Honkai: Star Rail and other works; AI content is for fun only and does not represent official settings.',
-    '每行一个，或用逗号分隔。例如：\ngpt-4o-mini\ndeepseek-chat': 'One per line or comma-separated, e.g.\ngpt-4o-mini\ndeepseek-chat',
+    '每行一个，或用逗号分隔。例如：\ndeepseek-flash\ngpt-6.2-sol': 'One per line or comma-separated, e.g.\ndeepseek-flash\ngpt-6.2-sol',
     '语音输入（再次点击结束并转为文字）': 'Voice input (click again to stop and transcribe)'
 });
 /* ============================================================
@@ -1678,7 +1678,7 @@ window.SiteI18n && window.SiteI18n.addPhrases({
     '小银狼': 'Little Silver Wolf',
     '或': 'or',
     'http://127.0.0.1:端口': 'http://127.0.0.1:port',
-    '每行一个，或用逗号分隔。例如：\ngpt-4o-mini\ndeepseek-chat': 'One per line or comma-separated, e.g.\ngpt-4o-mini\ndeepseek-chat',
+    '每行一个，或用逗号分隔。例如：\ndeepseek-flash\ngpt-6.2-sol': 'One per line or comma-separated, e.g.\ndeepseek-flash\ngpt-6.2-sol',
     '关闭后，全站所有': 'When off, all',
     '未开启 · 快捷键：空格/→ 继续或翻页，← 回退，滚轮翻页，A 自动播放，L 回顾，H 隐藏界面，Esc 退出（也可在输入框输入': 'Not enabled · Shortcuts: Space/→ to continue or turn the page, ← to go back, wheel to page, A auto-play, L recap, H hide the UI, Esc to exit (or type',
     '切换）': ' in the input box to toggle)',
@@ -1692,7 +1692,7 @@ window.SiteI18n && window.SiteI18n.addPhrases({
     '（部分中转站）与': ' (some relay providers) and ',
     '（部分平台）参数，让支持思考的模型跳过思考过程，加快回复速度。不支持的接口会自动忽略这些参数。': ' (some platforms) parameters, letting thinking-capable models skip the reasoning pass and reply faster. Unsupported endpoints ignore them automatically.',
     '上传文档': 'Upload documents',
-    '上传文档后前端会提取文本、分块并写入 IndexedDB；配置 Embedding 后会同时生成向量用于相似度检索': 'After upload, the page extracts the text, splits it into chunks and stores them in IndexedDB; once Embedding is configured, vectors are generated as well for similarity search',
+    '支持 .txt / .md / .markdown / .pdf / .docx（旧版 .doc 请先另存为 .docx 或 .txt）。上传后前端会提取文本、分块并写入 IndexedDB；配置 Embedding 后会同时生成向量用于相似度检索': 'Supports .txt / .md / .markdown / .pdf / .docx (for legacy .doc, save as .docx or .txt first). After upload, the page extracts the text, splits it into chunks and stores them in IndexedDB; once Embedding is configured, vectors are generated as well for similarity search',
     '选择并上传文档': 'Choose files to upload',
     '直接点击文档行即可': 'Just click a document row to',
     '预览并修改正文': 'preview and edit the content',

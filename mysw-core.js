@@ -2324,9 +2324,9 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
                 <label>名称<input data-f="name" value="${esc(site.name)}" maxlength="24"></label>
                 <label>API 地址<input data-f="url" value="${esc(site.url)}" placeholder="https://api.xxx.com"></label>
                 <label>API Key<input data-f="key" type="password" value="${esc(site.key)}" placeholder="sk-..."></label>
-                <label>主模型<input data-f="model" value="${esc(chain[0] || '')}" placeholder="gpt-4o-mini"></label>
+                <label>主模型<input data-f="model" value="${esc(chain[0] || '')}" placeholder="deepseek-flash"></label>
                 <label class="ep-editor-wide">备用模型（每行一个，按顺序尝试）
-                    <textarea data-f="backupModels" rows="3" placeholder="deepseek-chat&#10;claude-3-5-haiku">${esc(chain.slice(1).join('\n'))}</textarea>
+                    <textarea data-f="backupModels" rows="3" placeholder="gpt-6.2-sol&#10;deepseek-flash">${esc(chain.slice(1).join('\n'))}</textarea>
                 </label>
             </div>
             <div class="ep-editor-actions">
@@ -2793,6 +2793,21 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
         const existingKeys = Array.isArray(options.existingKeys) && options.existingKeys.length
             ? `\n[已存在的记忆条目（同名条目请只在内容有更新时输出）]\n${options.existingKeys.slice(0, 40).join('、')}\n`
             : '';
+        /* 群聊里同时存在两本账：成员自己的个人记忆（它和用户的关系）与全群共享的群记忆
+           （群里共同经历的事）。让提取模型直接标 scope，比开两次提取请求便宜一半。 */
+        const groupMode = options.groupChat === true;
+        const speakerName = String(options.speakerName || '').trim();
+        const groupName = String(options.groupName || '').trim();
+        const scopePrompt = groupMode
+            ? `\n【群聊场景：每条记忆必须带 scope 字段】
+这段对话发生在群聊「${groupName || '群聊'}」里，你是群成员${speakerName ? `「${speakerName}」` : ''}，用户的话是对群里所有人说的。
+- "member"：关于用户本人的信息、用户与${speakerName ? `「${speakerName}」` : '你'}之间的称呼/关系/约定、只有这位成员需要单独记住的事 → 写入${speakerName ? `「${speakerName}」` : '该成员'}的个人记忆。
+- "group"：群里共同发生的事件、群成员之间的关系/设定/群梗/群约定、用户公开告诉整个群的事 → 写入这个群的共享记忆。
+拿不准时：属于用户个人信息用 "member"，属于群里大家共同经历的用 "group"。`
+            : '';
+        const formatLine = groupMode
+            ? `[{"key":"简短标题","value":"具体内容","category":"用户画像|喜好|关系|事件|习惯|剧情","tags":["关键词"],"importance":1-5,"permanent":true/false,"scope":"member|group"}]`
+            : `[{"key":"简短标题","value":"具体内容","category":"用户画像|喜好|关系|事件|习惯|剧情","tags":["关键词"],"importance":1-5,"permanent":true/false}]`;
 
         return `你是一个记忆归档器。请从下面的对话中提取值得长期保存的信息，输出 JSON 数组。
 
@@ -2810,7 +2825,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
 - 角色设定文档里本来就写着的内容。
 
 【输出格式（严格遵守，只输出 JSON，不要任何解释文字）】
-[{"key":"简短标题","value":"具体内容","category":"用户画像|喜好|关系|事件|习惯|剧情","tags":["关键词"],"importance":1-5,"permanent":true/false}]
+${formatLine}
 
 【要求】
 - key 用 4-12 字的稳定标题，便于后续覆盖更新（例如"喜欢的食物"而不是"他说他喜欢吃面"）。
@@ -2818,7 +2833,7 @@ window.DEFAULT_AVATAR_ASSISTANT = DEFAULT_AVATAR_ASSISTANT;
 - importance：日常喜好 2-3，重要承诺/身份/纪念日 4-5。
 - 姓名、生日、长期身份等设为 permanent: true。
 - 尽量多提取（1-6 条）。确实没有任何可记信息时，只输出 []。
-${rolePrompt}${existingKeys}
+${scopePrompt}${rolePrompt}${existingKeys}
 [对话内容]
 ${dialogueText}`;
     }
@@ -2844,7 +2859,7 @@ ${dialogueText}`;
             let importance = Number(item.importance ?? item.weight ?? 2);
             if (!Number.isFinite(importance)) importance = 2;
             importance = Math.min(5, Math.max(1, Math.round(importance)));
-            out.push({
+            const record = {
                 key: key.slice(0, 40),
                 value: String(item.value ?? value).trim().slice(0, 400),
                 category: CATEGORY_MAP[rawCategory] || rawCategory || '记忆',
@@ -2853,7 +2868,10 @@ ${dialogueText}`;
                     : String(item.tags || '').split(/[,，、]/).map(t => t.trim()).filter(Boolean).slice(0, 6),
                 importance,
                 permanent: item.permanent === true || importance >= 5
-            });
+            };
+            // 群聊提取会带 scope；单聊没有该字段，保持原结构不变。
+            if (item.scope === 'group' || item.scope === 'member') record.scope = item.scope;
+            out.push(record);
         });
         return out;
     }
@@ -2875,11 +2893,14 @@ ${dialogueText}`;
  */
 // 从 main.js 拆分出的功能模块，保持全局函数声明以兼容现有非模块脚本架构。
 
+        // 群共享记忆条目上限（单聊记忆不设上限，由用户自己管理）
+        const GROUP_MEMORY_MAX_ITEMS = 200;
+
         function getLongTermMemory(friendId = currentFriendId) {
             return threadManager[friendId]?.longTermMemory || [];
         }
 
-        async function updateLongTermMemory(newMemories, friendId = currentFriendId) {
+        async function updateLongTermMemory(newMemories, friendId = currentFriendId, options = {}) {
             // 修复：过去依赖 DOM 勾选框（可能未渲染/被 longTermMemorySettings.enabled 置为 false），
             // 造成「能读旧记忆但永远不新建记忆」。现在统一走 MemoryModule.isMemoryEnabled()。
             const enabled = window.MemoryModule?.isMemoryEnabled
@@ -2962,6 +2983,23 @@ ${dialogueText}`;
             }
 
             const changed = addedCount + updatedCount;
+
+            /* 群共享记忆由所有成员共同写入，长期运行会比单聊积得快。
+               超过上限时只淘汰「非永久、权重最低、最久没更新」的条目，永久记忆不丢。 */
+            if (friendsData[friendId]?.isGroup && friendData.longTermMemory.length > GROUP_MEMORY_MAX_ITEMS) {
+                const overflow = friendData.longTermMemory.length - GROUP_MEMORY_MAX_ITEMS;
+                const removable = friendData.longTermMemory
+                    .map((mem, idx) => ({ mem, idx }))
+                    .filter(x => !x.mem?.permanent && Number(x.mem?.importance || 1) < 5)
+                    .sort((a, b) => String(a.mem?.updatedAt || a.mem?.createdAt || '').localeCompare(String(b.mem?.updatedAt || b.mem?.createdAt || '')))
+                    .slice(0, overflow)
+                    .map(x => x.idx);
+                if (removable.length) {
+                    const drop = new Set(removable);
+                    friendData.longTermMemory = friendData.longTermMemory.filter((_, idx) => !drop.has(idx));
+                }
+            }
+
             // 即使只是刷新了 updatedAt 也落盘一次，成本很低
             saveThreadManager();
 
@@ -2972,7 +3010,7 @@ ${dialogueText}`;
                 if (activeTab?.dataset.tab === 'longterm-memory' && friendId === currentFriendId) {
                     renderMemoryProfileList();
                 }
-                if (typeof showToast === 'function' && window.MemoryModule?.showMemoryToast !== false) {
+                if (!options?.silent && typeof showToast === 'function' && window.MemoryModule?.showMemoryToast !== false) {
                     const parts = [];
                     if (addedCount) parts.push(`新增 ${addedCount} 条`);
                     if (updatedCount) parts.push(`更新 ${updatedCount} 条`);
@@ -16898,7 +16936,18 @@ AI：${aiResponse}
             }
         }
 
-        async function extractMemories(userMsg, aiMsg, friendId = currentFriendId) {
+        /** 记忆写入串行队列：按「目标（角色 / 群）」分别排队，避免并发覆盖同一份记忆数组 */
+        function enqueueMemoryUpdate(targetId, memories, options = {}) {
+            if (!targetId || !Array.isArray(memories) || memories.length === 0) return Promise.resolve(0);
+            const previousQueue = memoryUpdateQueues.get(targetId) || Promise.resolve();
+            const nextQueue = previousQueue
+                .catch(() => {})
+                .then(() => updateLongTermMemory(memories, targetId, options));
+            memoryUpdateQueues.set(targetId, nextQueue);
+            return nextQueue;
+        }
+
+        async function extractMemories(userMsg, aiMsg, friendId = currentFriendId, options = {}) {
             // ① 总开关：读写共用同一判定，避免「能读不能写」
             if (window.MemoryModule?.isMemoryEnabled && !MemoryModule.isMemoryEnabled()) {
                 dbgLog('[memory] 长期记忆已关闭，跳过提取');
@@ -16934,13 +16983,23 @@ AI：${aiResponse}
             const plainAi = String(aiMsg || '').trim();
             if ((plainUser + plainAi).length < 8) return;
 
+            /* 群聊：friendId 是发言成员，options.groupId 是群容器。
+               提取结果按 scope 拆成「成员个人记忆」和「群共享记忆」两本账。 */
+            const groupId = options.groupId && options.groupId !== friendId ? options.groupId : '';
             const friend = friendsData[friendId];
             const existing = threadManager[friendId]?.longTermMemory || [];
-            const dialogueText = `用户：${plainUser.slice(0, 2000)}\nAI（${friend?.name || '角色'}）：${plainAi.slice(0, 2000)}`;
+            const groupExisting = groupId ? (threadManager[groupId]?.longTermMemory || []) : [];
+            const dialogueText = `用户：${plainUser.slice(0, 2000)}\nAI（${options.speakerName || friend?.name || '角色'}）：${plainAi.slice(0, 2000)}`;
 
             const extractionPrompt = MemoryModule.buildExtractionPrompt(dialogueText, {
                 rolePrompt: friend?.systemPrompt,
-                existingKeys: existing.map(m => m.key)
+                existingKeys: [...new Set([
+                    ...existing.map(m => m.key),
+                    ...groupExisting.map(m => m.key)
+                ].filter(Boolean))],
+                groupChat: Boolean(groupId),
+                groupName: groupId ? (options.groupName || friendsData[groupId]?.name || '群聊') : '',
+                speakerName: groupId ? (options.speakerName || friend?.name || '') : ''
             });
 
             try {
@@ -16970,14 +17029,29 @@ AI：${aiResponse}
                     return;
                 }
 
-                // ③ 串行队列写入，避免并发覆盖同一角色的记忆数组
-                const previousQueue = memoryUpdateQueues.get(friendId) || Promise.resolve();
-                const nextQueue = previousQueue
-                    .catch(() => {})
-                    .then(() => updateLongTermMemory(newMemories, friendId));
-                memoryUpdateQueues.set(friendId, nextQueue);
-                await nextQueue;
-                dbgLog('✅ 记忆提取完成:', newMemories);
+                // ③ 串行队列写入，避免并发覆盖同一角色 / 同一个群的记忆数组
+                if (groupId) {
+                    const memberMemories = newMemories.filter(m => m.scope !== 'group');
+                    const sharedMemories = newMemories.filter(m => m.scope === 'group');
+                    // 两条队列各写各的目标，toast 统一在下面合并成一条
+                    const [memberChanged, groupChanged] = await Promise.all([
+                        enqueueMemoryUpdate(friendId, memberMemories, { silent: true }),
+                        enqueueMemoryUpdate(groupId, sharedMemories, { silent: true })
+                    ]);
+                    const totalChanged = Number(memberChanged || 0) + Number(groupChanged || 0);
+                    if (totalChanged > 0) {
+                        dbgLog(`✅ 群聊记忆提取完成：${friend?.name || friendId} 个人 ${memberChanged || 0} 条，群共享 ${groupChanged || 0} 条`, newMemories);
+                        if (typeof showToast === 'function' && window.MemoryModule?.showMemoryToast !== false) {
+                            const parts = [];
+                            if (memberChanged) parts.push(`${friend?.name || '成员'}个人 ${memberChanged} 条`);
+                            if (groupChanged) parts.push(`群共享 ${groupChanged} 条`);
+                            showToast(`🧠 群聊记忆已更新：${parts.join('、')}`, 'ri-brain-line');
+                        }
+                    }
+                } else {
+                    await enqueueMemoryUpdate(friendId, newMemories);
+                    dbgLog('✅ 记忆提取完成:', newMemories);
+                }
             } catch (error) {
                 // 记忆提取属于后台增强功能，失败不应打扰用户（原来会弹错误 toast）
                 console.warn('[memory] 记忆提取失败:', error);
@@ -19203,7 +19277,180 @@ ${memoryText}
             }
         }
 
-        async function runGroupAutoMode(userMessage, groupId, sourceThreadId) {
+        /* ============================================================
+           群聊的长期记忆 / 知识库检索（按「一轮用户发言」缓存）
+           ------------------------------------------------------------
+           单聊每轮只有一次请求，检索一次即可；群聊同一句用户发言会触发
+           多个成员依次回复，还有自动接话的「（接着聊）」这种内部提示。
+           如果每个成员都自己查一遍，同一轮会重复请求嵌入 / 重排多次，
+           而且内部提示会被当成用户问题去检索，结果完全不对。
+           所以这里按「轮」建一个上下文：知识库结果全群共享一次，
+           群共享记忆全群共享一次，成员个人记忆按成员各查一次并缓存。
+           ============================================================ */
+        const GROUP_MEMBER_MEMORY_LIMIT = 3;   // 群聊里单个成员的个人记忆注入条数
+        const GROUP_SHARED_MEMORY_LIMIT = 4;   // 群共享记忆注入条数
+
+        /** 内部提示（（接着聊）/（冷场暖场）/ 群内通报）不是用户真的问了什么，不能拿去检索 */
+        function isSyntheticGroupPrompt(text) {
+            const t = String(text || '').trim();
+            if (!t) return true;
+            if (/^（[^（）]{1,160}）$/.test(t)) return true;
+            if (t.startsWith('群内通报：')) return true;
+            return false;
+        }
+
+        /** 取当前线程里用户最近一次真实发言，作为内部提示触发时的检索词 */
+        function getLastRealUserMessageInThread(groupId, threadId) {
+            const threads = threadManager[groupId]?.threads || [];
+            const thread = threads.find(t => t.id === threadId)
+                || threads.find(t => t.id === threadManager[groupId]?.currentThreadId)
+                || threads[threads.length - 1];
+            const messages = thread?.messages || [];
+            for (let i = messages.length - 1; i >= 0; i--) {
+                const msg = messages[i];
+                if (!msg || msg.role !== 'mine') continue;
+                if (msg.type === 'image' || msg.type === 'video') continue;
+                const text = String(msg.content || '').trim();
+                if (text) return text;
+            }
+            return '';
+        }
+
+        function createGroupTurnContext(groupId, threadId, query) {
+            return {
+                groupId,
+                threadId: threadId ?? threadManager[groupId]?.currentThreadId,
+                query: String(query || '').trim(),
+                kbPromise: null,
+                groupMemoryPromise: null,
+                memberMemoryPromises: new Map()
+            };
+        }
+
+        /** 决定本轮检索用哪句话：优先用本轮用户原话；内部提示则回退到用户最近一次真实发言 */
+        function resolveGroupContextQuery(userMessage, groupId, threadId, opts = {}) {
+            const fromTurn = String(opts.turnContext?.query || '').trim();
+            if (fromTurn) return fromTurn;
+            const explicit = String(opts.contextQuery || '').trim();
+            if (explicit) return explicit;
+            const raw = String(userMessage || '').trim();
+            if (raw && !isSyntheticGroupPrompt(raw)) return raw;
+            return getLastRealUserMessageInThread(groupId, threadId) || '';
+        }
+
+        function getPinnedMemoriesFor(targetId) {
+            const list = getLongTermMemory(targetId);
+            if (!Array.isArray(list) || !list.length) return [];
+            return list
+                .filter(m => m && (m.permanent === true || Number(m.importance || 0) >= 5))
+                .map(m => ({ ...m, score: 1, type: 'memory', pinned: true }));
+        }
+
+        /** 把检索结果拼成注入块（与单聊 [长期记忆] 的格式保持一致，方便模型理解） */
+        function formatMemoryContextBlock(memories, options = {}) {
+            if (!Array.isArray(memories) || !memories.length) return '';
+            const header = options.header || '[长期记忆]';
+            const intro = options.intro || '以下是你记得的关于用户的信息，请自然地融入回复，不要生硬复述：';
+            const pinned = memories.filter(m => m.pinned);
+            const related = memories.filter(m => !m.pinned);
+            let block = `\n\n${header}\n${intro}\n`;
+            if (pinned.length) {
+                block += '· 核心信息（务必牢记）：\n';
+                pinned.forEach(m => {
+                    block += `  - ${m.key}：${m.value}\n`;
+                });
+            }
+            if (related.length) {
+                block += '· 与当前话题相关：\n';
+                related.forEach(m => {
+                    const score = Number(m.score);
+                    const scoreText = Number.isFinite(score) ? `（相关度 ${(Math.min(1, score) * 100).toFixed(0)}%）` : '';
+                    block += `  - ${m.key}：${m.value}${scoreText}\n`;
+                });
+            }
+            return block;
+        }
+
+        function getGroupSharedMemoriesForTurn(query, groupId, turnCtx) {
+            if (turnCtx?.groupMemoryPromise) return turnCtx.groupMemoryPromise;
+            const q = String(query || '').trim();
+            const promise = (async () => {
+                // 没有检索词时至少把永久记忆带上
+                if (!q) return getPinnedMemoriesFor(groupId);
+                try {
+                    return await searchMemoriesByVector(q, GROUP_SHARED_MEMORY_LIMIT, groupId);
+                } catch (e) {
+                    console.warn('群聊共享记忆检索失败:', e);
+                    return getPinnedMemoriesFor(groupId);
+                }
+            })();
+            if (turnCtx) turnCtx.groupMemoryPromise = promise;
+            return promise;
+        }
+
+        function getGroupMemberMemoriesForTurn(query, memberId, turnCtx) {
+            const cache = turnCtx?.memberMemoryPromises;
+            if (cache?.has(memberId)) return cache.get(memberId);
+            const q = String(query || '').trim();
+            const promise = (async () => {
+                if (!q) return getPinnedMemoriesFor(memberId);
+                try {
+                    return await searchMemoriesByVector(q, GROUP_MEMBER_MEMORY_LIMIT, memberId);
+                } catch (e) {
+                    console.warn('群成员个人记忆检索失败:', e);
+                    return getPinnedMemoriesFor(memberId);
+                }
+            })();
+            if (cache) cache.set(memberId, promise);
+            return promise;
+        }
+
+        async function getGroupMemberMemoryContext(groupId, memberId, query, turnCtx) {
+            const [memberMemories, groupMemories] = await Promise.all([
+                getGroupMemberMemoriesForTurn(query, memberId, turnCtx),
+                getGroupSharedMemoriesForTurn(query, groupId, turnCtx)
+            ]);
+            const memberName = getFriendDisplayName(memberId);
+            const groupName = groupManager[groupId]?.name || getFriendDisplayName(groupId) || '群聊';
+            // 同名条目以成员个人记忆为准，群共享里不再重复注入
+            const memberKeys = new Set((memberMemories || []).map(m => String(m?.key || '').trim().toLowerCase()));
+            const shared = (groupMemories || []).filter(m => !memberKeys.has(String(m?.key || '').trim().toLowerCase()));
+            let ctx = formatMemoryContextBlock(memberMemories, {
+                header: '[长期记忆]',
+                intro: `以下是你（${memberName}）个人记得的关于用户的信息，请自然地融入回复，不要生硬复述：`
+            });
+            ctx += formatMemoryContextBlock(shared, {
+                header: '[群聊记忆]',
+                intro: `以下是群聊「${groupName}」里大家共同记得的事（群内发生过的事件、群成员关系、群内约定等），可以自然使用，不要生硬复述：`
+            });
+            return ctx;
+        }
+
+        function getGroupKnowledgeContext(query, turnCtx) {
+            const kbSettings = LocalStorageCache.parseJSON('knowledgeSettings', {});
+            if (kbSettings.enabled !== true) return Promise.resolve('');
+            const q = String(query || '').trim();
+            if (!q) return Promise.resolve('');
+            if (turnCtx?.kbPromise) return turnCtx.kbPromise;
+            const promise = (async () => {
+                try {
+                    const kbResults = await queryKnowledgeBase(q, KNOWLEDGE_SEARCH_LIMIT);
+                    if (!kbResults || !kbResults.length) return '';
+                    let ctx = '\n\n[背景信息]\n以下是与当前话题相关的背景信息，请在回复中自然地融入这些内容，不要提及信息来源：\n';
+                    kbResults.forEach(r => {
+                        ctx += `- ${r.content}\n`;
+                    });
+                    return ctx;
+                } catch (e) {
+                    console.warn('群聊知识库检索失败:', e);
+                    return '';
+                }
+            })();
+            if (turnCtx) turnCtx.kbPromise = promise;
+            return promise;
+        }
+
+        async function runGroupAutoMode(userMessage, groupId, sourceThreadId, turnCtx = null) {
             const group = groupManager[groupId];
             if (!group) return;
             const rhythm = getGroupRhythm(group);
@@ -19225,8 +19472,8 @@ ${memoryText}
                     await sleepMs(groupReplyDelay(group, nextId, 40, turn));
                     if (!alive()) break;
                     const result = turn === 0
-                        ? await callGroupMemberAI(userMessage, groupId, nextId, sourceThreadId)
-                        : await callGroupMemberAI('（接着刚才的话题自然地说一句，不用复述别人说过的话）', groupId, nextId, sourceThreadId, { ephemeral: true });
+                        ? await callGroupMemberAI(userMessage, groupId, nextId, sourceThreadId, turnCtx ? { turnContext: turnCtx } : {})
+                        : await callGroupMemberAI('（接着刚才的话题自然地说一句，不用复述别人说过的话）', groupId, nextId, sourceThreadId, { ephemeral: true, ...(turnCtx ? { turnContext: turnCtx } : {}) });
                     if (!alive()) break;
                     if (!result || result.failed) break;
                     const after = (threadManager[groupId]?.threads?.find(t => t.id === sourceThreadId)?.messages || []).length;
@@ -19260,9 +19507,11 @@ ${memoryText}
             }
             normalizeGroupState(group);
             const sourceThreadId = threadId;
+            // 这一轮群聊共享同一个检索上下文：知识库只查一次，群共享记忆只查一次
+            const turnCtx = createGroupTurnContext(groupId, sourceThreadId, userMessage);
             /* 自动模式：不再「挑一批人同时回」，改成串行接力，由模型决定下一位。 */
             if (getGroupRhythm(group).autoMode && featureOn('groupAuto')) {
-                await runGroupAutoMode(userMessage, groupId, sourceThreadId);
+                await runGroupAutoMode(userMessage, groupId, sourceThreadId, turnCtx);
                 return;
             }
             const orderedMembers = pickGroupSpeakers(group, userMessage);
@@ -19277,7 +19526,7 @@ ${memoryText}
                 const previewLength = Math.min(180, Math.max(24, String(userMessage || '').length));
                 await sleepMs(groupReplyDelay(group, memberId, previewLength, index));
                 if (threadManager[groupId]?.currentThreadId !== sourceThreadId) break;
-                const result = await callGroupMemberAI(userMessage, groupId, memberId, sourceThreadId);
+                const result = await callGroupMemberAI(userMessage, groupId, memberId, sourceThreadId, { turnContext: turnCtx });
                 const remainingCount = orderedMembers.length - index - 1;
                 if (result?.failed) {
                     if (hasConfirmedContinueAfterFailure) {
@@ -19298,7 +19547,7 @@ ${memoryText}
             if (skippedFailedCount > 0) showToast(`另有 ${skippedFailedCount} 位 AI 请求失败，已跳过确认`, 'ri-error-warning-line');
             if (!stoppedAfterFailure && threadManager[groupId]?.currentThreadId === sourceThreadId && group.allowProactive && rhythm.interrupt && Math.random() < rhythm.overlap * 0.45) {
                 const proactive = pickGroupSpeakers(group, '').find(id => !orderedMembers.includes(id));
-                if (proactive) await callGroupMemberAI('（请你主动接一句，延续群聊气氛。）', groupId, proactive, sourceThreadId);
+                if (proactive) await callGroupMemberAI('（请你主动接一句，延续群聊气氛。）', groupId, proactive, sourceThreadId, { turnContext: turnCtx });
             }
             saveGroupManager();
         }
@@ -19317,6 +19566,13 @@ ${memoryText}
             const member = friendsData[memberId];
             if (!group || !member || isGroupMemberMuted(group, memberId)) return;
             ensureGroupThreadData(group);
+            /* 检索长期记忆 / 知识库可能要多等一次嵌入请求，先把「正在思考」挂出来，
+               避免用户发完消息后界面一两秒毫无反应。 */
+            const loadingId = `group-loading-${memberId}-${Date.now()}`;
+            const shouldShowInCurrentThread = () => currentFriendId === groupId && threadManager[groupId]?.currentThreadId === sourceThreadId;
+            if (shouldShowInCurrentThread()) {
+                appendMessageToDOM('other', `${getGroupMemberLabel(group, memberId)} 正在思考...`, 'text', member.avatar, getGroupMemberLabel(group, memberId), false, loadingId, { friendId: memberId, groupId });
+            }
             const memberHistory = group.memberThreads[memberId].messages;
             /* 自动模式里第 2 位之后收到的是「（接着聊）」这类临时提示，不写进成员历史：
                否则历史里会堆一串「（继续）」，下次正常聊天时模型会莫名其妙地接着续。 */
@@ -19380,8 +19636,31 @@ ${stickerListText}
                     });
                     wbGroupBefore = wbCtx.before;
                     wbGroupAfter = wbCtx.after;
+                    // 用户人设（Persona）：与单聊一致，当前用户人设描述注入到世界书尾部
+                    const personaData = WorldBook.getPersonaData();
+                    const personaDesc = personaData.currentName ? (personaData.personas[personaData.currentName] || '') : '';
+                    if (personaDesc.trim()) {
+                        wbGroupAfter += `\n[用户人设]\n当前用户的身份设定：${personaDesc.trim()}\n`;
+                    }
                 }
-            } catch (e) { console.warn('群聊世界书注入失败:', e); }
+            } catch (e) { console.warn('群聊世界书/人设注入失败:', e); }
+
+            // 现实时间：与单聊一致，由「感知现实时间」开关控制；让模型自行决定提到什么粒度
+            let groupRealTimeContext = '';
+            if (chatSettings.enableRealTime) {
+                const now = new Date();
+                const year = now.getFullYear();
+                const month = String(now.getMonth() + 1).padStart(2, '0');
+                const day = String(now.getDate()).padStart(2, '0');
+                const hours = String(now.getHours()).padStart(2, '0');
+                const minutes = String(now.getMinutes()).padStart(2, '0');
+                const weekdays = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+                const weekday = weekdays[now.getDay()];
+                const holidayName = getHolidayName(year, month, day);
+                let timeInfo = `当前完整时间信息：${year}年${month}月${day}日 ${hours}:${minutes} ${weekday}`;
+                if (holidayName) timeInfo += ` 今日节日：${holidayName}`;
+                groupRealTimeContext = `\n\n[时间参考]${timeInfo}。\n请根据对话情境自然地决定是否提及时间及提及的详细程度（如只说"今天早上"、"今天"、"这个周末"等），避免机械地重复完整日期时间。`;
+            }
 
             // 群聊同样应用插件提示词注入（如「你也是猫娘喵」），与单聊行为一致
             // 好感度注入放在成员人设之后：每个成员各自读取「它自己 × 用户」的好感度，
@@ -19394,7 +19673,29 @@ ${stickerListText}
             const groupAttributes = (() => {
                 try { return window.AiAttributes?.buildPromptContext?.(memberId) || ''; } catch (e) { return ''; }
             })();
-            let groupPersonaPrompt = wbGroupBefore + memberPrompt + groupAttributes + groupAffinity + wbGroupAfter;
+
+            // ========== 长期记忆 / 知识库（群聊） ==========
+            /* 成员读两本账：自己（这个角色）的个人记忆 + 这个群的共享记忆。
+               知识库是全群共用资料，同一轮只检索一次，所有成员复用同一份结果。
+               检索词一律用「本轮用户原话」——自动接话的「（接着聊）」、冷场暖场、
+               群内通报等内部提示不能拿去当检索问题，否则查出来的东西完全跑题。 */
+            let groupMemoryContext = '';
+            let groupKnowledgeContext = '';
+            try {
+                const ctxQuery = resolveGroupContextQuery(userMessage, groupId, sourceThreadId, opts);
+                const turnCtx = opts.turnContext || createGroupTurnContext(groupId, sourceThreadId, ctxQuery);
+                const memoryEnabled = window.MemoryModule?.isMemoryEnabled
+                    ? MemoryModule.isMemoryEnabled()
+                    : getChatSettings().enableLongTermMemory !== false;
+                if (memoryEnabled) {
+                    groupMemoryContext = await getGroupMemberMemoryContext(groupId, memberId, ctxQuery, turnCtx);
+                }
+                groupKnowledgeContext = await getGroupKnowledgeContext(ctxQuery, turnCtx);
+            } catch (e) {
+                console.warn('群聊长期记忆/知识库注入失败，已跳过:', e);
+            }
+
+            let groupPersonaPrompt = wbGroupBefore + memberPrompt + groupAttributes + groupAffinity + groupMemoryContext + groupKnowledgeContext + groupRealTimeContext + wbGroupAfter;
             try {
                 if (window.MySWPlugins?.transformSystemPrompt) {
                     const transformed = window.MySWPlugins.transformSystemPrompt(groupPersonaPrompt);
@@ -19422,11 +19723,6 @@ ${stickerListText}
                     groupCtxForApi = ChatVars.expandMessages(messagesContext, { friendId: groupId, threadId: sourceThreadId });
                 }
             } catch (e) { groupCtxForApi = messagesContext; }
-            const loadingId = `group-loading-${memberId}-${Date.now()}`;
-            const shouldShowInCurrentThread = () => currentFriendId === groupId && threadManager[groupId]?.currentThreadId === sourceThreadId;
-            if (shouldShowInCurrentThread()) {
-                appendMessageToDOM('other', `${getGroupMemberLabel(group, memberId)} 正在思考...`, 'text', member.avatar, getGroupMemberLabel(group, memberId), false, loadingId, { friendId: memberId, groupId });
-            }
             try {
                 const response = await ApiModule.fetchChat(apiSettings, groupCtxForApi, {
                     max_tokens: chatSettings.maxTokens,
@@ -19511,6 +19807,22 @@ ${stickerListText}
                     }
                 });
                 saveGroupManager();
+                /* 群聊长期记忆：只在「用户真的说了话、成员真的回了话」时后台提取。
+                   自动接话的「（接着聊）」、冷场暖场、群内通报、AI 之间互 cue 都是内部提示，
+                   拿去提取只会得到一堆噪音，所以统一跳过。 */
+                if (!opts.ephemeral && !isSyntheticGroupPrompt(userMessage)) {
+                    const groupMemoryEnabled = window.MemoryModule?.isMemoryEnabled
+                        ? MemoryModule.isMemoryEnabled()
+                        : getChatSettings().enableLongTermMemory !== false;
+                    if (groupMemoryEnabled) {
+                        // 不 await：记忆提取在后台进行，不阻塞下一位成员 / 界面
+                        extractMemories(userMessage, aiResponse, memberId, {
+                            groupId,
+                            groupName: group.name,
+                            speakerName: getFriendDisplayName(memberId)
+                        });
+                    }
+                }
                 // 「急死我了」插件：群聊里有人说话了，同样算一次「AI 说完」
                 try { window.MySWPlugins?.notifyReplyDone?.(groupId, sourceThreadId); } catch (e) { /* 不影响对话 */ }
                 // 用户正浏览历史时，新回复只入库和渲染，不强制把视口跳到中间的新消息。
@@ -19542,7 +19854,7 @@ ${stickerListText}
                         if (Math.random() < willingness) {
                             aiReplyRecursionDepth++;
                             await sleepMs(groupReplyDelay(group, targetId, aiResponse.length, 1));
-                            await callGroupMemberAI(`${getFriendDisplayName(memberId)} 在群里cue了你：${aiResponse}`, groupId, targetId, sourceThreadId);
+                            await callGroupMemberAI(`${getFriendDisplayName(memberId)} 在群里cue了你：${aiResponse}`, groupId, targetId, sourceThreadId, opts.turnContext ? { turnContext: opts.turnContext } : {});
                             aiReplyRecursionDepth--;
                         }
                     }
@@ -24672,6 +24984,11 @@ ${stickerListText}
         async function importCharacterFile(file) {
             try {
                 const fileName = file.name || '';
+                // .jsonl 是酒馆聊天记录，不是角色卡：交给聊天记录导入（按文件内角色名匹配已有角色）
+                if (/\.jsonl$/i.test(fileName)) {
+                    await importSillyTavernChat(file, null);
+                    return;
+                }
                 const isPng = fileName.toLowerCase().endsWith('.png') || file.type === 'image/png';
                 // .charx = RisuAI / V3 规范的 ZIP 容器（内含 card.json + assets/），
                 // 和 .zip 一样按压缩包处理，否则会被当成文本 JSON 解析后报「格式不正确」
@@ -27608,12 +27925,105 @@ ${stickerListText}
             return records;
         }
 
+        /* ============================================================
+           知识库文档读取：txt / md 直接读，.docx 走 ZIP 取 word/document.xml，
+           .pdf 用 pdf.js 抽文字；旧版 .doc 是二进制，明确提示另存。
+           ============================================================ */
+        function extractDocxXmlText(xml) {
+            const doc = new DOMParser().parseFromString(String(xml || ''), 'application/xml');
+            if (!doc || doc.getElementsByTagName('parsererror').length) return '';
+            const paras = doc.getElementsByTagNameNS('*', 'p');
+            const lines = [];
+            for (let i = 0; i < paras.length; i++) {
+                let line = '';
+                // 按文档顺序取段落里的文字节点，<w:tab/> 当制表符、<w:br/> 当换行，其余节点忽略
+                const nodes = paras[i].getElementsByTagNameNS('*', '*');
+                for (let j = 0; j < nodes.length; j++) {
+                    const n = nodes[j];
+                    const local = String(n.localName || n.nodeName || '').toLowerCase();
+                    if (local === 't') line += n.textContent || '';
+                    else if (local === 'tab') line += '\t';
+                    else if (local === 'br' || local === 'cr') line += '\n';
+                }
+                lines.push(line);
+            }
+            return lines.join('\n').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+        }
+
+        async function extractPdfText(arrayBuffer) {
+            const lib = window.pdfjsLib;
+            if (!lib || typeof lib.getDocument !== 'function') {
+                throw new Error('PDF 解析组件未加载：请到「设置 → 导入导出 → 加载 JS 文件设置」开启「PDF 解析」后刷新重试');
+            }
+            const localWorker = new URL('vendor/pdf.worker.min.js', document.baseURI).href;
+            const cdnWorker = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js';
+            const open = (workerSrc, buf) => {
+                try { lib.GlobalWorkerOptions.workerSrc = workerSrc; } catch (_) { /* 只读环境忽略 */ }
+                return lib.getDocument({ data: buf, disableFontFace: true, isEvalSupported: false }).promise;
+            };
+            let pdf;
+            try {
+                pdf = await open(localWorker, arrayBuffer);
+            } catch (e1) {
+                // 本地 worker 缺失（vendor 被删 / 子目录部署）时退回 CDN 的 worker 再试一次
+                try { pdf = await open(cdnWorker, arrayBuffer.slice(0)); }
+                catch (e2) { throw new Error(`PDF 读取失败：${(e2 && e2.message) || (e1 && e1.message) || '未知错误'}`); }
+            }
+            const pages = [];
+            for (let i = 1; i <= pdf.numPages; i++) {
+                const page = await pdf.getPage(i);
+                const tc = await page.getTextContent();
+                let text = '';
+                let lastY = null;
+                (tc.items || []).forEach(item => {
+                    if (typeof item.str !== 'string') return;
+                    const y = item.transform ? item.transform[5] : null;
+                    // 同一行内的片段直接拼，纵坐标跳变说明换行
+                    if (lastY !== null && y !== null && Math.abs(y - lastY) > 2) text += '\n';
+                    text += item.str;
+                    if (item.hasEOL) text += '\n';
+                    lastY = y;
+                });
+                pages.push(text.trim());
+            }
+            try { await pdf.destroy(); } catch (_) { /* 忽略销毁异常 */ }
+            return pages.join('\n\n').trim();
+        }
+
+        async function readKnowledgeFileText(file) {
+            const name = String(file && file.name || '').toLowerCase();
+            const type = String(file && file.type || '').toLowerCase();
+            if (name.endsWith('.pdf') || type === 'application/pdf') {
+                const text = await extractPdfText(await file.arrayBuffer());
+                if (!text) throw new Error('这个 PDF 里没有可提取的文字（可能是扫描件或纯图片），请先转成可复制的文本');
+                return text;
+            }
+            if (name.endsWith('.docx') || type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+                if (!window.MySWZipReader || typeof window.MySWZipReader.open !== 'function') {
+                    throw new Error('ZIP 读取组件不可用，无法解析 .docx；请改用 .txt / .md');
+                }
+                const zip = await window.MySWZipReader.open(file);
+                const entry = zip.entries.find(e => /^word\/document\.xml$/i.test(e.path))
+                    || zip.entries.find(e => /(^|\/)document\.xml$/i.test(e.path));
+                if (!entry) throw new Error('这个 .docx 里没有找到正文（word/document.xml），文件可能已损坏');
+                const text = extractDocxXmlText(await entry.text());
+                if (!text) throw new Error('这个 .docx 里没有可提取的文字');
+                return text;
+            }
+            if (name.endsWith('.doc') || type === 'application/msword') {
+                throw new Error('旧版 .doc 是二进制格式，浏览器里解析不了；请用 Word / WPS 另存为 .docx 或 .txt 后再上传');
+            }
+            return readFileAsText(file);
+        }
+
         kbFileUploadInput?.addEventListener('change', async (e) => {
             const files = Array.from(e.target.files);
             if (files.length > 0) {
                 const s = readJson('knowledgeSettings', {}, '知识库设置');
                 s.files = s.files || [];
                 let storedChunkCount = 0;
+                let okCount = 0;
+                const failed = [];
 
                 // 上传同样要等「分块 + 逐块向量化」，大文档能跑几分钟。
                 // 旧实现全程无提示且按钮可重复点，用户以为没生效就再选一次文件，
@@ -27629,40 +28039,60 @@ ${stickerListText}
                     for (let fi = 0; fi < files.length; fi++) {
                         const file = files[fi];
                         const baseFileId = 'kb_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
-                        const content = await readFileAsText(file);
+                        let content;
+                        try {
+                            content = await readKnowledgeFileText(file);
+                        } catch (readErr) {
+                            console.warn('知识库文档读取失败:', file.name, readErr);
+                            failed.push(`${file.name}：${(readErr && readErr.message) || '读取失败'}`);
+                            showToast(`「${file.name}」无法解析，已跳过`, 'ri-error-warning-line');
+                            continue;
+                        }
                         if (!String(content).trim()) {
+                            failed.push(`${file.name}：里面没有可读文本`);
                             showToast(`「${file.name}」里没有可读文本，已跳过`, 'ri-error-warning-line');
                             continue;
                         }
-                        const records = await buildKnowledgeChunkRecords({
-                            baseId: baseFileId,
-                            sourceName: file.name,
-                            sourceType: 'file',
-                            content,
-                            size: file.size,
-                            onProgress: (done, total) => {
-                                const prefix = files.length > 1 ? `（${fi + 1}/${files.length}）` : '';
-                                if (uploadBtn) uploadBtn.innerHTML = `<i class="ri-loader-4-line ri-spin"></i> 向量化 ${done}/${total}`;
-                                showToast(`${prefix}「${file.name}」正在建立索引 ${done}/${total} 块…`, 'ri-loader-4-line');
+                        try {
+                            const records = await buildKnowledgeChunkRecords({
+                                baseId: baseFileId,
+                                sourceName: file.name,
+                                sourceType: 'file',
+                                content,
+                                size: file.size,
+                                onProgress: (done, total) => {
+                                    const prefix = files.length > 1 ? `（${fi + 1}/${files.length}）` : '';
+                                    if (uploadBtn) uploadBtn.innerHTML = `<i class="ri-loader-4-line ri-spin"></i> 向量化 ${done}/${total}`;
+                                    showToast(`${prefix}「${file.name}」正在建立索引 ${done}/${total} 块…`, 'ri-loader-4-line');
+                                }
+                            });
+                            if (window.KnowledgeModule?.putKnowledgeChunks) {
+                                await KnowledgeModule.putKnowledgeChunks(records);
                             }
-                        });
-                        if (window.KnowledgeModule?.putKnowledgeChunks) {
-                            await KnowledgeModule.putKnowledgeChunks(records);
+                            storedChunkCount += records.length;
+                            okCount++;
+                            s.files.push({
+                                id: baseFileId,
+                                name: file.name,
+                                size: file.size,
+                                chunkTotal: records.length,
+                                uploadDate: new Date().toISOString(),
+                                embeddingModel: records.some(r => r.embedding) ? (records.find(r => r.embedding)?.embeddingModel || '') : ''
+                            });
+                        } catch (procErr) {
+                            console.error('知识库文档入库失败:', file.name, procErr);
+                            failed.push(`${file.name}：${(procErr && procErr.message) || '入库失败'}`);
                         }
-                        storedChunkCount += records.length;
-                        s.files.push({
-                            id: baseFileId,
-                            name: file.name,
-                            size: file.size,
-                            chunkTotal: records.length,
-                            uploadDate: new Date().toISOString(),
-                            embeddingModel: records.some(r => r.embedding) ? (records.find(r => r.embedding)?.embeddingModel || '') : ''
-                        });
                     }
 
                     setLocalStorageSafely('knowledgeSettings', JSON.stringify(s));
                     renderKnowledgeFileList(await getKnowledgeSourceList(s));
-                   Dlg.alert(`✅ 已解析 ${files.length} 个文档，写入 ${storedChunkCount} 个知识片段${s.files.some(f => f.embeddingModel) ? '并完成向量化' : '（未配置 Embedding 时将使用关键词检索）'}`);
+                    if (!okCount) {
+                        Dlg.alert(`❌ 没有成功解析任何文档：\n${failed.join('\n') || '未知原因'}`);
+                    } else {
+                        const failNote = failed.length ? `\n\n另有 ${failed.length} 个文件未能导入：\n${failed.join('\n')}` : '';
+                       Dlg.alert(`✅ 已解析 ${okCount} 个文档，写入 ${storedChunkCount} 个知识片段${s.files.some(f => f.embeddingModel) ? '并完成向量化' : '（未配置 Embedding 时将使用关键词检索）'}${failNote}`);
+                    }
                 } catch (err) {
                     console.error('知识库文档保存失败:', err);
                    Dlg.alert(`❌ 文档保存失败：${err.message}`);
@@ -29492,8 +29922,13 @@ ${stickerListText}
             webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif',
             ico: 'image/x-icon',
             mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', m4v: 'video/x-m4v',
-            txt: 'text/plain', md: 'text/markdown', markdown: 'text/markdown'
+            txt: 'text/plain', md: 'text/markdown', markdown: 'text/markdown', json: 'application/json',
+            csv: 'text/csv', log: 'text/plain', js: 'text/javascript', ts: 'text/plain',
+            jsx: 'text/plain', tsx: 'text/plain', py: 'text/x-python', html: 'text/html',
+            htm: 'text/html', css: 'text/css', xml: 'application/xml', yaml: 'text/plain',
+            yml: 'text/plain', ini: 'text/plain', conf: 'text/plain'
         };
+        const CHAT_TEXT_EXT = /\.(txt|md|markdown|json|csv|log|js|ts|jsx|tsx|py|html?|css|xml|ya?ml|ini|conf)$/i;
 
         function isZipFile(file) {
             if (!file) return false;
@@ -29569,7 +30004,7 @@ ${stickerListText}
                 } catch (_) { warn(`视频读取失败：${file.name}`); return false; }
             }
             const lowerName = String(file.name || '').toLowerCase();
-            if (file.type?.startsWith('text/') || lowerName.endsWith('.txt') || lowerName.endsWith('.md') || lowerName.endsWith('.markdown')) {
+            if (file.type?.startsWith('text/') || CHAT_TEXT_EXT.test(lowerName)) {
                 try {
                     /* 文本文件以前是把「文件名 + 全文」直接拼进消息正文，几百行的
                        txt 发出来气泡直接顶到天花板，聊天区半天翻不过去。
@@ -29591,19 +30026,19 @@ ${stickerListText}
 
         /** 解压 ZIP：包内文件逐个走单文件通道进入待发送预览区，结束后统一汇报结果。 */
         async function unzipFileIntoPending(file) {
-            if (typeof JSZip === 'undefined') {
-                showToast('ZIP 解压组件未加载：请到「设置 → 导入导出 → 加载 JS 文件设置」里开启「ZIP 打包」后刷新重试', 'ri-error-warning-line');
+            if (typeof window.MySWZipReader?.open !== 'function') {
+                showToast('ZIP 解压组件未就绪，请刷新页面后重试', 'ri-error-warning-line');
                 return;
             }
             showToast(`正在解压「${file.name}」…`, 'ri-loader-4-line');
             let zip;
             try {
-                zip = await JSZip.loadAsync(file);
+                zip = await window.MySWZipReader.open(file);
             } catch (error) {
                 showToast(`压缩包读取失败：${file.name}（${error.message}）`, 'ri-error-warning-line');
                 return;
             }
-            const entries = Object.values(zip.files).filter(entry => !entry.dir && isUsefulZipEntry(entry.name));
+            const entries = (zip.entries || []).filter(entry => !entry.dir && isUsefulZipEntry(entry.path));
             if (!entries.length) {
                 showToast(`「${file.name}」里没有可解压的文件`, 'ri-information-line');
                 return;
@@ -29614,19 +30049,17 @@ ${stickerListText}
             let skipCount = 0;
             let totalBytes = 0;
             for (const entry of queue) {
-                const entryName = entry.name.startsWith('./') ? entry.name.slice(2) : entry.name;
-                // jszip 内部字段能取到时先按解压后大小预检（防 zip 炸弹）；取不到靠 blob.size 兜底
-                const guessSize = Number(entry._data && entry._data.uncompressedSize) || 0;
-                if (guessSize > 0 && totalBytes + guessSize > ZIP_MAX_TOTAL_BYTES) { truncated = true; break; }
+                const entryName = String(entry.path || '').replace(/^\.\//, '');
                 let entryFile;
                 try {
-                    const blob = await entry.async('blob');
-                    totalBytes += blob.size;
+                    const bytes = await entry.bytes();
+                    totalBytes += bytes.length;
+                    if (totalBytes > ZIP_MAX_TOTAL_BYTES) { truncated = true; break; }
+                    const blob = new Blob([bytes], { type: guessMimeTypeFromName(entryName) });
                     entryFile = zipEntryToFile(blob, entryName, guessMimeTypeFromName(entryName));
                 } catch (_) { skipCount += 1; continue; }
                 const added = await queueSingleFileForSending(entryFile, { silent: true });
                 if (added) okCount += 1; else skipCount += 1;
-                if (totalBytes > ZIP_MAX_TOTAL_BYTES) { truncated = true; break; }
             }
             renderPendingAttachments();
             const parts = [okCount
@@ -31044,7 +31477,28 @@ ${stickerListText}
         });
 
         resetSettingsBtn?.addEventListener('click', async () => {
-            const activeTab = document.querySelector('.tab-button.active').dataset.tab;
+            const activeBtn = document.querySelector('.tab-button.active');
+            const activeTab = activeBtn?.dataset.tab || 'api';
+            const tabLabel = (activeBtn?.textContent || '').trim() || '当前页';
+
+            /* 「更多」页只有工具、语言切换和链接，没有可恢复的设置 —— 先拦下来，别让用户白确认一遍 */
+            if (activeTab === 'more') {
+                showToast('本页没有可恢复的默认设置', 'ri-information-line');
+                return;
+            }
+
+            /* 恢复默认不可撤回，先让用户确认一次；否则误点一下 Key / 站点就没了 */
+            const confirmed = await Dlg.confirm({
+                title: `恢复「${tabLabel}」页默认设置？`,
+                message: activeTab === 'api'
+                    ? '会重置本页的接口地址、API Key、模型名与采样参数，下一步还可以选择是否连站点列表一起清空。聊天记录、角色不受影响，但重置后无法撤回。'
+                    : '会清空或重置本页的配置项（接口地址、API Key、模型名、开关等）。聊天记录、角色和已保存的数据不受影响，但重置后无法撤回。',
+                okText: '恢复默认',
+                danger: true,
+                icon: 'ri-settings-restore-line'
+            });
+            if (!confirmed) return;
+
             let keepEndpoints = false;
             if (activeTab === 'api') {
                 // 原来是原生 confirm 的「确定=全清 / 取消=保留」，语义太隐晦；
@@ -31138,9 +31592,9 @@ ${stickerListText}
                 } catch (e) {}
                 testResultDiv.textContent = '';
             } else if (activeTab === 'appearance') {
-                if (await Dlg.confirm({ title: '恢复默认背景', message: '确定要恢复默认背景吗？其它外观设置也会一并重置。', okText: '恢复默认' })) {
-                    resetBackground();
-                }
+                // 上面已经统一确认过了；这里原来再弹一次「恢复默认背景」，
+                // 而且点取消只跳过背景、其余照样重置，属于半截确认，直接去掉
+                try { resetBackground(); } catch (e) {}
                 currentBubbleStyle = 'default';
                 currentBubbleRadius = BUBBLE_RADIUS_MAP.default;
                 currentBubbleImage = null;
@@ -31207,7 +31661,109 @@ ${stickerListText}
                 enableDisplayLimitCheckbox.checked = false;
                 displayLimitRoundsInput.value = 20;
                 const defaults = getDefaultFeatureToggles();
-                Object.entries(featureToggleInputs).forEach(([key, input]) => { if (input) input.checked = defaults[key]; });
+                Object.entries(featureToggleInputs).forEach(([key, input]) => {
+                    // 只重置有默认值的开关，避免把表里多出来的项误清成 false
+                    if (input && Object.prototype.hasOwnProperty.call(defaults, key)) input.checked = defaults[key] === true;
+                });
+            } else if (activeTab === 'import') {
+                // 自动备份回到「开 + 30 分钟」，导出含 Key 的勾选回到默认关闭
+                try {
+                    localStorage.removeItem('autoBackupEnabled');
+                    localStorage.removeItem('autoBackupIntervalMinutes');
+                } catch (e) {}
+                if (autoBackupEnabledCheckbox) autoBackupEnabledCheckbox.checked = true;
+                if (autoBackupIntervalInput) autoBackupIntervalInput.value = '30';
+                if (exportApiKeysEnabledCheckbox) exportApiKeysEnabledCheckbox.checked = false;
+                // 已有备份快照属于用户数据，保留不动
+            } else if (activeTab === 'features') {
+                // 本页管的是「按功能关脚本模块」的开关（scriptLoadSettings），清掉即回到默认全开
+                try { localStorage.removeItem('scriptLoadSettings'); } catch (e) {}
+                try { window.ScriptLoader?.mountFeaturePanel?.(); } catch (e) {}
+                showToast('已恢复本页默认设置（刷新页面后生效）', 'ri-refresh-line');
+                return;
+            } else if (activeTab === 'knowledge') {
+                if (kbApiUrlInput) kbApiUrlInput.value = '';
+                if (kbApiKeyInput) kbApiKeyInput.value = '';
+                if (kbEmbeddingModelInput) kbEmbeddingModelInput.value = '';
+                if (kbRerankModelInput) kbRerankModelInput.value = '';
+                if (kbEnabledCheckbox) kbEnabledCheckbox.checked = false;
+                // 已上传的文档（knowledgeSettings.files）属于用户数据，保留不动
+            } else if (activeTab === 'longterm-memory') {
+                ['ltm-api-url', 'ltm-api-key', 'ltm-embedding-model', 'ltm-rerank-model'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = '';
+                });
+                const ltmEnabled = document.getElementById('enable-long-term-memory');
+                if (ltmEnabled) ltmEnabled.checked = true;
+                const ltmResult = document.getElementById('test-memory-result');
+                if (ltmResult) ltmResult.textContent = '';
+                // 已提取的记忆条目属于用户数据，保留不动
+            } else if (activeTab === 'worldbook') {
+                // 世界书内容属于用户数据，只把「导出格式」这个本机偏好重置回默认
+                try { localStorage.removeItem('wbExportFormat'); } catch (e) {}
+                const wbFmt = document.getElementById('wb-export-format');
+                if (wbFmt) wbFmt.value = 'mysw';
+            } else if (activeTab === 'shortcuts') {
+                try { localStorage.removeItem('shortcutSettings'); } catch (e) {}
+                try { renderShortcutSettings(); } catch (e) {}
+            } else if (activeTab === 'plugins') {
+                // 权限是安全开关，恢复默认 = 全部关掉；插件本身和它们的参数不动
+                try { localStorage.removeItem('mySWPluginPermissions'); } catch (e) {}
+                try { localStorage.removeItem('mySWAiPluginModel'); } catch (e) {}
+                try { localStorage.removeItem('mySWAiPluginDraft_v1'); } catch (e) {}
+                document.querySelectorAll('#plugin-perm-body [data-perm-key]').forEach(input => { input.checked = false; });
+                const permSum = document.getElementById('plugin-perm-sum');
+                const permCount = document.querySelectorAll('#plugin-perm-body [data-perm-key]').length;
+                if (permSum) permSum.textContent = `已开 0 / ${permCount}`;
+                const aiModel = document.getElementById('plugin-ai-model');
+                if (aiModel) aiModel.value = '';
+                const aiIdea = document.getElementById('plugin-ai-idea');
+                if (aiIdea) aiIdea.value = '';
+                const aiCode = document.getElementById('plugin-ai-code');
+                if (aiCode) aiCode.value = '';
+                try { window.MySWPlugins?.renderPluginSettings?.(); } catch (e) {}
+            } else if (activeTab === 'laboratory') {
+                // 实验室各功能的开关与接口配置（不动好感度数值、广告素材、开机动画素材等数据）
+                try { localStorage.removeItem('laboratory3DSettings'); } catch (e) {}
+                const lab3dChk = document.getElementById('enable-3d-lab');
+                if (lab3dChk) lab3dChk.checked = false;
+                ['3d-api-url', '3d-api-key', '3d-model-name', '3d-cdn-base'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = '';
+                });
+                const lab3dOpts = document.getElementById('3d-lab-options');
+                if (lab3dOpts) lab3dOpts.hidden = true;
+                try { window.Laboratory3D?.applySettings?.({ enabled: false, apiUrl: '', apiKey: '', modelName: '', cdnBase: '' }); } catch (e) {}
+
+                try { window.BootSplash?.resetAll?.(); } catch (e) {}
+                try { localStorage.removeItem('bootSplashSettings'); } catch (e) {}
+                const bootChk = document.getElementById('boot-splash-enabled');
+                if (bootChk) bootChk.checked = false;
+                const bootOpts = document.getElementById('boot-splash-options');
+                if (bootOpts) bootOpts.hidden = true;
+
+                try { localStorage.removeItem('mySWLabAdsConfig'); } catch (e) {}
+                const adChk = document.getElementById('enable-ad-lab');
+                if (adChk) adChk.checked = false;
+                const adOpts = document.getElementById('ad-lab-options');
+                if (adOpts) adOpts.hidden = true;
+
+                try { localStorage.removeItem('comfyuiSettings'); } catch (e) {}
+                const comfyUrl = document.getElementById('comfy-server-url');
+                if (comfyUrl) comfyUrl.value = '';
+                const comfyTimeout = document.getElementById('comfy-timeout');
+                if (comfyTimeout) comfyTimeout.value = '300';
+                const comfyOnly = document.getElementById('comfy-only-output');
+                if (comfyOnly) comfyOnly.checked = true;
+                const comfyStatus = document.getElementById('comfy-status');
+                if (comfyStatus) comfyStatus.textContent = '';
+
+                try { localStorage.removeItem('affinitySettings'); } catch (e) {}
+                const affChk = document.getElementById('enable-affinity');
+                if (affChk) affChk.checked = false;
+                const affOpts = document.getElementById('affinity-options');
+                if (affOpts) affOpts.hidden = true;
+                try { window.Affinity?.loadPanel?.(); } catch (e) {}
             }
             saveApiSettings();
             saveLaboratory3DSettings();
