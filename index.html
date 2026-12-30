@@ -367,7 +367,7 @@
             <!-- 底部输入框 -->
             <footer class="chat-input-area" role="contentinfo">
                 <input type="file" id="avatar-upload" accept="image/*" hidden>
-                <input type="file" id="file-upload" accept="image/*,video/*,.txt,.md,.markdown,.json,.csv,.log,.js,.ts,.jsx,.tsx,.py,.html,.css,.xml,.yaml,.yml,.ini,.conf,.zip,application/zip" multiple hidden>
+                <input type="file" id="file-upload" accept="image/*,video/*,.txt,.md,.markdown,.json,.csv,.log,.js,.ts,.jsx,.tsx,.py,.html,.css,.xml,.yaml,.yml,.ini,.conf,.pdf,application/pdf,.zip,application/zip" multiple hidden>
                 <input type="file" id="import-upload" accept=".json,.jsonl" hidden>
                 <input type="file" id="char-avatar-upload" accept="image/*" hidden>
                 <input type="file" id="friend-avatar-upload" accept="image/*" hidden>
@@ -385,7 +385,7 @@
                         <div class="mention-menu" id="mention-menu" role="listbox" aria-label="艾特群成员" hidden></div>
                         <textarea id="message-input" rows="1" placeholder="输入消息... (Enter 发送，Shift+Enter 换行，试试 /help 查看指令)" aria-label="输入消息" aria-autocomplete="list" aria-controls="mention-menu" aria-expanded="false"></textarea>
                         <div class="input-icons">
-                            <i class="ri-attachment-line" id="file-upload-btn" title="上传文件（图片 / 视频 / 文本 / ZIP 压缩包）" role="button" tabindex="0" aria-label="上传文件"></i>
+                            <i class="ri-attachment-line" id="file-upload-btn" title="上传文件（图片 / 视频 / PDF / 文本 / ZIP 压缩包）" role="button" tabindex="0" aria-label="上传文件"></i>
                             <i class="ri-image-add-line" id="upload-btn" title="发送图片" role="button" tabindex="0" aria-label="发送图片"></i>
                             <i class="ri-emotion-line" id="emoji-btn" title="表情" role="button" tabindex="0" aria-label="选择表情"></i>
                             <i class="ri-mic-line" id="voice-input-btn" title="语音输入" role="button" tabindex="0" aria-label="语音输入"></i>
@@ -460,8 +460,8 @@
                     <textarea id="fc-input" rows="2" aria-label="输入消息" placeholder="输入消息…" enterkeyhint="send"></textarea>
                     <div class="fc-actions">
                         <button id="fc-emoji" type="button" aria-label="表情包" title="表情包"><i class="ri-emotion-happy-line" aria-hidden="true"></i> <span>表情</span></button>
-                        <button id="fc-upload" type="button" aria-label="上传图片或文件" title="上传图片或文件（支持 ZIP 压缩包，会自动解压）"><i class="ri-attachment-2" aria-hidden="true"></i> <span>上传</span></button>
-                        <input type="file" id="fc-file" multiple hidden accept="image/*,.txt,.md,.markdown,.json,.csv,.log,.js,.ts,.jsx,.tsx,.py,.html,.css,.xml,.yaml,.yml,.ini,.conf,.zip,application/zip">
+                        <button id="fc-upload" type="button" aria-label="上传图片或文件" title="上传图片、PDF 或文件（支持 ZIP 压缩包，会自动解压）"><i class="ri-attachment-2" aria-hidden="true"></i> <span>上传</span></button>
+                        <input type="file" id="fc-file" multiple hidden accept="image/*,.pdf,application/pdf,.txt,.md,.markdown,.json,.csv,.log,.js,.ts,.jsx,.tsx,.py,.html,.css,.xml,.yaml,.yml,.ini,.conf,.zip,application/zip">
                         <button id="fc-persona" type="button"><i class="ri-quill-pen-line" aria-hidden="true"></i> <span id="fc-prompt-label">对话设定</span></button>
                         <button id="fc-delete" type="button" aria-label="删除本次对话" title="删除本次对话" hidden><i class="ri-delete-bin-line" aria-hidden="true"></i></button>
                         <button id="fc-send" class="fc-primary" type="submit" disabled><i class="ri-arrow-up-line" aria-hidden="true"></i> 发送</button>

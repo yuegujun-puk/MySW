@@ -27989,6 +27989,8 @@ ${stickerListText}
             try { await pdf.destroy(); } catch (_) { /* 忽略销毁异常 */ }
             return pages.join('\n\n').trim();
         }
+        /* 供自由对话等模块复用 PDF 文本提取（与知识库、角色聊天同一套实现） */
+        window.MySWPdf = { extractText: extractPdfText };
 
         async function readKnowledgeFileText(file) {
             const name = String(file && file.name || '').toLowerCase();
@@ -29922,6 +29924,7 @@ ${stickerListText}
             webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif',
             ico: 'image/x-icon',
             mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', m4v: 'video/x-m4v',
+            pdf: 'application/pdf',
             txt: 'text/plain', md: 'text/markdown', markdown: 'text/markdown', json: 'application/json',
             csv: 'text/csv', log: 'text/plain', js: 'text/javascript', ts: 'text/plain',
             jsx: 'text/plain', tsx: 'text/plain', py: 'text/x-python', html: 'text/html',
@@ -30004,6 +30007,22 @@ ${stickerListText}
                 } catch (_) { warn(`视频读取失败：${file.name}`); return false; }
             }
             const lowerName = String(file.name || '').toLowerCase();
+            if (lowerName.endsWith('.pdf') || file.type === 'application/pdf') {
+                try {
+                    const text = await extractPdfText(await file.arrayBuffer());
+                    if (!text || !text.trim()) {
+                        warn(`PDF 里没有可提取的文字（可能是扫描件或纯图片）：${file.name}`);
+                        return false;
+                    }
+                    addPendingAttachment({
+                        type: 'file',
+                        name: file.name || 'PDF 文件',
+                        size: Number(file.size) || text.length,
+                        content: text
+                    }, { silent });
+                    return true;
+                } catch (error) { warn(`PDF 解析失败：${file.name}（${error.message}）`); return false; }
+            }
             if (file.type?.startsWith('text/') || CHAT_TEXT_EXT.test(lowerName)) {
                 try {
                     /* 文本文件以前是把「文件名 + 全文」直接拼进消息正文，几百行的

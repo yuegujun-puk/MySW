@@ -2028,7 +2028,7 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             <div class="feature-item">
                 <div class="fi-head"><i class="ri-file-text-line"></i><h4>文件消息（不再撑爆气泡）</h4></div>
                 <p>发 <code>.txt</code> / <code>.md</code> 这类文本文件时，气泡里只会出现一张<b>文件卡片</b>（文件名 + 体积 + 行数），点开才是完整内容：可以滚动查看、一键复制、下载回本地。几百行的设定集发出去，聊天区也只多一张卡片。发给 AI 的仍然是全文，不会影响它读设定。</p>
-                <p>也可以直接上传 <code>.zip</code>：系统会自动解压，把包里的图片、视频和文本文件逐个放进待发送预览区，再一起发送（最多展开 30 个、解压后总量 30MB 内，<code>__MACOSX</code>、<code>.DS_Store</code> 等会被忽略；不支持的文件会跳过并提示）。</p>
+                <p>也可以直接上传 <code>.zip</code>：系统会自动解压，把包里的图片、视频、PDF 和文本文件逐个放进待发送预览区，再一起发送（最多展开 30 个、解压后总量 30MB 内，<code>__MACOSX</code>、<code>.DS_Store</code> 等会被忽略；不支持的文件会跳过并提示）。</p>
             </div>
             <div class="fi-card">
                 <div class="fi-head"><i class="ri-slideshow-3-line"></i><h4>虚拟滚动（长对话性能）</h4></div>
@@ -2396,9 +2396,10 @@ google-chrome --disable-web-security --disable-site-isolation-trials --user-data
         </ul>
         <h3 id="freechat-upload">上传图片和文件</h3>
         <ul>
-            <li>点「上传」可以添加图片和文本文件（也可以把文件拖进输入框，或直接粘贴截图）；一次最多附带 6 个，发送前可以在待发送区逐个移除。</li>
-            <li><strong>ZIP 压缩包</strong>：直接上传 <code>.zip</code> 会自动解压，把包里的图片和文本文件逐个放进待发送区（最多展开 30 个、解压后总量 30MB 内，<code>__MACOSX</code>、<code>.DS_Store</code> 等会被忽略）；包里不支持的文件会跳过并在状态栏说明。</li>
+            <li>点「上传」可以添加图片、PDF 和文本文件（也可以把文件拖进输入框，或直接粘贴截图）；一次最多附带 6 个，发送前可以在待发送区逐个移除。</li>
+            <li><strong>ZIP 压缩包</strong>：直接上传 <code>.zip</code> 会自动解压，把包里的图片、PDF 和文本文件逐个放进待发送区（最多展开 30 个、解压后总量 30MB 内，<code>__MACOSX</code>、<code>.DS_Store</code> 等会被忽略）；包里不支持的文件会跳过并在状态栏说明。</li>
             <li><strong>图片</strong>：常见图片格式会先压缩到 1024 像素以内再发送，同样需要支持视觉的模型才能识别内容。</li>
+            <li><strong>PDF</strong>：会用内置 PDF 解析抽出文字后当作文本附件发送，单个 PDF 最多保留前 20000 个字符；扫描件或纯图片 PDF 没有可提取的文字，会提示解析失败。</li>
             <li><strong>文本文件</strong>：<code>.txt</code>、<code>.md</code>、<code>.json</code>、<code>.csv</code> 以及常见代码文件（<code>.js</code>、<code>.py</code>、<code>.html</code> 等）会读成文字发给模型，单个文件最多保留前 20000 个字符；消息里会显示成可展开的文件卡片。</li>
             <li>附件和消息一起保存在本机（<code>localStorage['mysw.freeChat.v1']</code>）；图片较多较大时可能占满本机存储，页面会提示「本机存储不可用或已满」。</li>
         </ul>

@@ -48,7 +48,7 @@
         { file: 'jszip.min.js', name: 'ZIP 打包', group: '基础库', required: false, remote: true,
           impact: '关掉后不再下载 JSZip：ZIP 导出改用内置打包（store-only，体积略大），ZIP 导入改用浏览器内置解压（只支持 store / deflate）。单份 JSON 的导入导出不受影响。' },
         { file: 'pdf.min.js', name: 'PDF 解析', group: '基础库', required: false, remote: true,
-          impact: '知识库上传 PDF 时用它提取文字。关掉后 PDF 无法导入知识库（txt / md / docx 不受影响），首访也会少下载约 1.5MB 脚本。' },
+          impact: '知识库导入 PDF、聊天（含 ZIP 里的 PDF）上传时用它提取文字。关掉后 PDF 无法导入知识库或作为聊天附件发送（txt / md / docx 不受影响），首访也会少下载约 1.5MB 脚本。' },
 
         { file: 'script-loader.js', name: '功能开关 / 脚本加载设置', group: '核心', required: true, pinned: true,
           impact: '就是本面板（功能开关 + 按文件管理都在这里）。它自己必须一直在，否则你关掉之后就再也调不回来了，所以锁死。' },

@@ -280,12 +280,13 @@
     }
     const TEXT_EXT = /\.(txt|md|markdown|json|csv|log|js|ts|jsx|tsx|py|html?|css|xml|ya?ml|ini|conf)$/i;
     const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg|avif|ico)$/i;
+    const PDF_EXT = /\.pdf$/i;
     const ZIP_MAX_ENTRIES = 30;                    // 单个压缩包最多展开的文件数
     const ZIP_MAX_TOTAL_BYTES = 30 * 1024 * 1024;  // 解压后累计大小上限（约 30MB，防 zip 炸弹）
     const ZIP_ENTRY_MIME = {
         png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif',
         webp: 'image/webp', bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif',
-        ico: 'image/x-icon',
+        ico: 'image/x-icon', pdf: 'application/pdf',
         txt: 'text/plain', md: 'text/markdown', markdown: 'text/markdown', json: 'application/json',
         csv: 'text/csv', log: 'text/plain', js: 'text/javascript', ts: 'text/plain',
         jsx: 'text/plain', tsx: 'text/plain', py: 'text/x-python', html: 'text/html',
@@ -317,6 +318,17 @@
             reader.readAsText(file);
         });
     }
+    async function readPdfText(file) {
+        const extract = window.MySWPdf?.extractText;
+        if (typeof extract !== 'function') {
+            throw new Error(lang('PDF 解析组件未就绪，请刷新页面或到「加载 JS 文件设置」开启「PDF 解析」', 'PDF reader is not ready. Refresh the page or enable PDF parsing in script settings.'));
+        }
+        const text = await extract(await file.arrayBuffer());
+        if (!text || !text.trim()) {
+            throw new Error(lang('PDF 里没有可提取的文字（可能是扫描件）', 'No extractable text in this PDF (it may be a scan)'));
+        }
+        return text;
+    }
     /* ZIP：包内文件逐个解压后按图片 / 文本进入待发送区，复用单文件通道。
        解压依赖主站暴露的 MySWZipReader（JSZip 被关掉时会自动退回内置解压）。 */
     async function addZipFile(file) {
@@ -343,14 +355,15 @@
         }
         const queue = entries.slice(0, ZIP_MAX_ENTRIES);
         let truncated = entries.length > queue.length;
-        let added = 0, skipped = 0, trimmedText = false, totalBytes = 0;
+        let added = 0, skipped = 0, pdfFailed = 0, trimmedText = false, totalBytes = 0;
         for (const entry of queue) {
             if (pending.length >= 6) { truncated = true; break; }
             const name = String(entry.path || '').replace(/^\.\//, '');
             const lower = name.toLowerCase();
             const isImage = IMAGE_EXT.test(lower);
+            const isPdf = PDF_EXT.test(lower);
             const isText = TEXT_EXT.test(lower);
-            if (!isImage && !isText) { skipped += 1; continue; }
+            if (!isImage && !isPdf && !isText) { skipped += 1; continue; }
             let bytes;
             try { bytes = await entry.bytes(); } catch { skipped += 1; continue; }
             totalBytes += bytes.length;
@@ -363,6 +376,15 @@
                 } catch { skipped += 1; }
                 continue;
             }
+            if (isPdf) {
+                try {
+                    let text = await readPdfText(new Blob([bytes], { type: 'application/pdf' }));
+                    if (text.length > 20000) { text = text.slice(0, 20000); trimmedText = true; }
+                    if (addPending({ type: 'file', content: text, name, size: bytes.length })) added += 1;
+                    else { truncated = true; break; }
+                } catch { pdfFailed += 1; }
+                continue;
+            }
             let text = new TextDecoder('utf-8').decode(bytes);
             if (text.length > 20000) { text = text.slice(0, 20000); trimmedText = true; }
             if (addPending({ type: 'file', content: text, name, size: bytes.length })) added += 1;
@@ -372,6 +394,7 @@
             ? lang(`已从「${file.name}」解压 ${added} 个文件`, `Added ${added} file(s) from "${file.name}"`)
             : lang(`「${file.name}」里没有可加入的文件`, `No usable files in "${file.name}"`)];
         if (skipped) parts.push(lang(`跳过 ${skipped} 个不支持的文件`, `skipped ${skipped} unsupported file(s)`));
+        if (pdfFailed) parts.push(lang(`${pdfFailed} 个 PDF 无法解析（可能是扫描件或 PDF 组件未开启）`, `${pdfFailed} PDF(s) could not be parsed (scanned or PDF support disabled)`));
         if (truncated) parts.push(lang('超出数量或体积上限的部分未展开', 'some files were skipped due to limits'));
         if (trimmedText) parts.push(lang('部分文本只保留了前 20000 个字符', 'long text was trimmed to 20,000 characters'));
         notice = parts.join('；');
@@ -388,9 +411,20 @@
                 } catch { notice = lang('图片读取失败：', 'Could not read the image: ') + file.name; }
                 continue;
             }
+            if (PDF_EXT.test(file.name || '') || file.type === 'application/pdf') {
+                try {
+                    let text = await readPdfText(file);
+                    const MAX = 20000;
+                    let truncated = false;
+                    if (text.length > MAX) { text = text.slice(0, MAX); truncated = true; }
+                    addPending({ type: 'file', content: text, name: file.name || 'PDF 文件', size: file.size });
+                    if (truncated) notice = lang('PDF 较长，只保留了前 20000 个字符。', 'The PDF was long; only the first 20,000 characters were kept.');
+                } catch (error) { notice = lang('PDF 解析失败：', 'Could not read the PDF: ') + (file.name || '') + '（' + (error?.message || '') + '）'; }
+                continue;
+            }
             const isText = (file.type || '').startsWith('text/') || TEXT_EXT.test(file.name || '');
             if (!isText) {
-                notice = lang('只支持图片和文本文件（txt / md / json / csv / 代码等）：', 'Only images and text files (txt / md / json / csv / code, etc.) are supported: ') + file.name;
+                notice = lang('只支持图片、PDF 和文本文件（txt / md / json / csv / 代码等）：', 'Only images, PDFs and text files (txt / md / json / csv / code, etc.) are supported: ') + file.name;
                 continue;
             }
             try {
