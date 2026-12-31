@@ -190,6 +190,236 @@
     var byFile = {};
     SCRIPTS.forEach(function (s) { byFile[s.file] = s; });
 
+    /* ==================== 实验室冷门功能自动休眠 ====================
+       只做一件事：实验室里那些体积较大的独立脚本，如果长期很少被打开，
+       下次打开网站时就不再下载它（自动休眠），入口会提示去功能开关重新打开。
+       为此需要在**本机**记两样东西：
+         ① 有效打开站点：页面可见停留累计 ≥10 秒，一次页面加载最多记一次；
+            两次计数至少隔 15 分钟、每天最多 12 次，防止靠反复刷新刷次数。
+         ② 各实验室功能的打开/停留：功能界面可见停留 ≥5 秒才算一次有效使用，
+            同时记累计停留时长与最近一次使用时间。
+       这些数字只写 localStorage（键 labLazyStats），不发任何网络请求，
+       不用于统计、画像或广告；判断逻辑和阈值都在本文件，文档见
+       docs.html「实验室冷门功能自动休眠」。 */
+    var LAB_STATE_KEY = 'labLazyStats';
+    var LAB_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;       // 只看最近 30 天
+    var LAB_MIN_TRACK_MS = 7 * 24 * 60 * 60 * 1000;     // 新设备先观察 7 天
+    var LAB_MIN_SITE_OPENS = 6;                         // 至少 6 次有效打开站点才判断
+    var LAB_RATIO = 0.15;                               // 功能使用率低于 15% 视为「非常少」
+    var LAB_RECENT_MS = 10 * 24 * 60 * 60 * 1000;       // 最近 10 天用过就不休眠
+    var LAB_MIN_DWELL_MS = 60 * 1000;                   // 30 天累计停留 ≥60 秒就不休眠
+    var LAB_MANUAL_GRACE_MS = 30 * 24 * 60 * 60 * 1000; // 手动打开后 30 天内不自动休眠
+    var SITE_VISIBLE_MS = 10 * 1000;                    // 可见停留 ≥10 秒 = 有效打开站点
+    var SITE_GAP_MS = 15 * 60 * 1000;                   // 两次有效打开至少间隔 15 分钟
+    var SITE_DAILY_CAP = 12;                            // 每天最多记 12 次
+    var FEATURE_VALID_MS = 5 * 1000;                    // 功能界面停留 ≥5 秒 = 有效使用
+    var FEATURE_MERGE_MS = 10 * 60 * 1000;              // 10 分钟内重复打开合并
+    var LAB_TICK_MS = 1000;
+
+    /* 参与自动休眠的独立脚本（都在 index.html 的 loadOptional 名单里）。
+       共用 mysw-extensions.js 的同包功能不在这里：整包还会被别的功能拉取，
+       单独跳过省不了流量，仍由功能开关手动控制。 */
+    var LAB_LAZY = {
+        'code-lab.js': { open: '#cl-root.on' },
+        'ppt-lab.js': { open: 'body.ppt-open' },
+        'learn-tutor.js': { open: '.lt-stage' },
+        'ad-lab.js': { open: '.adlab-mg, .adlab-splash, .adlab-popup-mask, .adlab-banner, .adlab-float, .adlab-float-card, .adlab-inline' },
+        'undercover.js': { open: '#uc-root.show' },
+        'werewolf.js': { open: '#ww-root.show' },
+        'catgirl-cards.js': { open: '#cc-root.show' },
+        'forest-icefire.js': { open: '#forest-icefire' },
+        'icefire-workshop.js': { open: '#fif-workshop' }
+    };
+
+    var labState = null;
+
+    function dayKey(ts) {
+        var d = new Date(ts);
+        return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+    }
+
+    function pruneLabState(st) {
+        var now = Date.now(), cutoff = now - LAB_WINDOW_MS;
+        st.siteOpens = (st.siteOpens || []).filter(function (t) {
+            return typeof t === 'number' && t >= cutoff;
+        });
+        st.features = st.features && typeof st.features === 'object' ? st.features : {};
+        Object.keys(st.features).forEach(function (file) {
+            var f = st.features[file];
+            if (!f || typeof f !== 'object') { delete st.features[file]; return; }
+            f.uses = (f.uses || []).filter(function (u) {
+                return u && typeof u.t === 'number' && u.t >= cutoff;
+            });
+            if (!f.uses.length && !f.lastUsedAt) delete st.features[file];
+        });
+        st.suspended = st.suspended && typeof st.suspended === 'object' ? st.suspended : {};
+        st.manualOn = st.manualOn && typeof st.manualOn === 'object' ? st.manualOn : {};
+        return st;
+    }
+
+    function loadLabState() {
+        if (labState) return labState;
+        var raw = null;
+        try { raw = localStorage.getItem(LAB_STATE_KEY); } catch (e) {}
+        var parsed = null;
+        try { parsed = raw ? JSON.parse(raw) : null; } catch (e) {}
+        labState = parsed && typeof parsed === 'object' ? parsed : {};
+        if (!labState.v) labState.v = 1;
+        if (!labState.firstSeen) labState.firstSeen = Date.now();
+        pruneLabState(labState);
+        return labState;
+    }
+
+    function saveLabState() {
+        if (!labState) return;
+        pruneLabState(labState);
+        try { localStorage.setItem(LAB_STATE_KEY, JSON.stringify(labState)); } catch (e) {}
+    }
+
+    /** 这个功能是不是因为长期没人用被自动休眠了（用户手动重新打开后自动解除） */
+    function isSuspended(file) {
+        if (!LAB_LAZY[file]) return false;
+        var st = loadLabState();
+        var s = st.suspended && st.suspended[file];
+        if (!s) return false;
+        var manual = st.manualOn && st.manualOn[file];
+        if (manual && manual >= (s.at || 0)) return false;
+        return true;
+    }
+
+    /** 用户手动拨了开关：解除自动休眠；打开时再给 30 天保护期 */
+    function noteManualChoice(file, on) {
+        if (!LAB_LAZY[file]) return;
+        var st = loadLabState();
+        if (st.suspended) delete st.suspended[file];
+        if (on) {
+            st.manualOn = st.manualOn || {};
+            st.manualOn[file] = Date.now();
+        }
+        saveLabState();
+    }
+
+    /** 判断哪些冷门功能该休眠了。只在页面启动、脚本加载之前跑一次。 */
+    function evaluateLabLazy() {
+        var st = loadLabState();
+        var now = Date.now();
+        if (now - st.firstSeen < LAB_MIN_TRACK_MS) return;
+        var cutoff = now - LAB_WINDOW_MS;
+        var siteOpens = st.siteOpens.filter(function (t) { return t >= cutoff; }).length;
+        if (siteOpens < LAB_MIN_SITE_OPENS) return;
+        var settings = readSettings();
+        Object.keys(LAB_LAZY).forEach(function (file) {
+            var meta = byFile[file];
+            if (!meta || meta.required) return;
+            // 用户本来就没开的功能不归这里管（默认关的必须先被显式打开）
+            if (meta.defaultOff) { if (settings[file] !== true) return; }
+            else if (settings[file] === false) return;
+            if (st.suspended[file]) return;
+            var manual = st.manualOn[file];
+            if (manual && now - manual < LAB_MANUAL_GRACE_MS) return;
+            // 依赖没开时先不判，免得用户以后开了依赖却发现它被休眠
+            var deps = (typeof REQUIRES === 'object' && REQUIRES && REQUIRES[file]) || [];
+            var blocked = deps.some(function (d) {
+                var dm = byFile[d];
+                if (!dm) return false;
+                return dm.defaultOff ? settings[d] !== true : settings[d] === false;
+            });
+            if (blocked) return;
+
+            var feat = st.features[file] || { uses: [], lastUsedAt: 0 };
+            var uses = (feat.uses || []).filter(function (u) { return u.t >= cutoff; });
+            var validUses = uses.length;
+            var dwellMs = uses.reduce(function (sum, u) { return sum + (Number(u.dwell) || 0); }, 0);
+            var lastUsed = feat.lastUsedAt || 0;
+            if (lastUsed && now - lastUsed < LAB_RECENT_MS) return;
+            if (dwellMs >= LAB_MIN_DWELL_MS) return;
+            if (siteOpens > 0 && validUses / siteOpens >= LAB_RATIO) return;
+            st.suspended[file] = {
+                at: now, siteOpens: siteOpens, uses: validUses, dwellMs: Math.round(dwellMs)
+            };
+        });
+        saveLabState();
+    }
+
+    var _labSiteVisibleMs = 0;
+    var _labSiteCounted = false;
+    var _labLastTick = 0;
+    var _labSessions = {};
+
+    function recordEffectiveSiteOpen() {
+        var st = loadLabState();
+        var now = Date.now();
+        if (st.lastSiteOpenAt && now - st.lastSiteOpenAt < SITE_GAP_MS) return;
+        var today = dayKey(now), todayCount = 0;
+        st.siteOpens.forEach(function (t) { if (dayKey(t) === today) todayCount++; });
+        if (todayCount >= SITE_DAILY_CAP) return;
+        st.siteOpens.push(now);
+        st.lastSiteOpenAt = now;
+        saveLabState();
+    }
+
+    function endFeatureSession(file, at) {
+        var s = _labSessions[file];
+        if (!s) return;
+        delete _labSessions[file];
+        if (s.dwell < FEATURE_VALID_MS) return;
+        var st = loadLabState();
+        var feat = st.features[file] || (st.features[file] = { uses: [], lastUsedAt: 0 });
+        var end = at || Date.now();
+        var dwell = Math.round(s.dwell);
+        var last = feat.uses[feat.uses.length - 1];
+        if (last && end - last.t < FEATURE_MERGE_MS) {
+            last.dwell = (Number(last.dwell) || 0) + dwell;
+            last.t = end;
+        } else {
+            feat.uses.push({ t: end, dwell: dwell });
+        }
+        feat.lastUsedAt = end;
+        saveLabState();
+    }
+
+    function labTick() {
+        var now = Date.now();
+        var delta = Math.min(Math.max(0, now - _labLastTick), 5000);
+        _labLastTick = now;
+        if (document.visibilityState && document.visibilityState !== 'visible') return;
+        if (!_labSiteCounted) {
+            _labSiteVisibleMs += delta;
+            if (_labSiteVisibleMs >= SITE_VISIBLE_MS) {
+                _labSiteCounted = true;
+                recordEffectiveSiteOpen();
+            }
+        }
+        Object.keys(LAB_LAZY).forEach(function (file) {
+            var open = false;
+            try { open = !!document.querySelector(LAB_LAZY[file].open); } catch (e) {}
+            var s = _labSessions[file];
+            if (open) {
+                if (!s) _labSessions[file] = { start: now, dwell: 0 };
+                else s.dwell += delta;
+            } else if (s) {
+                endFeatureSession(file, now);
+            }
+        });
+    }
+
+    function initLabLazy() {
+        loadLabState();
+        saveLabState();          // 把 firstSeen 落盘；新设备从这里开始算观察期
+        evaluateLabLazy();       // 必须在 loadOptional 之前决定好哪些脚本不加载
+        _labLastTick = Date.now();
+        setInterval(labTick, LAB_TICK_MS);
+        document.addEventListener('visibilitychange', function () {
+            _labLastTick = Date.now();
+        });
+        function flushLabSessions() {
+            Object.keys(_labSessions).forEach(function (file) { endFeatureSession(file); });
+            saveLabState();
+        }
+        window.addEventListener('pagehide', flushLabSessions);
+        window.addEventListener('beforeunload', flushLabSessions);
+    }
+
     function readSettings() {
         try {
             var raw = localStorage.getItem(STORAGE_KEY);
@@ -211,6 +441,9 @@
         // defaultOff 的脚本（如森林冰火人）反过来：没显式勾过就不加载
         if (meta.defaultOff) on = settings[file] === true;
         else on = settings[file] !== false; // 没保存过 = 默认加载
+
+        // 长期没人用的冷门实验室功能：自动休眠 = 下次不下载（手动打开会解除）
+        if (on && isSuspended(file)) return false;
 
         /* 依赖级联：自己开着，但依赖的模块被关了 —— 那它实际上也跑不起来
            （例如开着「语音通话」却关了「语音合成」）。直接按关闭处理，
@@ -288,12 +521,14 @@
         var off = disabledOptional();
         var optional = SCRIPTS.filter(function (s) { return !s.required; }).length;
         var required = SCRIPTS.length - optional;
+        var dormant = off.filter(function (s) { return isSuspended(s.file); }).length;
         if (!off.length) {
             return '当前全部加载：' + required + ' 个必须加载，' + optional + ' 个可选功能都开着。';
         }
         var names = off.slice(0, 4).map(function (s) { return s.name; });
         var more = off.length > 4 ? ' 等 ' + off.length + ' 项' : '';
-        return '已关闭 ' + off.length + ' / ' + optional + ' 个可选脚本（' + names.join('、') + more + '）。必须加载的 ' + required + ' 个始终开启。刷新后生效。';
+        var dorm = dormant ? '（其中 ' + dormant + ' 个是长期未使用自动休眠）' : '';
+        return '已关闭 ' + off.length + ' / ' + optional + ' 个可选脚本（' + names.join('、') + more + '）' + dorm + '。必须加载的 ' + required + ' 个始终开启。刷新后生效。';
     }
 
     function refreshSummary() {
@@ -337,6 +572,9 @@
             var meta = byFile[file];
             if (!meta || meta.required) return;
             var next = cb.checked ? true : false;
+            // 勾选状态没变就别动：自动休眠的功能勾选框本来就是未勾选，
+            // 直接保存不能把它误写成「用户手动关闭」，也不能顺手解除休眠。
+            if (isEnabled(file) === next) return;
             // 【BUG 修复】旧逻辑无条件「勾选就删记录」，因为它假设
             // 「没有记录 = 默认开启」。但 defaultOff 的脚本（森林冰火人）
             // 语义相反：没有记录 = 默认**不**加载，必须显式存 true 才生效。
@@ -345,7 +583,7 @@
             // 现在按各自默认值决定「存」还是「删」：
             //   defaultOn ：勾选=删记录（默认开），取消=存 false
             //   defaultOff：勾选=存 true，取消=删记录（默认关）
-            if (isEnabled(file) !== next) changed = true;
+            changed = true;
             if (meta.defaultOff) {
                 if (next) settings[file] = true;
                 else delete settings[file];
@@ -353,6 +591,7 @@
                 if (next) delete settings[file];
                 else settings[file] = false;
             }
+            noteManualChoice(file, next);
         });
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (e) {}
         refreshSummary();
@@ -394,6 +633,7 @@
                 var tag = s.required
                     ? '<span class="si-tag d2">必须加载</span>'
                     : '<span class="si-tag d0">可关闭</span>';
+                if (st.suspended) tag += '<span class="si-tag d2">自动休眠</span>';
                 // 勾着却没生效：多半是依赖的模块被关了，这里给个明确标记
                 if (st.locked && !st.locked.core) {
                     tag += '<span class="si-tag d2">依赖未开</span>';
@@ -401,13 +641,15 @@
                 var where = s.remote
                     ? '<span class="si-tag">CDN</span>'
                     : '<span class="si-tag">本站</span>';
+                var note = (s.required ? '不加载的影响：' : '关闭后：') + esc(s.impact);
+                if (st.suspended) note = '长期未使用，已自动暂停加载；勾选保存并刷新即可恢复。' + esc(s.impact);
                 html += '<div class="si-row">' +
                     '<input type="checkbox" id="sl-' + esc(s.file) + '" data-sl-file="' + esc(s.file) + '"' +
                     (on ? ' checked' : '') + (s.required ? ' disabled' : '') + '>' +
                     '<label class="si-main" for="sl-' + esc(s.file) + '">' +
                     '  <span class="si-name"><b>' + esc(s.name) + '</b>' + tag + where + '</span>' +
                     '  <span class="si-key">' + esc(s.file) + '</span>' +
-                    '  <span class="si-note">' + (s.required ? '不加载的影响：' : '关闭后：') + esc(s.impact) + '</span>' +
+                    '  <span class="si-note">' + note + '</span>' +
                     '</label>' +
                     '</div>';
             });
@@ -530,6 +772,13 @@
             if (!s.required && s.defaultOff) settings[s.file] = true;
         });
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (e) {}
+        // 「全部加载」是明确的用户选择：清掉所有自动休眠，并给 30 天保护期
+        var st = loadLabState();
+        st.suspended = {};
+        st.manualOn = st.manualOn || {};
+        var now = Date.now();
+        Object.keys(LAB_LAZY).forEach(function (file) { st.manualOn[file] = now; });
+        saveLabState();
         refreshSummary();
         toast('已恢复为全部加载，刷新页面后生效', 'ri-restart-line');
     }
@@ -562,15 +811,16 @@
     /** 这个功能现在能不能开关：返回 { enabled, locked: null | {by:[{file,name}]}, pinned } */
     function featureState(file) {
         var meta = byFileOf(file);
-        if (!meta) return { enabled: true, locked: null, pinned: false };
+        if (!meta) return { enabled: true, locked: null, pinned: false, suspended: false };
         if (meta.required) {
-            return { enabled: true, locked: { core: true, by: [] }, pinned: !!meta.pinned };
+            return { enabled: true, locked: { core: true, by: [] }, pinned: !!meta.pinned, suspended: false };
         }
         var deps = REQUIRES[file] || [];
         var blocked = deps.filter(function (d) { return byFileOf(d) && !isEnabled(d); })
             .map(function (d) { return { file: d, name: byFileOf(d).name }; });
         return {
             enabled: isEnabled(file),
+            suspended: isSuspended(file),
             locked: blocked.length ? { core: false, by: blocked } : null,
             pinned: false
         };
@@ -586,6 +836,7 @@
             if (on) delete settings[file]; else settings[file] = false;
         }
         try { localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (e) { }
+        noteManualChoice(file, on);
         return true;
     }
 
@@ -611,6 +862,7 @@
             '.feat-tag{font-size:.68em;font-weight:700;padding:1px 6px;border-radius:999px;',
             '  color:var(--text-muted,#8f96a3);box-shadow:inset 0 0 0 1px var(--border-color,#4a4f5d);}',
             '.feat-tag.is-lock{color:#e0a24a;box-shadow:inset 0 0 0 1px rgba(224,162,74,.45);}',
+            '.feat-tag.is-dormant{color:#8fd8ff;box-shadow:inset 0 0 0 1px rgba(143,216,255,.35);}',
             '.feat-tag.is-bundle{color:#8fd8ff;box-shadow:inset 0 0 0 1px rgba(143,216,255,.35);}',
             '.feat-lockmsg{margin:6px 0 0;font-size:.78em;line-height:1.6;color:#e0a24a;}',
             '.feat-sw{flex:0 0 auto;display:flex;align-items:center;justify-content:center;',
@@ -650,6 +902,7 @@
         if (s.pinned) tags.push('<span class="feat-tag is-lock">面板自身</span>');
         if (BUNDLES['mysw-extensions.js'].indexOf(s.file) >= 0) tags.push('<span class="feat-tag is-bundle">同包</span>');
         if (s.defaultOff) tags.push('<span class="feat-tag">默认不加载</span>');
+        if (st.suspended) tags.push('<span class="feat-tag is-dormant">自动休眠</span>');
 
         /* 锁定原因只在真正需要解释时写出来：核心模块在区块头上统一说一遍就够了，
            逐条重复 17 遍黄字只会把可选功能淹掉。 */
@@ -659,6 +912,8 @@
         } else if (st.locked) {
             lockMsg = '已锁定：依赖的「' + st.locked.by.map(function (b) { return b.name; }).join('、')
                 + '」是关闭状态。先去把那一项打开、刷新页面，再回来调这个。';
+        } else if (st.suspended) {
+            lockMsg = '长期没用到了，为了省流量已自动暂停加载。打开这个开关并刷新页面即可恢复；也可以到「导入导出 → 加载 JS 文件设置」里打开。';
         }
 
         var checked = st.enabled ? ' checked' : '';
@@ -749,6 +1004,10 @@
         renderFeaturePanel();
     }
 
+    /* 启动冷门功能休眠判断 + 本机使用统计。必须早于面板渲染和 loadOptional，
+       这样挂载出来的开关状态、以及实际下载哪些脚本都基于同一份判断。 */
+    initLabLazy();
+
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', mountFeaturePanel);
     } else {
@@ -761,6 +1020,12 @@
     function lockMessage(file) {
         var meta = byFile[file];
         var name = meta ? meta.name : file;
+        if (isSuspended(file)) {
+            return '「' + name + '」因为很久没用到了，为了省流量已自动暂停加载（自动休眠）。\n\n'
+                + '想玩的话：设置 → 功能开关 → 找到「' + name + '」打开 → 刷新页面。'
+                + '（也可以到「导入导出 → 加载 JS 文件设置」里勾回来，两个地方是同一份开关。）\n'
+                + '打开后原来的存档和设置都会照常恢复，不会删除任何数据。';
+        }
         return '「' + name + '」现在是关闭状态，所以这个入口用不了。\n\n'
             + '要恢复：设置 → 功能开关 → 找到「' + name + '」打开 → 刷新页面。'
             + '（也可以到「导入导出 → 加载 JS 文件设置」里勾回来，两个地方是同一份开关。）';
@@ -769,7 +1034,10 @@
     function showLocked(file) {
         var msg = lockMessage(file);
         if (window.Dlg && typeof window.Dlg.alert === 'function') {
-            window.Dlg.alert({ title: '这个功能被关掉了', message: msg });
+            window.Dlg.alert({
+                title: isSuspended(file) ? '这个功能在自动休眠' : '这个功能被关掉了',
+                message: msg
+            });
             return;
         }
         try { window.alert(msg); } catch (e) { }
@@ -830,6 +1098,10 @@
         setEnabled: setOne,
         mountFeaturePanel: mountFeaturePanel,
         open: open,
-        scripts: SCRIPTS
+        scripts: SCRIPTS,
+        scriptName: function (file) { return byFile[file] ? byFile[file].name : file; },
+        isSuspended: isSuspended,
+        showLocked: showLocked,
+        labLazy: LAB_LAZY
     };
 })();

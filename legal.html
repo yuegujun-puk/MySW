@@ -81,6 +81,7 @@ footer{color:var(--muted);font-size:.85rem;text-align:center;margin-top:28px}
 <p>你使用本站时产生的数据,默认全部保存在你自己的浏览器与设备上,主要包括:</p>
 <ul>
 <li>localStorage:界面设置、角色列表、聊天记录、API 配置等文本数据;</li>
+<li><code>localStorage</code> 中的 <code>labLazyStats</code>:实验室冷门功能自动休眠用的本机计数(有效打开站点的时间戳、各实验室功能的打开时间与停留时长、休眠记录与手动开启时间)。它只保存在本机,不联网、不上传,也不用于访问统计、用户画像或广告;</li>
 <li>IndexedDB:图片、语音、知识库文档与向量、自定义素材等较大的数据;</li>
 <li>Cache Storage 与 Service Worker:为支持离线打开而缓存的页面与脚本文件。</li>
 </ul>
@@ -97,6 +98,7 @@ footer{color:var(--muted);font-size:.85rem;text-align:center;margin-top:28px}
 <ul>
 <li>不出售、不出租、不交换你的任何数据;</li>
 <li>不向广告商提供数据;</li>
+<li>不把本机的 <code>labLazyStats</code> 使用计数用于任何统计、画像或广告用途;它只用于判断是否跳过下载冷门实验室脚本;</li>
 <li>不在未经你同意的情况下读取你本地保存的内容并上传。</li>
 </ul>
 

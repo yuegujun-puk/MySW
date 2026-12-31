@@ -23,7 +23,17 @@
             }
             var raw = localStorage.getItem('scriptLoadSettings');
             var s = raw ? JSON.parse(raw) : {};
-            return !(s && s['ad-lab.js'] === false);
+            if (s && s['ad-lab.js'] === false) return false;
+            // 与主站 script-loader 的「实验室冷门功能自动休眠」保持一致：
+            // 主站判定的自动休眠状态存在 labLazyStats，其他页面没引 script-loader，
+            // 这里直接读同一份本机状态；用户手动重新打开（manualOn 更新）后自动恢复。
+            var lazyRaw = localStorage.getItem('labLazyStats');
+            var lazy = lazyRaw ? JSON.parse(lazyRaw) : null;
+            if (lazy && lazy.suspended && lazy.suspended['ad-lab.js']) {
+                var manual = lazy.manualOn && lazy.manualOn['ad-lab.js'];
+                if (!manual || manual < (lazy.suspended['ad-lab.js'].at || 0)) return false;
+            }
+            return true;
         } catch (e) { return true; }
     }
     if (!moduleEnabled()) return;

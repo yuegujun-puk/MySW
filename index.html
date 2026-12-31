@@ -2557,6 +2557,7 @@
                                 <i class="ri-search-line" aria-hidden="true"></i>
                                 <input type="search" id="lab-search" autocomplete="off" placeholder="搜索所有分组，例如：下棋、开屏、生图" aria-label="搜索实验室功能" aria-controls="lab-entries">
                             </div>
+                            <p id="lab-dormant-note" class="lab-dormant-note" hidden></p>
                             <div id="lab-entries"></div>
                             <div class="lab-empty" id="lab-empty" hidden>
                                 <strong>没有找到匹配的实验室功能</strong>
@@ -2802,8 +2803,8 @@
                         </label>
                         <div class="laboratory-options">
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <button class="btn btn-primary" type="button" id="open-gomoku-btn"><i class="ri-circle-line"></i> 五子棋</button>
-                                <button class="btn btn-outline" type="button" id="open-go-btn"><i class="ri-checkbox-blank-circle-line"></i> 围棋</button>
+                                <button class="btn btn-primary" type="button" id="open-gomoku-btn" data-requires-module="board-games.js"><i class="ri-circle-line"></i> 五子棋</button>
+                                <button class="btn btn-outline" type="button" id="open-go-btn" data-requires-module="board-games.js"><i class="ri-checkbox-blank-circle-line"></i> 围棋</button>
                             </div>
                             <p class="laboratory-hint">用的是当前聊天的角色和当前站点的模型（模型只负责在引擎给的候选点里挑一个并说话，API 挂了也能用本地引擎继续下）。开局前会先选棋盘大小：五子棋 13 / 15 / 19 路，围棋 9 / 13 / 19 路。没有打开角色、或当前是群聊时不能开始。</p>
                         </div>
@@ -2816,7 +2817,7 @@
                         </label>
                         <div class="laboratory-options">
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <button class="btn btn-primary" type="button" id="open-undercover-btn"><i class="ri-user-search-line"></i> 开一局</button>
+                                <button class="btn btn-primary" type="button" id="open-undercover-btn" data-requires-module="undercover.js"><i class="ri-user-search-line"></i> 开一局</button>
                             </div>
                             <p class="laboratory-hint">至少 4 人（你 + 3 个角色），7 人以上自动两个卧底。用的当前站点的模型，AI 只负责「说一句话」和「投一票」；没配 API 也能玩，AI 会用本地兜底台词。退出或刷新会保留这一局，下次进来可以继续。</p>
                         </div>
@@ -2829,7 +2830,7 @@
                         </label>
                         <div class="laboratory-options">
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <button class="btn btn-primary" type="button" id="open-werewolf-btn"><i class="ri-moon-clear-line"></i> 开一局</button>
+                                <button class="btn btn-primary" type="button" id="open-werewolf-btn" data-requires-module="werewolf.js"><i class="ri-moon-clear-line"></i> 开一局</button>
                             </div>
                             <p class="laboratory-hint">至少 6 人（你 + 5 个角色），最多 12 人。用的当前站点的模型，AI 每次发言只有一两句；没配 API 也能玩，会换成模板台词。退出或刷新会保留这一局，下次进来可以继续。</p>
                         </div>
@@ -2842,7 +2843,7 @@
                         </label>
                         <div class="laboratory-options">
                             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                                <button class="btn btn-primary" type="button" id="open-catcards-btn"><i class="ri-sparkling-line"></i> 开一局</button>
+                                <button class="btn btn-primary" type="button" id="open-catcards-btn" data-requires-module="catgirl-cards.js"><i class="ri-sparkling-line"></i> 开一局</button>
                             </div>
                             <p class="laboratory-hint">入口按钮由 catgirl-cards.js 接管；若点了没反应，请确认「设置 → 导入导出 → 加载 JS 文件设置」里的「猫娘！牌の奥义！」处于开启状态并刷新。</p>
                         </div>
@@ -2892,7 +2893,7 @@
                         <div class="laboratory-options">
                             <p class="laboratory-hint">可以用摄像头、虚拟画面或 AI 角色开播。屏幕共享需要浏览器支持；大多数手机浏览器不能共享屏幕，可改用电脑。</p>
                             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                                <button class="btn btn-primary" type="button" id="open-live-room-btn"><i class="ri-live-line"></i> 进入 AI 直播间</button>
+                                <button class="btn btn-primary" type="button" id="open-live-room-btn" data-requires-module="live-room.js"><i class="ri-live-line"></i> 进入 AI 直播间</button>
                             </div>
                         </div>
                     </div>
@@ -2907,7 +2908,7 @@
                         <div id="ad-lab-options" class="laboratory-options" hidden>
                             <p class="laboratory-hint">开启后默认不显示任何内容，先点「管理广告」配置广告内容、勾选生效形式与场景，保存后立即生效。<b>注意：「生效场景」默认只勾了主站，想在论坛 / 文档 / 角色市场看到广告，必须在管理面板里把对应场景也勾上。</b>摇一摇只在有重力传感器的设备上触发（手机端首次可能需要授权），桌面端可以在管理面板里点「立即摇一摇」测试。</p>
                             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                                <button class="btn btn-primary" type="button" id="ad-lab-manage-btn"><i class="ri-advertisement-line"></i> 管理广告</button>
+                                <button class="btn btn-primary" type="button" id="ad-lab-manage-btn" data-requires-module="ad-lab.js"><i class="ri-advertisement-line"></i> 管理广告</button>
                             </div>
                         </div>
                     </div>
@@ -3508,34 +3509,36 @@
         const directory = byId('lab-directory'), entries = byId('lab-entries'), search = byId('lab-search');
         if (!tab || !directory) return;
         // 用稳定控件 ID 认面板，而不是标题、DOM 顺序或可选脚本的加载顺序。
-        // 每项：定位 ID、图标、目录摘要（中 / 英）、常用搜法。
+        // 每项：定位 ID、图标、目录摘要（中 / 英）、常用搜法、所属脚本文件（最后一项可选）。
+        // 带上脚本文件名后，脚本被关掉 / 自动休眠时仍能在目录里留一个入口，
+        // 点它会提示去「功能开关」或「加载 JS 文件设置」里重新打开。
         const groups = [
             ['角色互动', 'Character interaction', [
-                ['enable-affinity', 'heart-3', '相处档位与角色进度', 'Relationship levels and progress', '亲密度 感情 affection affinity'],
-                ['vl-call-panel', 'phone', '与角色语音或视频聊天', 'Voice and video calls', '打电话 通话 摄像头 live2d'],
-                ['enable-3d-lab', 'box-3', '在聊天中展示 GLB 角色模型', 'GLB character models in chat', '3d模型 3d角色 建模'],
-                ['open-live-room-btn', 'live', '模拟开播、弹幕与连麦', 'Simulated streams and live chat', '直播间 主播 livestream']
+                ['enable-affinity', 'heart-3', '相处档位与角色进度', 'Relationship levels and progress', '亲密度 感情 affection affinity', 'affinity.js'],
+                ['vl-call-panel', 'phone', '与角色语音或视频聊天', 'Voice and video calls', '打电话 通话 摄像头 live2d', 'voice-lab.js'],
+                ['enable-3d-lab', 'box-3', '在聊天中展示 GLB 角色模型', 'GLB character models in chat', '3d模型 3d角色 建模', 'laboratory-3d.js'],
+                ['open-live-room-btn', 'live', '模拟开播、弹幕与连麦', 'Simulated streams and live chat', '直播间 主播 livestream', 'live-room.js']
             ]],
             ['游戏娱乐', 'Games', [
-                ['open-gomoku-btn', 'grid', '五子棋与围棋', 'Gomoku and Go', '下棋 棋盘 对弈 board games weiqi'],
-                ['open-icefire-btn', 'fire', '双人闯关与关卡工坊', 'Co-op puzzles and level workshop', '冰火人 火娃 水娃 fireboy watergirl'],
-                ['open-undercover-btn', 'user-search', '描述词语，投票找卧底', 'Describe clues and vote out the spy', '桌游 谁是卧底 undercover'],
-                ['open-werewolf-btn', 'moon-clear', '身份推理与阵营对抗', 'Hidden roles and deduction', '桌游 狼人杀 werewolf'],
-                ['open-catcards-btn', 'sparkling', '猫娘卡牌对战：自定义卡牌与比分赛', 'Catgirl card battles with custom cards and score matches', '猫娘 卡牌 打牌 对战 卡牌游戏 七圣召唤 三国杀 card catgirl']
+                ['open-gomoku-btn', 'grid', '五子棋与围棋', 'Gomoku and Go', '下棋 棋盘 对弈 board games weiqi', 'board-games.js'],
+                ['open-icefire-btn', 'fire', '双人闯关与关卡工坊', 'Co-op puzzles and level workshop', '冰火人 火娃 水娃 fireboy watergirl', 'forest-icefire.js'],
+                ['open-undercover-btn', 'user-search', '描述词语，投票找卧底', 'Describe clues and vote out the spy', '桌游 谁是卧底 undercover', 'undercover.js'],
+                ['open-werewolf-btn', 'moon-clear', '身份推理与阵营对抗', 'Hidden roles and deduction', '桌游 狼人杀 werewolf', 'werewolf.js'],
+                ['open-catcards-btn', 'sparkling', '猫娘卡牌对战：自定义卡牌与比分赛', 'Catgirl card battles with custom cards and score matches', '猫娘 卡牌 打牌 对战 卡牌游戏 七圣召唤 三国杀 card catgirl', 'catgirl-cards.js']
             ]],
             ['创作与学习', 'Creation & learning', [
-                ['ppt-lab-panel', 'slideshow-2', '用 AI 生成整套幻灯片并导出 PPTX', 'AI deck builder with PPTX export', 'ppt 幻灯片 演示文稿 课件 slides presentation'],
-                ['comfy-server-url', 'image-add', '用 ComfyUI 工作流生成图片', 'Generate images with ComfyUI', '生图 画图 绘画 workflow'],
-                ['lt-call-panel', 'graduation-cap', '拍题讲解与错题本', 'Photo tutoring and mistake book', '做题 辅导老师 作业 tutor']
+                ['ppt-lab-panel', 'slideshow-2', '用 AI 生成整套幻灯片并导出 PPTX', 'AI deck builder with PPTX export', 'ppt 幻灯片 演示文稿 课件 slides presentation', 'ppt-lab.js'],
+                ['comfy-server-url', 'image-add', '用 ComfyUI 工作流生成图片', 'Generate images with ComfyUI', '生图 画图 绘画 workflow', 'comfyui-lab.js'],
+                ['lt-call-panel', 'graduation-cap', '拍题讲解与错题本', 'Photo tutoring and mistake book', '做题 辅导老师 作业 tutor', 'learn-tutor.js']
             ]],
             ['编程工具', 'Coding tools', [
-                ['code-mode-panel', 'code-s-slash', '聊天里的编码偏好', 'Coding preferences for chat', '编程 写代码 code'],
-                ['codelab-panel', 'terminal-box', '工作台工具调用与默认参数', 'Workbench tools and defaults', '编程 写代码 workbench vibe coding'],
-                ['mysw-us-panel', 'folders', '管理空间副本与 API 限速', 'Manage spaces and API limits', '代码空间 项目副本 user space']
+                ['code-mode-panel', 'code-s-slash', '聊天里的编码偏好', 'Coding preferences for chat', '编程 写代码 code', 'code-mode.js'],
+                ['codelab-panel', 'terminal-box', '工作台工具调用与默认参数', 'Workbench tools and defaults', '编程 写代码 workbench vibe coding', 'code-lab.js'],
+                ['mysw-us-panel', 'folders', '管理空间副本与 API 限速', 'Manage spaces and API limits', '代码空间 项目副本 user space', 'user-space.js']
             ]],
             ['界面与模拟', 'Appearance & simulation', [
-                ['boot-splash-enabled', 'loader-4', '自定义开屏图片或视频', 'Custom startup image or video', '启动页 加载页 启动画面 splash screen'],
-                ['enable-ad-lab', 'advertisement', '模拟开屏、弹窗等广告', 'Simulate splash ads and pop-ups', '摇一摇 广告模拟 banner ads']
+                ['boot-splash-enabled', 'loader-4', '自定义开屏图片或视频', 'Custom startup image or video', '启动页 加载页 启动画面 splash screen', 'boot-splash.js'],
+                ['enable-ad-lab', 'advertisement', '模拟开屏、弹窗等广告', 'Simulate splash ads and pop-ups', '摇一摇 广告模拟 banner ads', 'ad-lab.js']
             ]]
         ];
         const lang = (zh, en) => window.SiteI18n?.getLang() === 'en' ? en : zh;
@@ -3614,8 +3617,33 @@
             function addGroup(zh, en, items) {
                 const group = lang(zh, en), block = node('div', 'lab-category'), grid = node('div', 'lab-grid');
                 block.append(node('h4', '', group), grid);
-                for (const [panel, icon, hintZh, hintEn, aliases] of items) {
-                    if (!remaining.delete(panel)) continue;
+                for (const [panel, icon, hintZh, hintEn, aliases, file] of items) {
+                    const hasPanel = panel && remaining.delete(panel);
+                    const suspended = !!(file && window.ScriptLoader && ScriptLoader.isSuspended && ScriptLoader.isSuspended(file));
+                    const disabled = !!(file && window.ScriptLoader && !ScriptLoader.isEnabled(file));
+                    /* 脚本没加载（手动关掉或自动休眠）时面板不会挂载。
+                       只要目录里登记了它属于哪个脚本，就留一个「未加载」入口，
+                       点一下会弹出统一的恢复提示，而不是让功能从目录里凭空消失。 */
+                    if (!hasPanel) {
+                        if (!(file && disabled)) continue;
+                        const title = (window.ScriptLoader && ScriptLoader.scriptName && ScriptLoader.scriptName(file)) || lang('未加载功能', 'Unloaded feature');
+                        const button = node('button', 'lab-entry is-dormant'), copy = node('span', 'lab-entry-copy');
+                        const glyph = node('i', `ri-${icon}-line lab-entry-icon`);
+                        glyph.setAttribute('aria-hidden', 'true');
+                        button.type = 'button';
+                        button.setAttribute('data-requires-module', file);
+                        const statusZh = suspended ? '已自动休眠，点击查看如何恢复' : '未加载，点击查看如何恢复';
+                        const statusEn = suspended ? 'auto-sleeping — click to see how to restore' : 'not loaded — click to see how to restore';
+                        copy.append(
+                            node('strong', '', title),
+                            node('small', '', lang(hintZh + ' · ' + statusZh, hintEn + ' · ' + statusEn))
+                        );
+                        button.append(glyph, copy);
+                        grid.append(button);
+                        const row = { panel: null, button, group, words: norm([zh, en, title, hintZh, hintEn, aliases, '休眠 未加载 恢复 dormant unloaded restore'].join(' ')) };
+                        rows.push(row);
+                        continue;
+                    }
                     /* 面板可能已被 initSettingsFolds 包进 details.set-fold 的 body 里，
                        标题随之从面板直系子元素变成「折叠体 → 面板 → 标题」，
                        所以这里不能再用 :scope >，否则会出现「整块没标题的扩展功能」。 */
@@ -3624,12 +3652,14 @@
                     const glyph = node('i', `ri-${icon}-line lab-entry-icon`);
                     glyph.setAttribute('aria-hidden', 'true');
                     button.type = 'button';
-                    copy.append(node('strong', '', title), node('small', '', lang(hintZh, hintEn)));
+                    if (suspended) button.classList.add('is-dormant');
+                    const hint = lang(hintZh, hintEn) + (suspended ? lang(' · 已自动休眠', ' · auto-sleeping') : '');
+                    copy.append(node('strong', '', title), node('small', '', hint));
                     button.append(glyph, copy);
                     grid.append(button);
                     // 只检索界面文字，不读取输入值（例如 API Key 或用户草稿）。
                     const labels = [...panel.querySelectorAll(':scope > .laboratory-switch small, label[for], button.btn, a.btn')].map(el => el.textContent.trim());
-                    const row = { panel, button, group, words: norm([zh, en, title, hintZh, hintEn, aliases, ...labels].join(' ')) };
+                    const row = { panel, button, group, words: norm([zh, en, title, hintZh, hintEn, aliases, ...labels, suspended ? '休眠 auto-sleeping' : ''].join(' ')) };
                     button.addEventListener('click', () => show(row));
                     rows.push(row);
                 }
@@ -3641,8 +3671,20 @@
             addGroup('其他扩展', 'Other extensions', [...remaining].map(p => [p, 'flask', '查看功能', 'View feature', '']));
             entries.replaceChildren(content);
             filter();
+            // 有功能自动休眠时，在目录顶部给一句说明（不是报错，只是告诉用户去哪恢复）。
+            const dormant = (window.ScriptLoader && ScriptLoader.isSuspended)
+                ? Object.keys(ScriptLoader.labLazy || {}).filter(f => ScriptLoader.isSuspended(f))
+                : [];
+            const note = byId('lab-dormant-note');
+            if (note) {
+                note.hidden = !dormant.length;
+                note.textContent = dormant.length ? lang(
+                    `有 ${dormant.length} 个冷门实验室功能因长期未使用已自动休眠（不下载）。点对应入口可查看如何恢复，数据都还在。`,
+                    `${dormant.length} rarely used lab feature(s) are auto-sleeping (not downloaded). Click an entry to see how to restore; your data is untouched.`
+                ) : '';
+            }
             if (current) {
-                current = rows.find(r => r.panel === current.panel) || null;
+                current = rows.find(r => r.panel && r.panel === current.panel) || null;
                 byId('lab-browse').hidden = !!current;
                 byId('lab-detail-nav').hidden = !current;
                 byId('lab-detail-group').textContent = current?.group || '';

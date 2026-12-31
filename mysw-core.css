@@ -165,6 +165,9 @@
 	.lab-entry strong { font-size: .9rem; font-weight: 600; }
 	.lab-entry small { color: var(--text-secondary); font-size: .76rem; line-height: 1.4; }
 	.lab-entry:hover, #lab-back:hover { border-color: var(--accent-gold); background: var(--bg-tertiary); }
+	.lab-entry.is-dormant { border-style: dashed; }
+	.lab-entry.is-dormant .lab-entry-icon { opacity: .55; }
+	.lab-dormant-note { margin: -6px 0 14px; padding: 8px 11px; border: 1px dashed var(--border-color); border-radius: var(--radius-md); color: var(--text-secondary); font-size: .78rem; line-height: 1.55; }
 	.lab-directory :is(button, input):focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 1px; }
 	.lab-detail-nav { border-bottom: 1px solid var(--border-color); padding-bottom: 10px; margin-bottom: 12px; }
 	#lab-back { padding: 8px 12px; }
