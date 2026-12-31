@@ -1333,11 +1333,62 @@
         autoAI: false,
         engine: 'llm',
         targetLang: 'zh-CN',
+        askLang: true,            // 点「译」先问目标语言（勾「以后都翻译这个语言」后自动关掉）
         sourceLang: 'auto',
         apiUrl: '', apiKey: '', model: '',
         libreUrl: 'https://libretranslate.com',
         deeplKey: ''
     };
+
+    // 界面文案的英文短语（英文界面下由 SiteI18n 自动替换；中文界面保持原文）
+    var CT_PHRASES = {
+        '翻译': 'Translate',
+        '翻译成什么语言？': 'Translate into which language?',
+        'AI 翻译': 'AI translation',
+        '以后都翻译成这个语言（可在「设置 → 插件 → 聊天翻译」里修改）': 'Always translate into this language (change later in Settings → Plugins → Chat translation)',
+        '每次点「译」先问目标语言（关掉则直接用上面的目标语言）': 'Ask for the target language each time you click Translate (off = use the target language above)',
+        '目标语言': 'Target language',
+        '引擎': 'Engine',
+        '在消息上显示「译」按钮': 'Show a translate button on messages',
+        '自动翻译 AI 的新回复（译文附在气泡下方，可收起）': 'Auto-translate new AI replies (shown below the bubble, collapsible)',
+        '引擎参数（AI 翻译留空 = 沿用当前站点）': 'Engine options (AI translation: leave blank to reuse current site)',
+        '接口地址（可留空）': 'API URL (optional)',
+        'API Key（可留空）': 'API key (optional)',
+        '模型（可留空）': 'Model (optional)',
+        'LibreTranslate 实例地址': 'LibreTranslate instance URL',
+        'DeepL API Key': 'DeepL API key',
+        '清空译文缓存': 'Clear translation cache',
+        '翻译当前屏全部消息': 'Translate all messages on screen',
+        'AI 翻译（推荐）': 'AI translation (recommended)',
+        'Google 翻译（免费）': 'Google Translate (free)',
+        'MyMemory（免费备用）': 'MyMemory (free backup)',
+        'LibreTranslate（自建实例）': 'LibreTranslate (self-hosted)',
+        'DeepL（需 Key）': 'DeepL (key required)',
+        '翻译中…': 'Translating…',
+        '这条消息没有可翻译的文本': 'This message has no text to translate',
+        '译文只用于显示：不改聊天记录、不影响上下文与导出。每条消息气泡上的「译」按钮可随时查看 / 收起；点「译」时会先问要翻译成什么语言，勾选「以后都翻译成这个语言」后不再询问（想改去下面改目标语言并勾回询问）。结果按消息缓存在本机，刷新后自动恢复。': 'Translations are display-only: chat records, context and exports are untouched. The translate button on each message bubble shows or hides the translation. Clicking it first asks which language to translate into; tick “Always translate into this language” to stop asking (to change it later, pick another target language below and re-enable asking). Results are cached locally per message and restored after a refresh.',
+        '聊天翻译设置已保存': 'Chat translation settings saved',
+        '译文缓存已清空': 'Translation cache cleared',
+        '中文（简体）': 'Chinese (Simplified)',
+        '中文（繁体）': 'Chinese (Traditional)',
+        '英语': 'English',
+        '日语': 'Japanese',
+        '韩语': 'Korean',
+        '俄语': 'Russian',
+        '法语': 'French',
+        '德语': 'German',
+        '西班牙语': 'Spanish',
+        '葡萄牙语': 'Portuguese',
+        '意大利语': 'Italian'
+    };
+
+    function registerI18n() {
+        try {
+            if (window.SiteI18n && typeof window.SiteI18n.addPhrases === 'function') {
+                window.SiteI18n.addPhrases(CT_PHRASES);
+            }
+        } catch (e) { /* 无 i18n 时保持中文 */ }
+    }
 
     function esc(s) {
         return String(s == null ? '' : s).replace(/[&<>"']/g, function (ch) {
@@ -1374,12 +1425,21 @@
         }
     }
 
+    function uiLangDefault() {
+        try {
+            if (window.SiteI18n && typeof window.SiteI18n.getLang === 'function' && window.SiteI18n.getLang() === 'en') return 'en';
+        } catch (e) {}
+        return 'zh-CN';
+    }
+
     function readSettings() {
         var s = readJson(KEY, {}) || {};
         var out = {};
         for (var k in DEFAULTS) {
             if (Object.prototype.hasOwnProperty.call(DEFAULTS, k)) out[k] = (s[k] === undefined) ? DEFAULTS[k] : s[k];
         }
+        // 没存过目标语言时跟随界面语言：英文界面默认翻成英文，中文界面默认翻成中文
+        if (!s.targetLang) out.targetLang = uiLangDefault();
         return out;
     }
 
@@ -1495,6 +1555,7 @@
 
     async function translateText(text, opts) {
         var st = readSettings();
+        if (opts && opts.targetLang) st.targetLang = opts.targetLang;
         var clean = String(text == null ? '' : text).trim();
         if (!clean) return { ok: false, error: '没有可翻译的内容' };
         var engine = (opts && opts.engine) || st.engine || 'llm';
@@ -1518,16 +1579,25 @@
         return (c && typeof c === 'object') ? c : {};
     }
 
-    function getCached(id) {
+    /* 缓存键带上目标语言：同一条消息翻成不同语言互不覆盖；旧版按消息 ID
+       存的记录仍能按 target 命中，不会因为升级白丢一次译文。 */
+    function getCached(id, target) {
         if (!id) return null;
         var c = readCache();
-        return c[id] || null;
+        var rec = target ? c[id + '|' + target] : null;
+        if (!rec) {
+            var legacy = c[id];
+            if (legacy && (!target || (legacy.target || '') === target)) rec = legacy;
+        }
+        return rec || null;
     }
 
     function setCached(id, rec) {
         if (!id) return;
         var c = readCache();
-        c[id] = rec;
+        var key = id + '|' + ((rec && rec.target) || '');
+        c[key] = rec;
+        if (c[id]) delete c[id];
         var keys = Object.keys(c);
         if (keys.length > CACHE_MAX) {
             keys.sort(function (a, b) {
@@ -1580,8 +1650,8 @@
             block.innerHTML = '<span class="ct-err"><i class="ri-error-warning-line"></i> ' + esc(state.error || '翻译失败') + '</span>';
             return;
         }
-        block.innerHTML = '<span class="ct-tag">' + esc(ENGINE_LABEL[state.engine] || state.engine || '') +
-            ' → ' + esc(langName(state.target || readSettings().targetLang)) + '</span>' + esc(state.text || '');
+        block.innerHTML = '<span class="ct-tag"><span>' + esc(ENGINE_LABEL[state.engine] || state.engine || '') +
+            '</span> → <span>' + esc(langName(state.target || readSettings().targetLang)) + '</span></span>' + esc(state.text || '');
     }
 
     var queue = Promise.resolve();
@@ -1591,21 +1661,22 @@
         return run;
     }
 
-    function translateMessage(div, silent) {
+    function translateMessage(div, silent, targetLang) {
         var id = baseIdOf(div);
         var text = extractText(div);
         if (!text) {
             if (!silent) toast('这条消息没有可翻译的文本', 'ri-information-line');
             return;
         }
-        var cached = id ? getCached(id) : null;
+        var target = targetLang || readSettings().targetLang;
+        var cached = id ? getCached(id, target) : null;
         if (cached && cached.text) {
-            renderBlock(div, { status: 'done', text: cached.text, engine: cached.engine, target: cached.target });
+            renderBlock(div, { status: 'done', text: cached.text, engine: cached.engine, target: cached.target || target });
             return;
         }
         renderBlock(div, { status: 'loading' });
         enqueue(function () {
-            return translateText(text).then(function (res) {
+            return translateText(text, { targetLang: target }).then(function (res) {
                 if (res.ok) {
                     if (id) setCached(id, { text: res.text, engine: res.engine, target: res.target, at: Date.now() });
                     renderBlock(div, { status: 'done', text: res.text, engine: res.engine, target: res.target });
@@ -1615,6 +1686,57 @@
                 }
             });
         });
+    }
+
+    /* ---------------- 点「译」时的目标语言询问框 ---------------- */
+
+    var askEl = null;
+
+    function closeAsk() {
+        if (!askEl) return;
+        var el = askEl;
+        askEl = null;
+        try { el.remove(); } catch (e) {}
+        document.removeEventListener('keydown', onAskEsc, true);
+    }
+
+    function onAskEsc(e) {
+        if (e.key === 'Escape') { e.stopPropagation(); closeAsk(); }
+    }
+
+    function askLangThenTranslate(div) {
+        if (!extractText(div)) { toast('这条消息没有可翻译的文本', 'ri-information-line'); return; }
+        injectStyle();
+        closeAsk();
+        var st = readSettings();
+        var cur = st.targetLang || uiLangDefault();
+        var opts = LANGS.map(function (l) {
+            return '<option value="' + esc(l[0]) + '"' + (l[0] === cur ? ' selected' : '') + '>' + esc(l[1]) + '</option>';
+        }).join('');
+        askEl = document.createElement('div');
+        askEl.className = 'ct-ask-mask';
+        askEl.innerHTML =
+            '<div class="ct-ask-card" role="dialog" aria-modal="true" aria-label="翻译成什么语言？">' +
+            '<h4><i class="ri-translate-2"></i> 翻译成什么语言？</h4>' +
+            '<select id="ct-ask-lang">' + opts + '</select>' +
+            '<label class="ct-ask-remember"><input type="checkbox" id="ct-ask-remember"><span>以后都翻译成这个语言（可在「设置 → 插件 → 聊天翻译」里修改）</span></label>' +
+            '<div class="ct-ask-acts">' +
+            '  <button type="button" class="btn btn-outline btn-sm" id="ct-ask-cancel">取消</button>' +
+            '  <button type="button" class="btn btn-primary btn-sm" id="ct-ask-ok"><i class="ri-translate-2"></i> 翻译</button>' +
+            '</div></div>';
+        document.body.appendChild(askEl);
+        var sel = askEl.querySelector('#ct-ask-lang');
+        var remember = askEl.querySelector('#ct-ask-remember');
+        askEl.addEventListener('click', function (e) { if (e.target === askEl) closeAsk(); });
+        document.addEventListener('keydown', onAskEsc, true);
+        askEl.querySelector('#ct-ask-cancel').addEventListener('click', closeAsk);
+        askEl.querySelector('#ct-ask-ok').addEventListener('click', function () {
+            var lang = (sel && sel.value) || cur;
+            if (remember && remember.checked) writeSettings({ targetLang: lang, askLang: false });
+            closeAsk();
+            translateMessage(div, false, lang);
+        });
+        if (sel) { try { sel.focus(); } catch (e) {} }
     }
 
     function makeButton(div) {
@@ -1628,6 +1750,7 @@
             e.stopPropagation();
             var block = div.querySelector('.ct-block');
             if (block && block.classList.contains('open')) { block.classList.remove('open'); return; }
+            if (readSettings().askLang) { askLangThenTranslate(div); return; }
             translateMessage(div, false);
         });
         var actions = div.querySelector('.message-actions');
@@ -1648,9 +1771,9 @@
             makeButton(div);
             if (st.autoAI && div.classList.contains('other') && !div.querySelector('.ct-block')) {
                 var id = baseIdOf(div);
-                var c = id ? getCached(id) : null;
-                if (c && c.text) renderBlock(div, { status: 'done', text: c.text, engine: c.engine, target: c.target });
-                else translateMessage(div, true);
+                var c = id ? getCached(id, st.targetLang) : null;
+                if (c && c.text) renderBlock(div, { status: 'done', text: c.text, engine: c.engine, target: c.target || st.targetLang });
+                else translateMessage(div, true, st.targetLang);
             }
         }
     }
@@ -1686,7 +1809,14 @@
             '.ct-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:9px;margin:10px 0}',
             '.ct-fields label{font-size:.78em;color:#9aa0ad;display:block;margin-bottom:3px}',
             '.ct-fields input,.ct-fields select{width:100%;box-sizing:border-box;padding:7px;background:#20232c;border:1px solid #4a4e5c;border-radius:7px;color:#eee;font:inherit;font-size:.85em}',
-            '.ct-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;border-top:1px dashed #444;padding-top:12px}'
+            '.ct-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;border-top:1px dashed #444;padding-top:12px}',
+            '.ct-ask-mask{position:fixed;inset:0;z-index:3400;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.55)}',
+            '.ct-ask-card{width:100%;max-width:390px;box-sizing:border-box;background:#1b1e26;border:1px solid #3a3f4d;border-radius:14px;padding:16px 18px;color:#e8ebf2;box-shadow:0 18px 48px rgba(0,0,0,.5)}',
+            '.ct-ask-card h4{margin:0 0 10px;font-size:1em;display:flex;align-items:center;gap:6px}',
+            '.ct-ask-card select{width:100%;box-sizing:border-box;padding:8px;margin-bottom:10px;background:#20232c;border:1px solid #4a4e5c;border-radius:8px;color:#eee;font:inherit;font-size:.9em}',
+            '.ct-ask-remember{display:flex;align-items:flex-start;gap:8px;margin-bottom:14px;font-size:.82em;line-height:1.5;color:#b9bfcc;cursor:pointer}',
+            '.ct-ask-remember input{margin-top:2px;flex:none}',
+            '.ct-ask-acts{display:flex;justify-content:flex-end;gap:8px}'
         ].join('');
         document.head.appendChild(st);
     }
@@ -1712,6 +1842,7 @@
             '  <div><label>目标语言</label><select id="ct-target">' + langOpts + '</select></div>' +
             '</div>' +
             '<div class="ct-row"><input type="checkbox" id="ct-enabled"' + (st.enabled ? ' checked' : '') + '><label for="ct-enabled">在消息上显示「译」按钮</label></div>' +
+            '<div class="ct-row"><input type="checkbox" id="ct-ask"' + (st.askLang ? ' checked' : '') + '><label for="ct-ask">每次点「译」先问目标语言（关掉则直接用上面的目标语言）</label></div>' +
             '<div class="ct-row"><input type="checkbox" id="ct-auto"' + (st.autoAI ? ' checked' : '') + '><label for="ct-auto">自动翻译 AI 的新回复（译文附在气泡下方，可收起）</label></div>' +
             '<details style="margin-top:6px"><summary style="font-size:.82em;color:#9aa0ad;cursor:pointer">引擎参数（AI 翻译留空 = 沿用当前站点）</summary>' +
             '  <div class="ct-fields">' +
@@ -1732,6 +1863,7 @@
     function saveFromPanel() {
         writeSettings({
             enabled: q('#ct-enabled') ? q('#ct-enabled').checked : true,
+            askLang: q('#ct-ask') ? q('#ct-ask').checked : true,
             autoAI: q('#ct-auto') ? q('#ct-auto').checked : false,
             engine: q('#ct-engine') ? q('#ct-engine').value : 'llm',
             targetLang: q('#ct-target') ? q('#ct-target').value : 'zh-CN',
@@ -1768,7 +1900,7 @@
             '<div class="modal-header"><h2><i class="ri-translate-2"></i> 聊天翻译</h2>' +
             '<button type="button" class="close-modal" id="ct-close" aria-label="关闭"><i class="ri-close-line"></i></button></div>' +
             '<div class="modal-body">' +
-            '<p style="font-size:.82em;color:#8d93a1;margin:0 0 10px;line-height:1.7">译文只用于显示：不改聊天记录、不影响上下文与导出。每条消息气泡上的「译」按钮可随时查看 / 收起；结果按消息缓存在本机，刷新后自动恢复。</p>' +
+            '<p style="font-size:.82em;color:#8d93a1;margin:0 0 10px;line-height:1.7">译文只用于显示：不改聊天记录、不影响上下文与导出。每条消息气泡上的「译」按钮可随时查看 / 收起；点「译」时会先问要翻译成什么语言，勾选「以后都翻译成这个语言」后不再询问（想改去下面改目标语言并勾回询问）。结果按消息缓存在本机，刷新后自动恢复。</p>' +
             buildFields() +
             '</div></div>';
         document.body.appendChild(overlayEl);
@@ -1783,7 +1915,8 @@
             var list = host.querySelectorAll('.message.other');
             if (!list.length) { toast('当前没有可翻译的消息', 'ri-information-line'); return; }
             var count = 0;
-            for (var i = 0; i < list.length; i++) { translateMessage(list[i], true); count += 1; }
+            var target = readSettings().targetLang;
+            for (var i = 0; i < list.length; i++) { translateMessage(list[i], true, target); count += 1; }
             toast('已开始翻译 ' + count + ' 条消息，请稍候…', 'ri-loader-4-line');
         });
     }
@@ -1796,7 +1929,7 @@
         block.style.cssText = 'border-top:1px dashed #444;padding-top:15px;margin-top:15px;';
         block.innerHTML =
             '<h3 style="margin-bottom:10px;color:#e6c78a;"><i class="ri-translate-2"></i> 聊天翻译</h3>' +
-            '<p style="font-size:.85em;color:#aaa;margin-bottom:12px;line-height:1.7">点消息上的「译」按钮即可查看译文；也可以自动翻译 AI 的每条新回复。支持 AI / Google / MyMemory / LibreTranslate / DeepL 五种引擎，译文只用于显示。</p>' +
+            '<p style="font-size:.85em;color:#aaa;margin-bottom:12px;line-height:1.7">点消息上的「译」按钮即可查看译文（会先问要翻译成什么语言，可勾选「以后都翻译成这个语言」）；也可以自动翻译 AI 的每条新回复。支持 AI / Google / MyMemory / LibreTranslate / DeepL 五种引擎，译文只用于显示。</p>' +
             '<button class="btn btn-outline btn-sm" id="ct-open-btn"><i class="ri-settings-4-line"></i> 翻译设置</button>';
         host.appendChild(block);
         var btn = block.querySelector('#ct-open-btn');
@@ -1805,6 +1938,7 @@
     }
 
     function boot() {
+        registerI18n();
         injectStyle();
         observe();
         var tries = 0;

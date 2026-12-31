@@ -3428,7 +3428,7 @@ deactivate() {
         <p>每条脚本可单独勾选参与哪些位置、调整执行顺序；面板带「试运行」与导入导出。典型用法：把 <code>[emo:happy]</code> 折叠成文字、统一 Markdown 风格、自动清理模型多余的格式标签。入口：<strong>设置 → 插件 → 正则脚本</strong>。</p>
 
         <h3 id="ext-translate"><span class="doc-emoji" aria-hidden="true">🌐</span> 聊天翻译</h3>
-        <p>每条消息气泡上有「译」按钮：点开看译文、再点收起；译文缓存在本机，重绘与刷新后自动恢复。引擎可选：<strong>AI 翻译</strong>（沿用当前站点或单独填接口）、Google、MyMemory、LibreTranslate、DeepL，共 11 种目标语言。设置里还能开启「自动翻译 AI 的新回复」与「翻译当前屏全部消息」。</p>
+        <p>每条消息气泡上有「译」按钮：点开看译文、再点收起。点「译」时会先弹窗问要翻译成什么语言（默认跟随界面语言：英文界面默认英语、中文界面默认中文）；勾选「以后都翻译成这个语言」后不再询问，想改就去 <strong>设置 → 插件 → 聊天翻译</strong> 里换目标语言，并勾回「每次点「译」先问目标语言」。译文按消息 + 语言缓存在本机，重绘与刷新后自动恢复。引擎可选：<strong>AI 翻译</strong>（沿用当前站点或单独填接口）、Google、MyMemory、LibreTranslate、DeepL，共 11 种目标语言。设置里还能开启「自动翻译 AI 的新回复」与「翻译当前屏全部消息」，这两项直接用设置里的目标语言，不再逐条询问。</p>
         <p>重要边界：译文只用于显示，<strong>不写回聊天记录</strong>、不影响上下文与导出；这与「正则脚本 · AI 输出」位置有本质区别。入口：<strong>设置 → 插件 → 聊天翻译</strong>。</p>
 
         <h3 id="ext-presets"><span class="doc-emoji" aria-hidden="true">📋</span> 提示词预设（Preset）</h3>

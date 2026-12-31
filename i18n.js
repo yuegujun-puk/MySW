@@ -4022,7 +4022,7 @@ window.SiteI18n && window.SiteI18n.addPhrases({
     "正则脚本（Regex）": "Regex scripts",
     "像酒馆的正则扩展一样，用正则表达式自动整理输入、输出、世界书与显示：折叠模型多余标签、统一 Markdown 样式、把 [emo:xx] 折成短语、自动纠错等等。支持六个执行位置与捕获组、宏变量。": "Like SillyTavern's regex extension: tidy input, output, world books and display with regular expressions — collapse extra model tags, normalise Markdown, fold [emo:xx] into a phrase, auto-correct and so on. Six execution points, capture groups and macro variables supported.",
     "管理正则脚本": "Manage regex scripts",
-    "点消息上的「译」按钮即可查看译文；也可以自动翻译 AI 的每条新回复。支持 AI / Google / MyMemory / LibreTranslate / DeepL 五种引擎，译文只用于显示。": "Click the “translated” button on a message to read the translation, or translate every new AI reply automatically. Five engines: AI / Google / MyMemory / LibreTranslate / DeepL. Translations are display-only.",
+    "点消息上的「译」按钮即可查看译文（会先问要翻译成什么语言，可勾选「以后都翻译成这个语言」）；也可以自动翻译 AI 的每条新回复。支持 AI / Google / MyMemory / LibreTranslate / DeepL 五种引擎，译文只用于显示。": "Click the translate button on a message to read the translation (it first asks which language, with an option to always use it); you can also auto-translate every new AI reply. Five engines: AI / Google / MyMemory / LibreTranslate / DeepL. Translations are display-only.",
     "翻译设置": "Translation settings",
     "聊天检查点 / 分叉": "Chat checkpoints / forks",
     "给当前对话拍命名快照、随时整体恢复；或在任意一条消息的操作栏里「从此分叉」——保留到那条为止、截断后面的剧情，用来探索不同走向。每次恢复 / 分叉前会自动再存一张快照。": "Take a named snapshot of the current chat and restore it wholesale later, or “fork from here” in any message's action bar — keeping everything up to that point and cutting the rest, to explore another route. A snapshot is saved automatically before every restore or fork.",
