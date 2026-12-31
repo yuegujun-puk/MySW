@@ -6019,6 +6019,10 @@
     if (window.ScriptLoader && typeof ScriptLoader.isEnabled === 'function' && !ScriptLoader.isEnabled('prompt-optimizer.js')) return;
 
     const CACHE_KEY = 'promptChunkCache';
+    // 用户对单条回复的点赞 / 差评，折算成「某块提示词」的微小权重偏移
+    const WEIGHTS_KEY = 'promptChunkWeights';
+    const FEEDBACK_STEP = 0.2;   // 每 1 点净反馈带来的分数增量（「一丢丢」）
+    const FEEDBACK_CAP = 0.6;    // 单块最多 ±3 点反馈的影响上限
     const STOP_WORDS = new Set(['的','了','和','是','我','你','他','她','它','们','在','有','就','不','人','都','一','也','很','到','说','要','去','会','着','没','看','好','自己','这','那','什么','怎么','可以','但是','因为','所以','如果','一个','没有','知道','觉得','时候','现在','还是','已经','ok','the','a','an','and','or','is','are','to','of','in','it','you','i']);
 
     function isEnabled() {
@@ -6146,10 +6150,14 @@
 
         return result.map((c, i) => {
             const full = c.title ? `${c.title}\n${c.content}` : c.content;
+            const content = full.trim();
             return {
                 id: i,
+                // 用内容哈希做稳定标识：提示词没改时，重新分块后仍能对上同一块；
+                // 提示词改了，旧权重自然失效，不会错加到别的块上。
+                key: hashString(content),
                 title: c.title || `片段${i + 1}`,
-                content: full.trim(),
+                content,
                 tokens: termFreq(tokenize(full)),
                 // 前两块通常是姓名/身份/核心人设，恒定下发以防人格漂移
                 isCore: i < 2 || /人设|设定|身份|性格|角色|基本|简介|name|persona|character/i.test(c.title || '')
@@ -6174,6 +6182,62 @@
         const chunks = splitIntoChunks(prompt);
         memCache.set(key, chunks);
         return chunks;
+    }
+
+    /* ---------------- 用户反馈权重 ---------------- */
+
+    function readAllWeights() {
+        try {
+            const raw = JSON.parse(localStorage.getItem(WEIGHTS_KEY) || '{}');
+            return raw && typeof raw === 'object' ? raw : {};
+        } catch (e) { return {}; }
+    }
+
+    function writeAllWeights(all) {
+        try { localStorage.setItem(WEIGHTS_KEY, JSON.stringify(all)); } catch (e) { /* 存不下就本轮不生效 */ }
+    }
+
+    function getChunkWeights(friendId) {
+        const all = readAllWeights();
+        const map = friendId ? all[friendId] : null;
+        return map && typeof map === 'object' ? map : {};
+    }
+
+    // 把净反馈点数折算成很小的分数偏移；核心块恒定下发，不参与权重
+    function feedbackBonus(weight) {
+        const w = Number(weight) || 0;
+        if (!w) return 0;
+        return Math.max(-FEEDBACK_CAP, Math.min(FEEDBACK_CAP, w * FEEDBACK_STEP));
+    }
+
+    /**
+     * 更新某角色若干提示词块的反馈权重。
+     * @param {string} friendId
+     * @param {string[]} keys   块 key（内容哈希）
+     * @param {number} prevVal  之前的反馈：0 / 1 / -1
+     * @param {number} nextVal  现在的反馈：0 / 1 / -1
+     */
+    function updateFeedback(friendId, keys, prevVal, nextVal) {
+        if (!friendId) return;
+        const delta = (Number(nextVal) || 0) - (Number(prevVal) || 0);
+        if (!delta || !Array.isArray(keys) || !keys.length) return;
+        const all = readAllWeights();
+        const map = all[friendId] && typeof all[friendId] === 'object' ? { ...all[friendId] } : {};
+        keys.forEach(k => {
+            const key = String(k || '');
+            if (!key) return;
+            const next = (Number(map[key]) || 0) + delta;
+            if (next) map[key] = next; else delete map[key];
+        });
+        if (Object.keys(map).length) all[friendId] = map; else delete all[friendId];
+        writeAllWeights(all);
+    }
+
+    function clearWeights(friendId) {
+        if (!friendId) { writeAllWeights({}); return; }
+        const all = readAllWeights();
+        delete all[friendId];
+        writeAllWeights(all);
     }
 
     /* ---------------- 选择相关块 ---------------- */
@@ -6216,13 +6280,19 @@
 
         const core = chunks.filter(c => c.isCore);
         const optional = chunks.filter(c => !c.isCore);
+        const weights = getChunkWeights(friendId);
 
         const ranked = optional
-            .map(c => ({ chunk: c, score: scoreChunk(c, queryTokens) }))
+            .map(c => {
+                const base = scoreChunk(c, queryTokens);
+                const bonus = feedbackBonus(weights[c.key]);
+                return { chunk: c, base, bonus, score: base + bonus };
+            })
             .sort((a, b) => b.score - a.score);
 
         // 只取有实际命中的块；一个都没命中时给出前 1 个作为兜底，避免上下文过空
-        let picked = ranked.filter(r => r.score > 0).slice(0, opts.maxChunks).map(r => r.chunk);
+        const hitList = ranked.filter(r => r.score > 0).slice(0, opts.maxChunks);
+        let picked = hitList.map(r => r.chunk);
         if (!picked.length && ranked.length) picked = [ranked[0].chunk];
 
         const selected = [...core, ...picked].sort((a, b) => a.id - b.id);
@@ -6238,17 +6308,42 @@
                 fullLength: full.length,
                 sentLength: text.length,
                 saved: Math.max(0, full.length - text.length),
-                titles: selected.map(c => c.title)
+                titles: selected.map(c => c.title),
+                // 只有「按相关度选中」的可选块才记录反馈权重，核心块恒定下发不参与
+                pickedKeys: hitList.map(r => r.chunk.key),
+                pickedTitles: hitList.map(r => r.chunk.title)
             }
         };
     }
 
+    /**
+     * 旧消息没存过本轮用到的块时，按消息文本（用户上一句 + 回复正文）反推相关块。
+     * 只在用户点反馈时调用一次，返回最多 2 个最相关的可选块。
+     */
+    function inferChunkKeys(friendId, prompt, text) {
+        const chunks = getChunks(friendId, String(prompt || ''));
+        if (chunks.length <= 2) return [];
+        const tokens = tokenize(String(text || ''));
+        if (!tokens.length) return [];
+        const weights = getChunkWeights(friendId);
+        return chunks
+            .filter(c => !c.isCore)
+            .map(c => ({ c, score: scoreChunk(c, tokens) + feedbackBonus(weights[c.key]) }))
+            .filter(r => r.score > 0)
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 2)
+            .map(r => ({ key: r.c.key, title: r.c.title }));
+    }
+
     // 供设置界面预览分块效果
-    function preview(prompt) {
+    function preview(prompt, friendId = '') {
+        const weights = getChunkWeights(friendId);
         return splitIntoChunks(prompt).map(c => ({
             title: c.title,
             length: c.content.length,
-            isCore: c.isCore
+            isCore: c.isCore,
+            key: c.key,
+            weight: c.isCore ? 0 : (Number(weights[c.key]) || 0)
         }));
     }
 
@@ -6258,6 +6353,10 @@
         splitIntoChunks,
         buildPrompt,
         preview,
+        inferChunkKeys,
+        updateFeedback,
+        clearWeights,
+        getChunkWeights,
         clearCache() { memCache.clear(); }
     };
 })();

@@ -4258,3 +4258,18 @@ window.SiteI18n && window.SiteI18n.addPhrases({
     "初版·荧光绿": "Original · lime green",
     "点一下就换，主站和论坛同步生效。星铁、绝区零（含旧版）、鸣潮、DeepSeek是整站换肤（版式、气泡、按钮一起变，DeepSeek 有浅色/深色两版）。最后一张「自定义」可以定制专属配色、聊天背景和界面贴纸：点卡片使用当前自定义主题，点右上角小笔进入主题工坊；下面还能存好几套自定义主题随时切换。": "One click to switch; the main site and the forum change together. Star Rail, Zenless (including Legacy), Wuthering Waves and DeepSeek are full re-skins (layout, bubbles and buttons all change; DeepSeek has light and dark versions). The last card, Custom, lets you build your own palette, chat background and UI stickers: click it to use the current custom theme, or the small pencil in its corner to open the theme workshop; you can keep several custom themes below and switch between them."
 });
+
+/* ============================================================
+   界面短语补全 · 对话优化 Beta 消息反馈
+   ============================================================ */
+window.SiteI18n && window.SiteI18n.addPhrases({
+    "反馈微调：": "Feedback tuning:",
+    "开启后每条 AI 文字消息操作栏会多出 👍 / 👎。点赞会让这条回复用到的可选提示词块之后更容易被选中，差评则略微降低其权重（幅度很小，核心块恒定下发不受影响）。": "Each AI text message gets 👍 / 👎 buttons in its action bar. A like makes the optional prompt chunks used for that reply a little more likely to be picked again; a dislike slightly lowers their weight. The effect is small and always-sent core chunks are unaffected.",
+    "清空本角色的反馈权重": "Clear feedback weights for this character",
+    "点赞：提高这条回复用到的提示词块权重": "Like: boost the prompt chunks used for this reply",
+    "差评：降低这条回复用到的提示词块权重": "Dislike: lower the prompt chunks used for this reply",
+    "已取消反馈": "Feedback removed",
+    "找不到这条消息，请刷新后再试": "Message not found. Refresh and try again.",
+    "请先打开一个角色的聊天": "Open a character chat first",
+    "已清空该角色的反馈权重": "Feedback weights cleared for this character"
+});

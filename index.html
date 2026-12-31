@@ -1970,7 +1970,8 @@
                             开启后会把角色提示词自动<b style="color:#e6c78a;">分块</b>，每轮对话只把当前话题需要的块发给 AI，
                             而不是每次都完整「重读」一遍全部提示词，可显著降低 token 消耗。<br>
                             <span style="color:#f0b27a;">注意：</span>属于实验性功能。姓名、身份、性格等核心块会<b>恒定下发</b>以防人格漂移；
-                            但极长或结构混乱的提示词仍可能出现细节遗漏，若发现角色表现异常请关闭此项。
+                            但极长或结构混乱的提示词仍可能出现细节遗漏，若发现角色表现异常请关闭此项。<br>
+                            <span style="color:#8fd18f;">反馈微调：</span>开启后每条 AI 文字消息操作栏会多出 👍 / 👎。点赞会让这条回复用到的可选提示词块之后更容易被选中，差评则略微降低其权重（幅度很小，核心块恒定下发不受影响）。
                         </p>
 
                         <div id="prompt-optimization-options" style="margin-top: 12px; padding: 10px; background: rgba(255,255,255,0.03); border: 1px dashed #555; border-radius: 8px; display: none;">
@@ -1990,6 +1991,9 @@
                             </div>
                             <button class="btn btn-outline btn-sm" id="preview-prompt-chunks-btn" style="width:100%; margin-top:10px; justify-content:center;">
                                 <i class="ri-node-tree"></i> 预览当前角色的分块结果
+                            </button>
+                            <button class="btn btn-outline btn-sm" id="reset-prompt-feedback-btn" style="width:100%; margin-top:8px; justify-content:center;">
+                                <i class="ri-eraser-line"></i> 清空本角色的反馈权重
                             </button>
                             <div id="prompt-chunk-preview" style="margin-top:10px; font-size:0.8em; color:#bbb;"></div>
                         </div>

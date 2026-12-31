@@ -2211,6 +2211,7 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
             <div class='feature-item'>
                 <div class='fi-head'><i class='ri-stack-line'></i><h4>对话优化(Beta)</h4></div>
                 <p>开启后,较长的角色提示词会被切成小块,每轮只下发与当前话题最相关的几块(默认最多 4 块);提示词较短(默认 600 字以下)时仍整体下发。可以节省 Token,但某些轮次里冷门的设定细节可能不会出现,遇到角色「忘事」时可以关掉它对比。</p>
+                <p>开启后每条 AI 文字消息的操作栏里会多出 👍 / 👎：点赞会让这条回复用到的可选提示词块之后更容易被选中，差评则略微降低它们的权重；调整幅度很小，姓名、身份、性格等<strong>恒定下发</strong>的核心块不受影响。在设置里点「预览当前角色的分块结果」能看到每块当前的反馈权重，也可以一键「清空本角色的反馈权重」。</p>
             </div>
             <div class='feature-item'>
                 <div class='fi-head'><i class='ri-database-2-line'></i><h4>缓存优化</h4></div>

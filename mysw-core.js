@@ -8553,6 +8553,7 @@ ${dialogueText}`;
         const promptChunkMinLengthInput = document.getElementById('prompt-chunk-min-length');
         const promptOptimizationOptions = document.getElementById('prompt-optimization-options');
         const previewPromptChunksBtn = document.getElementById('preview-prompt-chunks-btn');
+        const resetPromptFeedbackBtn = document.getElementById('reset-prompt-feedback-btn');
         const promptChunkPreview = document.getElementById('prompt-chunk-preview');
         // 按需取餐（Beta）相关控件
         const enableChatBuffetCheckbox = document.getElementById('enable-chat-buffet');
@@ -15199,6 +15200,45 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                         });
                         actionsDiv.appendChild(regenerateBtn);
                     }
+                    // 对话优化 Beta：给单条回复点赞 / 差评，作为对应提示词块的微小权重依据
+                    if (role === 'other' && type === 'text' && window.PromptOptimizer?.isEnabled?.()) {
+                        const fbFound = messageRef ? { message: messageRef } : findMessageById(messageId);
+                        const fbMsg = fbFound?.message;
+                        const fbState = fbMsg?.feedback;
+                        const makeFeedbackBtn = (sentiment, icon, title) => {
+                            const btn = document.createElement('div');
+                            btn.className = 'regenerate-btn prompt-feedback-btn';
+                            btn.dataset.feedback = sentiment;
+                            btn.innerHTML = `<i class="${icon}"></i>`;
+                            btn.title = title;
+                            btn.setAttribute('role', 'button');
+                            if (fbState === sentiment) {
+                                btn.classList.add('is-active');
+                                btn.style.color = sentiment === 'up' ? '#8fd18f' : '#f0b27a';
+                            }
+                            btn.addEventListener('click', (e) => {
+                                e.stopPropagation();
+                                const found = messageRef ? { message: messageRef } : findMessageById(messageId);
+                                const msg = found?.message;
+                                if (!msg) { showToast('找不到这条消息，请刷新后再试', 'ri-error-warning-line'); return; }
+                                const targetFriendId = msg.friendId || meta?.friendId || (isGroupChat(currentFriendId) ? '' : currentFriendId);
+                                if (!targetFriendId) return;
+                                const result = setMessagePromptFeedback(targetFriendId, msg, sentiment);
+                                if (!result) return;
+                                if (!result.next) {
+                                    showToast('已取消反馈', 'ri-close-line');
+                                } else if (result.next === 'up') {
+                                    showToast(result.keyCount ? `已点赞，相关提示词块权重略微提高（${result.keyCount} 块）` : '已点赞（本条没有可加权的提示词块）', 'ri-thumb-up-line');
+                                } else {
+                                    showToast(result.keyCount ? `已差评，相关提示词块权重略微降低（${result.keyCount} 块）` : '已差评（本条没有可加权的提示词块）', 'ri-thumb-down-line');
+                                }
+                                try { renderMessages(currentFriendId, { preserveScroll: true }); } catch (err) { /* 重绘失败不影响已保存的反馈 */ }
+                            });
+                            return btn;
+                        };
+                        actionsDiv.appendChild(makeFeedbackBtn('up', 'ri-thumb-up-line', '点赞：提高这条回复用到的提示词块权重'));
+                        actionsDiv.appendChild(makeFeedbackBtn('down', 'ri-thumb-down-line', '差评：降低这条回复用到的提示词块权重'));
+                    }
                     if (role === 'other' && type === 'text' && enableSegmentation) {
                         // 分段入口：手动拆 / 合，或让 AI 重分这一条（只在开了消息分段时出现）
                         const segBtn = document.createElement('div');
@@ -15264,6 +15304,61 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             if (!thread) return null;
             const index = thread.messages.findIndex(msg => String(msg.id || msg.timestamp) === id);
             return index >= 0 ? { thread, index, message: thread.messages[index] } : null;
+        }
+
+        /* ====== 对话优化 Beta：单条消息点赞 / 差评 → 提示词块微权重 ====== */
+        // 好评让「这条回复用到的可选提示词块」之后更容易被选中，差评则略微降低；
+        // 核心块（姓名 / 身份 / 性格等）恒定下发，不参与这套权重。
+        function getPromptOptimizerPrompt(friendId) {
+            let prompt = friendsData[friendId]?.systemPrompt || '';
+            try {
+                if (!String(prompt).trim() && window.CharacterPacks?.getPrompt) {
+                    prompt = CharacterPacks.getPrompt(friendId) || '';
+                }
+            } catch (e) { /* 取不到就按空提示词处理 */ }
+            return prompt;
+        }
+
+        function setMessagePromptFeedback(targetFriendId, msg, sentiment) {
+            if (!msg || !targetFriendId || !window.PromptOptimizer) return null;
+            const prev = msg.feedback === 'up' ? 1 : msg.feedback === 'down' ? -1 : 0;
+            const nextSentiment = msg.feedback === sentiment ? null : sentiment;
+            const next = nextSentiment === 'up' ? 1 : nextSentiment === 'down' ? -1 : 0;
+
+            let keys = Array.isArray(msg.promptChunkKeys) ? msg.promptChunkKeys.slice() : [];
+            let titles = Array.isArray(msg.promptChunkTitles) ? msg.promptChunkTitles.slice() : [];
+            if (!keys.length) {
+                // 旧消息（或生成时未开启优化）没有记录本轮块：按「上一句用户消息 + 回复正文」反推相关块
+                let queryText = msg.content || '';
+                try {
+                    const thread = getCurrentThread();
+                    if (thread && Array.isArray(thread.messages)) {
+                        const idx = thread.messages.indexOf(msg);
+                        for (let i = idx - 1; i >= 0; i--) {
+                            const m = thread.messages[i];
+                            if (m?.role === 'mine' && m.content) { queryText = `${m.content} ${queryText}`; break; }
+                        }
+                    }
+                } catch (e) { /* 反查不到就只用回复正文 */ }
+                const inferred = window.PromptOptimizer.inferChunkKeys?.(targetFriendId, getPromptOptimizerPrompt(targetFriendId), queryText) || [];
+                if (inferred.length) {
+                    keys = inferred.map(x => x.key);
+                    titles = inferred.map(x => x.title);
+                    if (nextSentiment) {
+                        msg.promptChunkKeys = keys.slice();
+                        msg.promptChunkTitles = titles.slice();
+                    }
+                }
+            }
+            if (keys.length) {
+                window.PromptOptimizer.updateFeedback(targetFriendId, keys, prev, next);
+            }
+            if (nextSentiment) msg.feedback = nextSentiment; else delete msg.feedback;
+            try { saveThreadManager(); } catch (e) { /* 落盘失败不影响当前交互 */ }
+            if (typeof isGroupChat === 'function' && isGroupChat(currentFriendId)) {
+                try { saveGroupManager(); } catch (e) { /* 同上 */ }
+            }
+            return { next: nextSentiment, keyCount: keys.length, titles };
         }
 
         function attachOwnMessageActions(msgDiv, messageId) {
@@ -19593,9 +19688,12 @@ ${memoryText}
             if (opts.ephemeral) contextHistory = [...contextHistory, { role: 'user', content: userMessage }];
             // 对话优化 Beta：群聊同样按需下发该成员的提示词块
             let memberPrompt = member.systemPrompt || '';
+            let groupPromptOptimizeStats = null;
             if (window.PromptOptimizer?.isEnabled()) {
                 try {
-                    memberPrompt = PromptOptimizer.buildPrompt(memberPrompt, userMessage, contextHistory, memberId).text;
+                    const optimized = PromptOptimizer.buildPrompt(memberPrompt, userMessage, contextHistory, memberId);
+                    memberPrompt = optimized.text;
+                    groupPromptOptimizeStats = optimized.stats;
                 } catch (e) {
                     memberPrompt = member.systemPrompt || '';
                 }
@@ -19794,7 +19892,13 @@ ${stickerListText}
                 let firstSavedId = null;
                 aiSegments.forEach(seg => {
                     if (seg.type === 'text') {
-                        const savedSeg = addMessageToSpecificThread(groupId, sourceThreadId, 'other', seg.content, 'text', false, { friendId: memberId, groupId });
+                        const segExtra = { friendId: memberId, groupId };
+                        const optKeys = Array.isArray(groupPromptOptimizeStats?.pickedKeys) ? groupPromptOptimizeStats.pickedKeys : [];
+                        if (optKeys.length) {
+                            segExtra.promptChunkKeys = optKeys.slice();
+                            segExtra.promptChunkTitles = Array.isArray(groupPromptOptimizeStats.pickedTitles) ? groupPromptOptimizeStats.pickedTitles.slice() : [];
+                        }
+                        const savedSeg = addMessageToSpecificThread(groupId, sourceThreadId, 'other', seg.content, 'text', false, segExtra);
                         if (!firstSavedId) firstSavedId = savedSeg?.id;
                         if (shouldShowInCurrentThread() && savedSeg) {
                             appendMessageToDOM('other', seg.content, 'text', member.avatar, getGroupMemberLabel(group, memberId), false, savedSeg.id, { friendId: memberId, groupId });
@@ -31379,7 +31483,7 @@ ${stickerListText}
             if (typeof saveChatSettings === 'function') saveChatSettings();
             window.PromptOptimizer?.clearCache();
 
-            const chunks = window.PromptOptimizer?.preview(prompt) || [];
+            const chunks = window.PromptOptimizer?.preview(prompt, currentFriendId) || [];
             const opts = window.PromptOptimizer?.getOptions() || { maxChunks: 4, minLength: 600 };
             // 统一用全局 escapeHtml：这个局部 esc 漏转义单引号，
             // 而块标题来自角色提示词（可导入他人角色卡），不该少转一个字符。
@@ -31410,10 +31514,41 @@ ${stickerListText}
                             <span style="color:${c.isCore ? '#e6c78a' : '#bbb'};">
                                 ${c.isCore ? '<i class="ri-pushpin-fill" title="核心块，恒定下发"></i> ' : ''}${i + 1}. ${esc(c.title)}
                             </span>
-                            <span style="color:#888; white-space:nowrap;">${c.length} 字</span>
+                            <span style="color:#888; white-space:nowrap;">
+                                ${(!c.isCore && c.weight) ? `<span style="color:${c.weight > 0 ? '#8fd18f' : '#f0b27a'}; margin-right:6px;">${c.weight > 0 ? '👍 +' : '👎 '}${c.weight}</span>` : ''}${c.length} 字
+                            </span>
                         </div>
                     `).join('')}
                 </div>`;
+        });
+
+        resetPromptFeedbackBtn?.addEventListener('click', () => {
+            if (!currentFriendId) {
+                showToast('请先打开一个角色的聊天', 'ri-information-line');
+                return;
+            }
+            if (!window.PromptOptimizer) return;
+            window.PromptOptimizer.clearWeights(currentFriendId);
+            // 同时清掉该角色名下消息的点赞 / 差评标记，界面才不会显示「已选中」却没权重
+            let clearedFlags = 0;
+            try {
+                Object.entries(threadManager || {}).forEach(([fid, fd]) => {
+                    (fd?.threads || []).forEach(t => {
+                        (t.messages || []).forEach(m => {
+                            if (!m || !m.feedback) return;
+                            if (fid === currentFriendId || m.friendId === currentFriendId) {
+                                delete m.feedback;
+                                clearedFlags += 1;
+                            }
+                        });
+                    });
+                });
+                saveThreadManager();
+                if (typeof isGroupChat === 'function' && isGroupChat(currentFriendId)) saveGroupManager();
+            } catch (e) { /* 标记清理失败不影响权重已清空 */ }
+            showToast(clearedFlags ? `已清空该角色的反馈权重（${clearedFlags} 条消息标记一并清除）` : '已清空该角色的反馈权重', 'ri-eraser-line');
+            try { renderMessages(currentFriendId, { preserveScroll: true }); } catch (e) {}
+            if (promptChunkPreview && promptChunkPreview.innerHTML.trim()) previewPromptChunksBtn?.click();
         });
 
         /* 保存结果汇总：以前无论写没写进去，最后都无条件 showToast('设置已保存')。
@@ -33488,6 +33623,7 @@ function estimateUsageFromContext(messagesContext, aiText) {
             // 开启后把角色提示词分块，本轮只下发与当前话题相关的块 + 核心人设块，
             // 避免每轮都完整"重读"一遍长提示词，显著减少 token 消耗。
             let effectiveSystemPrompt = systemPrompt;
+            let promptOptimizeStats = null;
             if (window.PromptOptimizer?.isEnabled()) {
                 try {
                     const optimized = PromptOptimizer.buildPrompt(systemPrompt, userMessage, history, replyFriendId);
@@ -33496,12 +33632,21 @@ function estimateUsageFromContext(messagesContext, aiText) {
                         dbgLog(`[对话优化] 提示词块 ${optimized.stats.sent}/${optimized.stats.total}，字符 ${optimized.stats.fullLength} → ${optimized.stats.sentLength}（省 ${optimized.stats.saved}）`);
                     }
                     window.__lastPromptOptimizeStats = optimized.stats;
+                    promptOptimizeStats = optimized.stats;
                 } catch (e) {
                     // 分块失败时必须回退到完整提示词，绝不能让优化影响正常对话
                     console.warn('对话优化失败，已回退完整提示词:', e);
                     effectiveSystemPrompt = systemPrompt;
                 }
             }
+            // 给这条回复对应的消息挂上「本轮用到的可选提示词块」，供用户点赞 / 差评时调权重
+            const attachPromptChunkMeta = (msg) => {
+                if (!msg || !promptOptimizeStats) return;
+                const keys = Array.isArray(promptOptimizeStats.pickedKeys) ? promptOptimizeStats.pickedKeys : [];
+                if (!keys.length) return;
+                msg.promptChunkKeys = keys.slice();
+                msg.promptChunkTitles = Array.isArray(promptOptimizeStats.pickedTitles) ? promptOptimizeStats.pickedTitles.slice() : [];
+            };
 
             // ========== 世界书注入 ==========
             let worldbookBefore = "";
@@ -34123,11 +34268,13 @@ ${list}
 
                     if (aiSegments.length === 1 && aiSegments[0].type === 'text') {
                         savedAiMessage = saveReplySegment('other', aiSegments[0].content, 'text');
+                        attachPromptChunkMeta(savedAiMessage);
                         persistedSegments.push({ type: 'text', content: aiSegments[0].content, msg: savedAiMessage });
                     } else {
                         aiSegments.forEach(seg => {
                             if (seg.type === 'text') {
                                 savedAiMessage = saveReplySegment('other', seg.content, 'text');
+                                attachPromptChunkMeta(savedAiMessage);
                                 persistedSegments.push({ type: 'text', content: seg.content, msg: savedAiMessage });
                             } else {
                                 const stickerMsg = saveReplySegment('other', seg.sticker.url, 'image');
@@ -34446,12 +34593,14 @@ ${list}
                         : {};
                     if (aiSegments.length === 1 && aiSegments[0].type === 'text') {
                         savedAiMessage = saveReplySegment('other', aiSegments[0].content, 'text');
+                        attachPromptChunkMeta(savedAiMessage);
                         firstTextMessage = savedAiMessage;
                         showInChat('other', aiSegments[0].content, 'text', friend.avatar, replyDisplayName(), false, savedAiMessage?.id || Date.now().toString(), { elapsedMs, tokenUsage, ...reasoningMeta });
                     } else {
                         aiSegments.forEach(seg => {
                             if (seg.type === 'text') {
                                 savedAiMessage = saveReplySegment('other', seg.content, 'text');
+                                attachPromptChunkMeta(savedAiMessage);
                                 if (!firstTextMessage) firstTextMessage = savedAiMessage;
                                 showInChat('other', seg.content, 'text', friend.avatar, replyDisplayName(), false, savedAiMessage?.id || Date.now().toString(), firstTextMessage === savedAiMessage ? { elapsedMs, tokenUsage, ...reasoningMeta } : { elapsedMs, tokenUsage });
                             } else {
