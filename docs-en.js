@@ -450,6 +450,7 @@ window.DOCS_EN = Object.assign(window.DOCS_EN || {}, {
   "退出不丢进度。关掉或刷新后，下次进来点「继续上一局」接着打；点「重新选人」才会覆盖。右上角那两张牌会跟着一起回来，不用重新发。": "<b>Quitting keeps your progress.</b> Close it or refresh, then pick “Resume last game” next time; only “Start with new players” overwrites it. The two cards in the top-right corner come back with it — you do not get dealt again.",
   "「结束」和「退出」不是一回事。「退出」只是先离开，进度留着；「结束」是把这一局收掉、当场摊牌，之后进大厅就看不到「继续上一局」了。": "<b>“End” and “Quit” are different.</b> Quit just leaves and keeps the save; End closes the game and reveals every card, so “Resume last game” disappears from the lobby afterwards.",
   "隐私优先": "Privacy first",
+  "本应用不会存储你的 API Key 到任何服务器。你在「系统设置」中填写的 Key，以及聊天记录、角色、自定义内容等数据，都只保存在你当前浏览器的本地存储（localStorage）和本地数据库（IndexedDB）里，不会上传到任何服务器；清除浏览器站点数据会一并清除，重要内容请记得提前导出备份。": "This app never sends your API key to any server. The key you enter in <b>System settings</b>, along with chat history, characters and custom content, is stored only in your browser's local storage (localStorage) and local database (IndexedDB) on this device — nothing is uploaded to any server. Clearing the browser's site data removes it as well, so remember to export a backup of anything important.",
   "第 1 步：打开「系统设置」": "Step 1: open System settings",
   "找设置项更快": "Finding a setting faster",
   "第 2 步：填写「API 调用地址」": "Step 2: fill in the API URL",
