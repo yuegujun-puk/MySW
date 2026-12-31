@@ -1176,6 +1176,7 @@ Object.assign(window.DOCS_EN, {
 /* ---- 自由对话模式 / PPT 自定义排版 / 插件生效场景 ---- */
 Object.assign(window.DOCS_EN, {
   /* 自由对话 */
+  "MySW 的全称是 MySliverWolf——你难道没发现，这里用户默认头像、昵称、默认打开的也是银狼的聊天界面吗？小巧思这一块~ 另外，用 MySW 的代价是变成猫娘（？）": "MySW stands for <b>MySliverWolf</b> — haven't you noticed that the default user avatar, nickname and the chat that opens by default are all Silver Wolf's? A little easter egg~ Also, the price of using MySW is turning into a catgirl (?).",
   "🗨️ 自由对话模式": "🗨️ Free chat mode",
   "自由对话模式": "Free chat mode",
   "表情包": "Stickers",
