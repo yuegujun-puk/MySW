@@ -149,6 +149,7 @@ If you are reporting a bug, the browser, the provider you used, and the console 
 
 - **No commercial use or redistribution (even for free):** preset and built-in character cards, the MySW official site, the author’s personal site, the Code workspace, and the AI forum.
 - **Non-commercial use only:** the user documentation, GAL Studio visual-novel tools, privacy policy and terms of service, character card workshop, and all marketplace features (including character and plugin markets).
+- **Built-in themes are non-commercial and require attribution:** all built-in UI themes and preset color schemes (Star Rail, Zenless, Wuthering Waves, DeepSeek and the theme workshop presets) may not be used commercially; any use, display, copying, modification or sharing must credit MySW (author: 月蛊菌).
 - **Do not misuse the MySW (My SW) name** to impersonate the project, falsely claim official authorization, or defraud anyone.
 
 The remaining MySW-owned source code is MIT-licensed. See [LICENSE](LICENSE) for the full scope and conditions. Third-party rights and licenses are unchanged; see [Credits](#credits--third-party-assets).
