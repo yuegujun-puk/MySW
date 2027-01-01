@@ -3560,7 +3560,7 @@
             '<div class="cl-ovl" id="cl-proj-ovl"><div class="cl-modal">',
             '  <div class="cl-mhead"><h3><i class="ri-folders-line"></i> 项目</h3><button type="button" class="x" data-close="cl-proj-ovl">✕</button></div>',
             '  <div class="cl-mbody"><div class="cl-field"><label for="cl-workspace-mode">工作台模式</label><select id="cl-workspace-mode"><option value="projects">普通项目</option><option value="spaces">用户代码空间</option></select></div><p id="cl-mode-note" style="color:var(--cl-tx2)"></p><div id="cl-proj-list"></div><div id="cl-refs-panel"></div></div>',
-            '  <div class="cl-mfoot"><button type="button" class="cl-btn" id="cl-import-zip"><i class="ri-upload-2-line"></i> 导入 ZIP</button><button type="button" class="cl-btn" id="cl-ghpull-open"><i class="ri-github-fill"></i> GitHub 拉取</button><span class="grow"></span><button type="button" class="cl-btn primary" id="cl-newproj"><i class="ri-add-line"></i> 新建项目</button></div>',
+            '  <div class="cl-mfoot"><button type="button" class="cl-btn" id="cl-import-zip"><i class="ri-upload-2-line"></i> 导入 ZIP</button><button type="button" class="cl-btn" id="cl-ghpull-open"><i class="ri-github-fill"></i> GitHub 拉取</button><button type="button" class="cl-btn" id="cl-gitpush-open"><i class="ri-github-line"></i> 推送 GitHub</button><span class="grow"></span><button type="button" class="cl-btn primary" id="cl-newproj"><i class="ri-add-line"></i> 新建项目</button></div>',
             '</div></div>',
 
             /* —— 新建项目 —— */
@@ -3592,6 +3592,37 @@
             '    </div>',
             '  </div>',
             '  <div class="cl-mfoot"><span class="hint grow" id="cl-ghpull-info" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left"></span><button type="button" class="cl-btn" data-close="cl-ghpull-ovl">关闭</button><button type="button" class="cl-btn primary" id="cl-ghpull-go"><i class="ri-download-cloud-2-line"></i> 开始拉取</button></div>',
+            '</div></div>',
+
+            /* —— 推送到 GitHub（isomorphic-git + Web Worker）——
+               推送走真 Git 协议（info/refs?service=git-receive-pack），
+               github.com 不带 CORS 头，浏览器直连必挂：必须走 CORS 代理。
+               令牌只进内存（本弹窗 + Worker），不落任何本地存储。 */
+            '<div class="cl-ovl" id="cl-gitpush-ovl"><div class="cl-modal">',
+            '  <div class="cl-mhead"><h3><i class="ri-github-line"></i> 推送到 GitHub</h3><button type="button" class="x" data-close="cl-gitpush-ovl">✕</button></div>',
+            '  <div class="cl-mbody">',
+            '    <div class="cl-field"><label for="cl-gitpush-url">远程仓库（Git 地址）</label><input type="text" id="cl-gitpush-url" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo.git（或 owner/repo）"></div>',
+            '    <div class="cl-grid2">',
+            '      <div class="cl-field"><label for="cl-gitpush-branch">分支</label><input type="text" id="cl-gitpush-branch" spellcheck="false" autocomplete="off" placeholder="main"></div>',
+            '      <div class="cl-field"><label for="cl-gitpush-proxy">CORS 代理</label><input type="text" id="cl-gitpush-proxy" spellcheck="false" autocomplete="off" placeholder="https://cors.isomorphic-git.org"><div class="hint" id="cl-gitpush-proxy-note">推送走真正的 Git 协议，github.com 不带 CORS 头，浏览器直连必挂；必须填代理（官方公共代理 cors.isomorphic-git.org 限流且只适合轻量个人使用，正式使用建议自建，见使用文档）。留空仅当远程支持 CORS 或代理已在本地（127.0.0.1）时可行。</div></div>',
+            '    </div>',
+            '    <div class="cl-grid2">',
+            '      <div class="cl-field"><label for="cl-gitpush-name">作者名（署名）</label><input type="text" id="cl-gitpush-name" maxlength="100" spellcheck="false" autocomplete="off" placeholder="例如：月蛊菌"></div>',
+            '      <div class="cl-field"><label for="cl-gitpush-email">作者邮箱</label><input type="text" id="cl-gitpush-email" maxlength="120" spellcheck="false" autocomplete="off" placeholder="you@example.com"></div>',
+            '    </div>',
+            '    <div class="cl-field"><label for="cl-gitpush-msg">提交信息</label><input type="text" id="cl-gitpush-msg" maxlength="2000" spellcheck="false" placeholder="Update from MySW Code 工作台"></div>',
+            '    <div class="cl-field"><label for="cl-gitpush-token">访问令牌（GitHub Personal Access Token）</label>',
+            '      <div style="display:flex;gap:6px;align-items:center"><input type="password" id="cl-gitpush-token" autocomplete="off" spellcheck="false" placeholder="ghp_… / github_pat_…" style="flex:1 1 auto;min-width:0"><button type="button" class="cl-btn" id="cl-gitpush-eye" title="显示 / 隐藏" style="flex:0 0 auto">👁</button></div>',
+            '      <div class="hint" id="cl-gitpush-token-hint">令牌只在内存里（这个弹窗 + 推送 Worker），<b>不写入 localStorage / IndexedDB / 提交历史</b>；推送完成、点「停止」或关闭页面都会立刻清除。建议用细粒度 PAT：只勾「Contents: Read and write」，只授权目标仓库，用完即删。</div>',
+            '    </div>',
+            '    <div class="cl-field"><label class="cl-chk"><input type="checkbox" id="cl-gitpush-keep" checked> 推送完成后清除令牌（取消勾选可在本页继续复用，关闭页面仍会清除）</label></div>',
+            '    <div class="cl-field" id="cl-gitpush-prog" hidden>',
+            '      <div class="cl-ghpull-step" id="cl-gitpush-step">准备中…</div>',
+            '      <div class="cl-progress" style="margin-top:7px"><div id="cl-gitpush-bar"></div></div>',
+            '      <pre class="cl-ghpull-log" id="cl-gitpush-log" aria-live="polite"></pre>',
+            '    </div>',
+            '  </div>',
+            '  <div class="cl-mfoot"><span class="hint grow" id="cl-gitpush-info" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left"></span><button type="button" class="cl-btn" data-close="cl-gitpush-ovl">关闭</button><button type="button" class="cl-btn primary" id="cl-gitpush-go"><i class="ri-upload-cloud-2-line"></i> 开始推送</button></div>',
             '</div></div>',
 
             '<div class="cl-ovl" id="cl-team-ovl"><div class="cl-modal" role="dialog" aria-modal="true" aria-labelledby="cl-team-title">',
@@ -5475,6 +5506,206 @@
         setTimeout(function () { try { $('cl-ghpull-url').focus(); } catch (e) { } }, 60);
     }
 
+    /* ============================================================
+       推送到 GitHub（isomorphic-git + Web Worker）
+       - add / commit / fetch / 冲突检查 / push 全在 code-git-worker.js
+         的内存仓库里做，不占主线程，也不碰工作台的存储。
+       - 令牌只进内存：GIT_TOKEN（模块变量）+ Worker 线程内存。
+         不写 localStorage / IndexedDB / 提交历史；推送完成、停止
+         （terminate Worker）、关闭页面三条路都会立刻清除。
+       - 冲突处理：push 前先 fetch；本地提交构建在远程最新 head 之上
+         （快进）；fetch 之后远程又前进的竞态由远程拒绝，界面给出
+         「直接重推即可」的明确指引。
+       - CORS：Git 协议端点不带 CORS 头，浏览器必须经 corsProxy。
+         代理地址持久化在 localStorage（不含令牌，无敏感性）。
+    ============================================================ */
+    var GIT_TOKEN = '';          // 仅内存：当前会话的访问令牌
+    var GIT_WORKER = null;       // 当前推送 Worker（终止 = 唯一可靠的取消方式）
+    var GIT_PUSHING = false;
+    var GITPUSH_LS = 'codelab:git-push';   // 非敏感偏好：地址 / 分支 / 代理 / 作者
+    var GP_PROXY_DEFAULT = 'https://cors.isomorphic-git.org';
+
+    function gpLog(line) {
+        var log = $('cl-gitpush-log');
+        if (!log) return;
+        log.textContent += (log.textContent ? '\n' : '') + '[' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '] ' + line;
+        log.scrollTop = log.scrollHeight;
+    }
+    function gpProgress(pct, indet, text, reset) {
+        var bar = $('cl-gitpush-bar'), step = $('cl-gitpush-step');
+        if (step && text) step.textContent = text;
+        if (!bar) return;
+        var wrap = bar.parentElement;
+        if (reset) { bar.style.width = '0'; wrap.classList.remove('indet'); return; }
+        if (pct != null) { wrap.classList.remove('indet'); bar.style.width = Math.max(2, Math.min(100, pct)) + '%'; }
+        else if (indet) { wrap.classList.add('indet'); }
+    }
+
+    function parseGitRemote(raw) {
+        var s = String(raw || '').trim();
+        if (!s) return '';
+        s = s.replace(/^git@github\.com:/i, 'https://github.com/')
+             .replace(/^ssh:\/\/git@github\.com\//i, 'https://github.com/')
+             .replace(/^(?:git|http):\/\/(?:www\.)?github\.com\//i, 'https://github.com/')
+             .replace(/^https:\/\/(?:www\.)?github\.com\//i, 'https://github.com/')
+             .replace(/^github\.com\//i, 'https://github.com/');
+        s = s.replace(/[?#].*$/, '').replace(/\/+$/, '');
+        /* owner/repo 短格式 → github 地址 */
+        if (!/^https?:\/\//i.test(s)) {
+            var om = s.match(/^([\w.-]+)\/([\w.-]+?)(?:\.git)?$/);
+            if (!om) return '';
+            return 'https://github.com/' + om[1] + '/' + om[2] + '.git';
+        }
+        if (!/\.[a-z]+$/i.test(s.split('/').pop() || '')) s += '.git';
+        return s;
+    }
+
+    function wipeGitToken(silent) {
+        GIT_TOKEN = '';
+        var inp = $('cl-gitpush-token');
+        if (inp) { inp.value = ''; inp.type = 'password'; }
+        var hint = $('cl-gitpush-token-hint');
+        if (hint) hint.style.opacity = '';
+        if (!silent) toast('已清除内存中的访问令牌', 'ri-shield-keyhole-line');
+    }
+    /* 页面离开：清内存令牌 + 杀掉 Worker（连带清掉线程里的令牌副本） */
+    window.addEventListener('pagehide', function () {
+        GIT_TOKEN = '';
+        if (GIT_WORKER) { GIT_WORKER.terminate(); GIT_WORKER = null; }
+    });
+
+    function gitWorkerUrl() {
+        /* 工作台页面在 /code/ 下，Worker 在仓库根；其它部署位置按同目录兜底。
+           ?v= 防 HTTP 缓存拿到旧版 Worker（更新后老脚本还在跑陈年逻辑）。 */
+        return (/\/code\/(?:index\.html)?\??$/.test(String(location.pathname))
+            ? '../code-git-worker.js' : 'code-git-worker.js') + '?v=2';
+    }
+
+    function finishGitPush() {
+        GIT_PUSHING = false;
+        var go = $('cl-gitpush-go');
+        if (go) go.textContent = '开始推送';
+        if ($('cl-gitpush-keep') && $('cl-gitpush-keep').checked) wipeGitToken(true);
+    }
+
+    function stopGitPush() {
+        /* isomorphic-git 的 fetch/push 不支持中途 AbortSignal：
+           terminate 是唯一可靠的取消，顺带把 Worker 内存里的令牌一起清掉 */
+        if (GIT_WORKER) { GIT_WORKER.terminate(); GIT_WORKER = null; }
+        gpLog('■ 已停止（这次推送没有完成）');
+        gpProgress(null, false, '已停止', true);
+        finishGitPush();
+        toast('已停止推送', 'ri-information-line');
+    }
+
+    function onGitWorkerMsg(ev) {
+        var m = ev.data || {};
+        if (!GIT_PUSHING && m.type !== 'log') return;
+        if (m.type === 'log') { gpLog(m.text || ''); return; }
+        if (m.type === 'stage') { gpProgress(null, true, m.text || ''); return; }
+        if (m.type === 'progress') {
+            var label = m.text || m.stage || '';
+            if (m.total) gpProgress(m.loaded / m.total * 100, false, label + ' ' + m.loaded + ' / ' + m.total);
+            else gpProgress(null, true, label ? label + '…' : '');
+            return;
+        }
+        if (m.type === 'done') {
+            var r = m.result || {};
+            gpProgress(100, false, '完成');
+            gpLog('✓ 推送成功：' + String(r.commit || '').slice(0, 10) + ' → ' + (r.branch || '') + '（' + (r.files || 0) + ' 个文件）');
+            toast('已推送到 GitHub：' + (r.branch || '') + ' @ ' + String(r.commit || '').slice(0, 10), 'ri-github-line');
+            finishGitPush();
+            return;
+        }
+        if (m.type === 'error') {
+            var msg = m.message || '推送失败';
+            if (m.code === 'conflict') gpLog('⚠ ' + msg);
+            else gpLog('✗ ' + msg);
+            gpProgress(null, false, m.code === 'conflict' ? '版本冲突' : '失败');
+            toast(msg, 'ri-error-warning-line');
+            finishGitPush();
+        }
+    }
+
+    function runGitPush() {
+        if (GIT_PUSHING) { stopGitPush(); return; }
+        var url = parseGitRemote($('cl-gitpush-url').value);
+        if (!url) { toast('远程仓库地址格式不对，示例：https://github.com/owner/repo.git', 'ri-error-warning-line'); return; }
+        var branch = ($('cl-gitpush-branch').value || '').trim() || 'main';
+        var proxy = ($('cl-gitpush-proxy').value || '').trim();
+        var token = ($('cl-gitpush-token').value || '').trim();
+        if (!token && GIT_TOKEN) token = GIT_TOKEN;
+        if (!token) { toast('请先填访问令牌（GitHub PAT）', 'ri-error-warning-line'); return; }
+        GIT_TOKEN = token;  // 内存持有；绝不写入任何持久层
+        var files = allPaths().map(function (p) { return { path: p, content: getFile(p) }; });
+        if (!files.length) { toast('项目里没有文件，没什么可推的', 'ri-information-line'); return; }
+
+        /* 非敏感偏好持久化（令牌、提交信息都不存） */
+        try {
+            localStorage.setItem(GITPUSH_LS, JSON.stringify({
+                url: url, branch: branch, proxy: proxy,
+                name: ($('cl-gitpush-name').value || '').trim(),
+                email: ($('cl-gitpush-email').value || '').trim()
+            }));
+        } catch (e) { }
+
+        $('cl-gitpush-info').textContent = url + ' · ' + branch;
+        $('cl-gitpush-prog').hidden = false;
+        $('cl-gitpush-log').textContent = '';
+        gpProgress(null, false, '', true);
+        gpLog('→ 目标 ' + url + '（分支 ' + branch + '，' + files.length + ' 个文件）');
+        if (!proxy) gpLog('⚠ 未填 CORS 代理：直连 github.com 会被浏览器的跨域策略拦下；本地 / 自代理（127.0.0.1）不受影响');
+
+        GIT_PUSHING = true;
+        $('cl-gitpush-go').textContent = '停止';
+        if (!GIT_WORKER) {
+            GIT_WORKER = new Worker(gitWorkerUrl());
+            GIT_WORKER.onerror = function (e) {
+                /* Worker 自身挂了（路径不对 / 脚本异常）：终止并复位界面 */
+                if (GIT_PUSHING) {
+                    gpLog('✗ Worker 异常：' + (e && e.message ? e.message : '脚本加载失败'));
+                    gpProgress(null, false, '失败');
+                    finishGitPush();
+                }
+            };
+        }
+        GIT_WORKER.onmessage = onGitWorkerMsg;
+        GIT_WORKER.postMessage({
+            cmd: 'push',
+            payload: {
+                url: url, branch: branch, proxy: proxy, token: token,
+                author: {
+                    name: ($('cl-gitpush-name').value || '').trim(),
+                    email: ($('cl-gitpush-email').value || '').trim()
+                },
+                message: ($('cl-gitpush-msg').value || '').trim(),
+                files: files
+            }
+        });
+    }
+
+    function openGitPushDialog() {
+        var saved = {};
+        try { saved = JSON.parse(localStorage.getItem(GITPUSH_LS) || '{}') || {}; } catch (e) { saved = {}; }
+        if (saved.url) $('cl-gitpush-url').value = saved.url;
+        $('cl-gitpush-branch').value = saved.branch || 'main';
+        $('cl-gitpush-proxy').value = saved.proxy || '';
+        if (saved.name) $('cl-gitpush-name').value = saved.name;
+        if (saved.email) $('cl-gitpush-email').value = saved.email;
+        var tokenInp = $('cl-gitpush-token');
+        tokenInp.value = GIT_TOKEN;   // 可能为空；令牌只在内存里存续
+        var hint = $('cl-gitpush-token-hint');
+        hint.textContent = GIT_TOKEN
+            ? '内存里还留着上一次的令牌（未清除复用），没有重填的必要；推送完成、点「停止」或关闭页面都会立刻清除。建议用细粒度 PAT：只勾「Contents: Read and write」，只授权目标仓库。'
+            : '令牌只在内存里（这个弹窗 + 推送 Worker），不写入 localStorage / IndexedDB / 提交历史；推送完成、点「停止」或关闭页面都会立刻清除。建议用细粒度 PAT：只勾「Contents: Read and write」，只授权目标仓库，用完即删。';
+        if (SPACE_MODE || !CUR) { /* 空间模式也允许推送（空间文件就是项目文件） */ }
+        $('cl-gitpush-prog').hidden = true;
+        gpProgress(null, false, '', true);
+        openOvl('cl-gitpush-ovl');
+        setTimeout(function () { try { $('cl-gitpush-url').focus(); } catch (e) { } }, 60);
+    }
+
+
     async function handleFiles(list, intoPath) {
         var files = Array.prototype.slice.call(list || []);
         if (!files.length) return;
@@ -6825,6 +7056,13 @@
             else t.textContent = '支持 owner/repo、仓库主页链接；可带 /tree/分支名 或 ?ref=分支，不填分支用默认分支。';
         });
         $('cl-ghpull-go').addEventListener('click', runGhPull);
+        $('cl-gitpush-open').addEventListener('click', openGitPushDialog);
+        $('cl-gitpush-go').addEventListener('click', runGitPush);
+        $('cl-gitpush-eye').addEventListener('click', function () {
+            var inp = $('cl-gitpush-token');
+            inp.type = inp.type === 'password' ? 'text' : 'password';
+            this.textContent = inp.type === 'password' ? '👁' : '🙈';
+        });
         document.querySelectorAll('#cl-root [data-close]').forEach(function (b) {
             b.addEventListener('click', function () { closeOvl(b.getAttribute('data-close')); });
         });

@@ -2182,6 +2182,18 @@ eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...</code></pre>
                 <div class='fi-head'><i class='ri-question-answer-line'></i><h4>工具与安全：提问、警告、改前确认</h4></div>
                 <p>三个开关。「允许 AI 提问」让它先给几个选项确认配色、布局这类偏好，等待回答期间不会继续写文件，点停止即可取消；「未经读取的文件先警告再覆盖」防止它没看就整文件重写；「改文件前先让我确认」把这一批写入放进暂存区，右侧预览显示的是暂存效果，每个文件标出新建 / 修改 / 删除和 +/− 行数，点「看 diff」逐行核对，勾掉的不落盘，AI 会收到「这些被拒了」，不会原样重发。</p>
             </div>
+            <div class='feature-item'>
+                <div class='fi-head'><i class='ri-github-fill'></i><h4>从 GitHub 拉取仓库到工作台</h4></div>
+                <p>项目弹窗 →「<strong>GitHub 拉取</strong>」。填仓库地址（<code>owner/repo</code>、完整链接都行，可带 <code>/tree/分支名</code> 或 <code>?ref=分支</code>，不填分支用默认分支），选「以仓库名新建项目」或「拉到当前项目（放进仓库名/ 子目录）」。拉取过程有进度条和逐行日志：获取仓库信息 → 获取文件树 → 逐文件下载（4 路并发，进度按文件数推进）→ 完成，中途点「停止」会保留已下载的文件。</p>
+                <p>走的是 GitHub 公开 API + <code>raw.githubusercontent.com</code>（后者浏览器可以直连），所以<strong>只支持公开仓库</strong>，也不需要填任何令牌。普通模式遵守工作台上限（最多 220 个文件、单文件 900KB，完全模式解除），超限的文件会跳过并在日志里说明；图片、字体等二进制以 Data URL 收进项目。拉下来的文件和手动导入 ZIP 一样：左侧文件树展示，点文件直接进编辑器。</p>
+            </div>
+            <div class='feature-item'>
+                <div class='fi-head'><i class='ri-github-line'></i><h4>推送到 GitHub（isomorphic-git）</h4></div>
+                <p>项目弹窗 →「<strong>推送 GitHub</strong>」。填远程仓库地址、分支、提交信息和<strong>访问令牌（PAT）</strong>，点「开始推送」：工作台把当前项目的全部文件放进一个独立的 Web Worker，用 isomorphic-git 在内存里完成 写入 → add → fetch 远程 → 检出远程最新 → 提交（父提交 = 远程 head）→ 冲突检查 → push，全程不占主线程，进度条和日志实时回显。作者名、邮箱就是这次提交的署名。</p>
+                <p><strong>令牌安全：</strong>令牌只存在内存里（弹窗 + Worker），不写入 localStorage / IndexedDB / 提交历史；推送完成、点「停止」或关闭页面都会立刻清除（默认勾选「推送完成后清除令牌」，取消勾选可在本页复用）。建议用细粒度 PAT：只勾「Contents: Read and write」，只授权目标仓库，用完即删。</p>
+                <p><strong>版本冲突怎么处理：</strong>每次推送都先 fetch 远程，本地提交直接构建在远程最新 head 之上，所以正常情况都是快进。如果远程在 fetch 之后又收到了新提交（推送竞态），远程会拒绝并明确提示「直接再点一次开始推送」——不用改任何东西，重试一次就会基于最新远程重做提交。远程有、项目里没有的文件会被删除（项目是唯一事实来源），日志里会提前说明要删几个。</p>
+                <p><strong>CORS 代理：</strong>推送走的是真正的 Git 协议（<code>info/refs?service=git-receive-pack</code>），github.com 不带跨域头，浏览器直连必挂，所以必须填一个 <strong>CORS 代理</strong>。官方公共代理 <code>https://cors.isomorphic-git.org</code> 开箱即用，但限流、只适合轻量个人使用；正式使用建议自建——isomorphic-git 官方提供 <code>cors-proxy</code>（Node，Docker 一行起），或用 Cloudflare Worker 转发 <code>github.com</code> 的 Git 端点并补 <code>Access-Control-Allow-Origin</code> 头，把自建地址填进「CORS 代理」即可。拉取那项（上面的「GitHub 拉取」）不走代理，不需要任何配置。</p>
+            </div>
         </div>
 
         <div class='feature-grid'>
