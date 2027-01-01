@@ -9781,9 +9781,10 @@
             toast('没有可用的语音合成（TTS 未配置，浏览器也不支持播报），回复只能看文字', 'ri-volume-mute-line');
             return Promise.resolve();
         }
+        var speaker = call, voiceTurn = call.turnId;
         setState('speaking', '正在合成语音…');
         return window.TTSEngine.render(clean, ttsOverrides()).then(function (res) {
-            if (!call || call.closed) return;
+            if (call !== speaker || call.closed || call.suspended || call.turnId !== voiceTurn || call.state !== 'speaking') return;
             setState('speaking', res.usedInstructions === false && activeProfile()
                 ? '对方正在说…（该端点不支持音色提示词，已退回 voice + 语速）'
                 : '');
@@ -9793,6 +9794,7 @@
             return playBlobInterruptible(res.blob, res.speed || 1);
         }).catch(function (error) {
             var detail = String((error && error.message) || error).split('\n')[0].slice(0, 140);
+            if (call !== speaker || call.closed || call.suspended || call.turnId !== voiceTurn || call.state !== 'speaking') return;
             toast('语音合成失败：' + detail, 'ri-volume-mute-line');
             console.warn('[语音通话] TTS 失败:', (error && error.details) || error);
             // 站内 TTS 失败：浏览器能读就用原生播报顶上，通话不至于变成哑剧
@@ -9800,10 +9802,9 @@
                 setState('speaking', '站内合成失败，改用浏览器自带语音…');
                 call.speakStartedAt = Date.now();
                 call.echoFloor = 0;
-                return speakByBrowser(clean, 1, ttsOverrides().pitch).then(resumeListening);
+                return speakByBrowser(clean, 1, ttsOverrides().pitch);
             }
-            // 合成失败不能把通话卡死：继续听下一句，用户还能接着说
-            resumeListening();
+            // 由当前轮次的外层回调统一恢复聆听，避免重复开麦。
         });
     }
 
@@ -9817,7 +9818,16 @@
         // 屏蔽它会让自动聆听卡死（下一句再也收不进来）。
         if (call.recorder || call.state === 'listening') return;
         setState('idle');
-        if (settings.autoListen) setTimeout(beginRecording, 320);
+        scheduleTurnListen(320);
+    }
+
+    function scheduleTurnListen(delay) {
+        var owner = call, turn = owner.turnId;
+        clearTimeout(owner.turnListenTimer);
+        if (!settings.autoListen) return;
+        owner.turnListenTimer = setTimeout(function () {
+            if (call === owner && !owner.closed && !owner.suspended && owner.turnId === turn && owner.state === 'idle' && !owner.recorder && settings.autoListen) beginRecording();
+        }, delay);
     }
 
     /** 通话内容写回：学习辅导场景写进辅导对话流（appendCallMessage），
@@ -9832,23 +9842,27 @@
 
     function runTurn(text) {
         if (!call || call.closed) return;
+        text = String(text || '').trim();
+        if (!text) return resumeListening();
+        var owner = call, turn = owner.turnId = (owner.turnId || 0) + 1;
+        function current() { return call === owner && !owner.closed && !owner.suspended && owner.turnId === turn; }
         logLine('mine', text);
         writeBack('mine', text);
         setState('thinking', '');
         var imageUrl = (call.videoOn || call.screenOn) ? captureFrame() : '';
         askAI(text, imageUrl).then(function (reply) {
-            if (!call || call.closed) return;
+            if (!current() || owner.state !== 'thinking') return;
             if (!deliverReply(reply)) {
                 throw new Error('模型没有返回内容（可能是推理模型把额度花在思考上了）');
             }
-            return speak(String(deliverReply.lastBody || '')).then(resumeListening);
+            return speak(String(deliverReply.lastBody || '')).then(function () { if (current() && (owner.state === 'speaking' || owner.state === 'thinking')) resumeListening(); });
         }).catch(function (error) {
-            if (!call || call.closed) return;
+            if (!current() || (owner.state !== 'thinking' && owner.state !== 'speaking')) return;
             var msg = String((error && error.message) || error).split('\n')[0].slice(0, 160);
             toast('通话出错：' + msg, 'ri-error-warning-line');
             console.warn('[语音通话] 回合失败:', error);
             setState('idle');
-            if (settings.autoListen) setTimeout(beginRecording, 1500);
+            scheduleTurnListen(1500);
         });
     }
 

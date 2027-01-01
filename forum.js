@@ -354,12 +354,26 @@
   }
   function recommendScore(p) {
     const base = num(p.likes) + commentCount(p) * 2 + viewCount(p) * 0.06 + shareCount(p) * 0.1;
-    const hours = (Date.now() - num(p.time)) / 3600000;
-    const freshness = hours < 72 ? (72 - hours) * 0.8 : 0;
-    const followBonus = db.follows.includes(p.authorId) ? 6 : 0;
-    return base + freshness + followBonus + tagPreferenceBonus(p) + idJitter(p.id);
+    const hours = Math.max(0, (Date.now() - num(p.time)) / 3600000);
+    const freshness = 22 / (1 + hours / 24);
+    const heat = 5 * Math.log1p(Math.max(0, base)) / (1 + hours / 168);
+    const seen = db.feedSeen[p.id] === new Date().toISOString().slice(0, 10);
+    return heat + freshness + (db.follows.includes(p.authorId) ? 6 : 0) + tagPreferenceBonus(p) + idJitter(p.id) - (seen ? 8 : 0);
   }
-  const sortRecommend = list => withPinned(list, (a, b) => recommendScore(b) - recommendScore(a) || num(b.time) - num(a.time));
+  function sortRecommend(list) {
+    const scores = new Map(list.map(p => [p, recommendScore(p)]));
+    const ranked = withPinned(list, (a,b) => scores.get(b) - scores.get(a) || num(b.time) - num(a.time));
+    // 只在分数接近的候选中打散作者，不改变置顶区，也不隐藏任何帖子。
+    for (let i = 1; i < ranked.length; i++) {
+      const p = ranked[i];
+      if (p.pinned || !p.authorId || p.authorId !== ranked[i-1].authorId) continue;
+      for (let j = i+1; j < Math.min(i+9,ranked.length); j++) {
+        if (scores.get(p) - scores.get(ranked[j]) > 8) break;
+        if (ranked[j].authorId !== p.authorId) { ranked.splice(i,0,ranked.splice(j,1)[0]); break; }
+      }
+    }
+    return ranked;
+  }
 
   const SORTS = { new: sortNew, post: sortPost, hot: sortHot, views: sortViews, likes: sortLikes };
 
@@ -389,8 +403,8 @@
   function addView(p) {
     if (!p) return;
     p.views = num(p.views) + 1;
-    // 主动打开详情页也记为只看信号，互动信号持续累积后会将偏好校正回来。
-    recordTagFeedback(p, 'passive');
+    // 点进详情是主动阅读，不再额外扣一次标签偏好。
+    db.feedSeen[p.id] = new Date().toISOString().slice(0, 10);
     save();
   }
 
@@ -407,11 +421,12 @@
           if (timers.has(card)) return;
           const timer = setTimeout(() => {
             timers.delete(card);
+            if (document.hidden || !card.isConnected || observer !== feedImpressionObserver) return;
             const id = card.dataset.openPost;
             const post = db.posts.find(item => item.id === id);
             if (!post || db.feedSeen[id] === today) return;
             db.feedSeen[id] = today;
-            recordTagFeedback(post, 'passive');
+            recordTagFeedback(post, 'passive', 0.25);
             const seenIds = Object.keys(db.feedSeen);
             if (seenIds.length > 1200) seenIds.slice(0, seenIds.length - 1000).forEach(key => delete db.feedSeen[key]);
             save();
