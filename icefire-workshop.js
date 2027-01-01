@@ -741,6 +741,12 @@
         if (name === 'export') return exportJs();
         if (name === 'import') return panel.querySelector('#fifw-file').click();
         if (name === 'art-clear') return clearArt();
+        if (name === 'batch-mode') { ui.subtract = !ui.subtract; renderBatchBar(); return; }
+        if (name === 'batch-invert') {
+            const next = new Set();
+            panel.querySelectorAll('#fifw-grid i').forEach(el => { const k = el.dataset.x + ',' + el.dataset.y; if (!ui.batch.has(k)) next.add(k); });
+            ui.batch = next; renderGrid(); renderBatchBar(); return;
+        }
         if (name === 'batch-fill') return batchFill(false);
         if (name === 'batch-erase') return batchFill(true);
         if (name === 'batch-clear') { ui.batch.clear(); renderAll(); return; }
@@ -823,17 +829,26 @@
         if (e.button !== 0 && e.button !== 2) return;
         const cell = cellFromEvent(e);
         if (!cell) return;
+        if (ui.painting) return;
         ui.painting = true;
-        panel.querySelector('#fifw-grid').setPointerCapture?.(e.pointerId);
+        const grid = panel.querySelector('#fifw-grid');
+        grid.setPointerCapture?.(e.pointerId);
         /* 批量选：按下的第一格决定这次拖动是「加入」还是「剔除」——
            点到已选的格子从它开始往回涂是取消，点空格子开始往外涂是加入；
            右键无论如何都是剔除。 */
         if (ui.tool === 'batch') {
-            const key = cell.x + ',' + cell.y;
-            ui.batchPaint = (e.button === 2 || ui.batch.has(key)) ? 'del' : 'add';
+            e.preventDefault();
+            const base = new Set(ui.batch);
+            ui.batchPaint = { cell, base, id:e.pointerId, remove:e.button === 2 || e.altKey, add:e.shiftKey || e.ctrlKey || e.metaKey };
+            const upB = ev => {
+                if (ev.pointerId !== e.pointerId) return;
+                if (ev.type === 'pointercancel') ui.batch = base;
+                ui.painting = false; ui.batchPaint = null;
+                for (const type of ['pointerup','pointercancel','lostpointercapture']) grid.removeEventListener(type, upB);
+                renderGrid(); renderBatchBar();
+            };
+            for (const type of ['pointerup','pointercancel','lostpointercapture']) grid.addEventListener(type, upB);
             batchPaint(cell);
-            const upB = () => { ui.painting = false; ui.batchPaint = null; window.removeEventListener('pointerup', upB); };
-            window.addEventListener('pointerup', upB);
             return;
         }
         applyTool(cell, e.button === 2);
@@ -845,15 +860,27 @@
         if (!ui.painting) return;
         const cell = cellFromEvent(e);
         if (!cell) return;
-        if (ui.tool === 'batch') { batchPaint(cell); return; }
+        if (ui.tool === 'batch') { if (ui.batchPaint?.id === e.pointerId) batchPaint(cell); return; }
         applyTool(cell, e.buttons === 2);
     }
 
     function batchPaint(cell) {
-        const key = cell.x + ',' + cell.y;
-        if (ui.batchPaint === 'del') ui.batch.delete(key); else ui.batch.add(key);
-        paintCell(cell.x, cell.y);
-        renderBatchBar();
+        const drag = ui.batchPaint;
+        if (!drag || (drag.x === cell.x && drag.y === cell.y)) return;
+        drag.x = cell.x; drag.y = cell.y;
+        const a = drag.cell, next = new Set(drag.base);
+        const single = a.x === cell.x && a.y === cell.y;
+        const remove = drag.remove || (!drag.add && (single ? next.has(a.x + ',' + a.y) : ui.subtract));
+        for (let y = Math.min(a.y, cell.y); y <= Math.max(a.y, cell.y); y++) {
+            for (let x = Math.min(a.x, cell.x); x <= Math.max(a.x, cell.x); x++) {
+                const key = x + ',' + y;
+                if (remove) next.delete(key); else next.add(key);
+            }
+        }
+        ui.batch = next;
+        panel.querySelectorAll('#fifw-grid i').forEach(el => el.classList.toggle('bsel', next.has(el.dataset.x + ',' + el.dataset.y)));
+        const label = panel.querySelector('.fifw-batch-n');
+        if (label) label.textContent = (1 + Math.abs(cell.x-a.x)) + ' × ' + (1 + Math.abs(cell.y-a.y)) + ' · 共 ' + next.size + ' 格';
     }
 
     function applyTool(cell, erase) {
@@ -878,11 +905,12 @@
         const bar = panel.querySelector('#fifw-batchbar');
         if (!bar) return;
         const n = ui.batch.size;
-        bar.hidden = n === 0;
-        if (!n) { bar.innerHTML = ''; return; }
+        bar.hidden = !n && ui.tool !== 'batch';
+        if (bar.hidden) { bar.innerHTML = ''; return; }
         const fillName = (ui.tool !== 'select' && ui.tool !== 'batch') ? toolName(ui.tool) : '墙';
         bar.innerHTML =
-            '<span class="fifw-batch-n">已选 ' + n + ' 格（换到别的工具后仍可回来铺）</span>' +
+            '<span class="fifw-batch-n">已选 ' + n + ' 格</span>' +
+            (ui.tool === 'batch' ? '<button type="button" data-act="batch-mode">' + (ui.subtract ? '− 减选 ▾' : '＋ 加选 ▾') + '</button><button type="button" data-act="batch-invert">反选</button>' : '') +
             '<button type="button" data-act="batch-fill">铺「' + esc(fillName) + '」</button>' +
             '<button type="button" data-act="batch-erase">改为空气</button>' +
             '<label class="fifw-batch-color">改颜色 <input type="color" id="fifw-batch-color" value="' + esc(ui.batchColor || '#3d3325') + '"></label>' +

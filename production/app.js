@@ -129,8 +129,19 @@
     var msgsEl = $('p-msgs');
     var inputEl = $('p-input');
 
+    var historyKey = DRAFT_KEY + ':threads', book = readJSON(historyKey, null);
+    if (!book || !Array.isArray(book.rows)) {
+        var oldDraft = readJSON(DRAFT_KEY, null);
+        book = { active: 'first', rows: oldDraft ? [Object.assign({}, oldDraft, { id: 'first' })] : [] };
+    }
+    function persistBook(next) {
+        if (!writeJSON(historyKey, next)) { toast('本机存储不足，未保存。请先导出或清理旧对话。', 'err'); return false; }
+        book = next;
+        try { localStorage.removeItem(DRAFT_KEY); } catch (_) {}
+        return true;
+    }
     function saveDraftNow() {
-        if (!S.settings.autosave) return;
+        if (!S.settings.autosave) return false;
         var slim = {
             mode: S.mode,
             card: S.card,
@@ -139,16 +150,74 @@
             settings: S.settings,
             savedId: S.savedId,
             at: Date.now(),
-            messages: S.messages.filter(function (m) { return m.kind !== 'status'; }).slice(-24).map(function (m) {
-                return { role: m.role, text: String(m.text || '').slice(0, 6000), at: m.at };
+            id: book.active, input: inputEl.value, siteNotes: S.siteNotes,
+            messages: S.messages.filter(function (m) { return m.kind !== 'status'; }).map(function (m) {
+                return { role: m.role, kind: m.kind, text: String(m.text || ''), at: m.at };
             })
         };
-        writeJSON(DRAFT_KEY, slim);
+        var rows = book.rows.filter(function (r) { return r.id !== book.active; });
+        if (slim.card || slim.messages.length || slim.input.trim() || slim.research.length || Object.keys(slim.form).some(function (k) { return !!slim.form[k]; })) rows.unshift(slim);
+        return persistBook({ active: book.active, rows: rows, settings: S.settings, mode: S.mode });
     }
-    var saveDraft = debounce(saveDraftNow, 500);
+    var draftTimer;
+    function saveDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(saveDraftNow, 500); }
+    function newThreadId() { return Date.now().toString(36) + Math.random().toString(36).slice(2); }
+    function switchThread(id, discard) {
+        if (S.busy) { toast('请先停止生成再切换对话', 'err'); return false; }
+        clearTimeout(draftTimer);
+        if (!discard && S.settings.autosave && !saveDraftNow()) return false;
+        if (!discard && !S.settings.autosave && !window.confirm('自动保存已关闭，切换后未保存的改动会丢失。继续？')) return false;
+        var next = { active: id || newThreadId(), rows: book.rows.filter(function (r) { return !discard || r.id !== book.active; }), settings: S.settings, mode: S.mode };
+        if (!persistBook(next)) return false;
+        Object.assign(S, { card:null, messages:[], research:[], form:{}, siteNotes:[], liveRaw:'', savedId:'', lastRaw:'', lastSearchUsed:'', lastAt:0, view:'card' });
+        inputEl.value = '';
+        loadDraft(); renderAll(); autoGrow(); scrollBottom(); updateSaveButtons();
+        if (window.innerWidth <= 900) setMobileView('chat');
+        return true;
+    }
+    function bindHistory() {
+        var btn = document.createElement('button');
+        btn.type = 'button'; btn.id = 'p-history-btn'; btn.className = 'prod-mini'; btn.title = '历史对话'; btn.setAttribute('aria-label', btn.title);
+        btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v6l3 2"/></svg>';
+        $('p-reset-btn').before(btn);
+        var modal = document.createElement('div'); modal.id = 'p-history'; modal.className = 'povl'; modal.setAttribute('role','dialog'); modal.setAttribute('aria-label','历史对话'); modal.setAttribute('aria-modal','true');
+        modal.innerHTML = '<section style="width:min(460px,92vw);max-height:80vh;display:flex;flex-direction:column;background:var(--prod-panel,#20232b);color:var(--prod-tx);border:1px solid var(--prod-line);border-radius:16px;overflow:hidden"><div class="pmhead"><h3>历史对话</h3><button type="button" class="x" data-close="p-history" aria-label="关闭">✕</button></div><div id="p-history-list" style="overflow:auto;padding:8px 14px;overscroll-behavior:contain"></div><div class="pmfoot"><button type="button" class="pbtn primary" id="p-history-new">＋ 新建对话</button></div></section>';
+        document.body.appendChild(modal);
+        function renderHistory() {
+            var list = $('p-history-list'); list.replaceChildren();
+            if (!book.rows.length) list.textContent = '暂无历史对话。开始创作后会自动保存在本机。';
+            book.rows.forEach(function (r) {
+                var row = document.createElement('div'), pick = document.createElement('button'), del = document.createElement('button');
+                row.style.cssText = 'display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--prod-line);padding:6px 0';
+                var msgs = r.messages || [], first = msgs.find(function (m) { return m.role === 'user'; });
+                var title = (r.card && r.card.name) || (r.form && r.form.character) || (first && first.text) || r.input || '未命名草稿';
+                pick.type = del.type = 'button'; pick.style.cssText = 'min-width:0;flex:1;text-align:left;padding:10px;border:0;background:transparent;color:inherit;cursor:pointer;font:inherit';
+                var label = document.createElement('strong'), detail = document.createElement('small');
+                label.style.cssText = 'display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px';
+                label.textContent = (r.id === book.active ? '● 当前 · ' : '') + title;
+                detail.style.cssText = 'display:block;margin-top:5px;opacity:.7;font-size:11px'; detail.textContent = msgs.length + ' 条消息 · ' + new Date(r.at || Date.now()).toLocaleString();
+                pick.append(label, detail); del.className = 'pbtn danger'; del.textContent = '删除';
+                pick.onclick = function () { if (r.id === book.active || switchThread(r.id)) closeOverlay('p-history'); };
+                del.onclick = function () {
+                    if (S.busy || !window.confirm('删除这条对话及其卡片草稿？已保存到主站的角色不受影响。')) return;
+                    if (r.id === book.active) { if (!switchThread(null, true)) return; }
+                    else if (!persistBook(Object.assign({}, book, { rows: book.rows.filter(function (x) { return x.id !== r.id; }) }))) return;
+                    renderHistory();
+                };
+                row.append(pick, del); list.appendChild(row);
+            });
+        }
+        btn.onclick = function () { if (S.busy) return toast('请先停止生成', 'err'); if (S.settings.autosave) saveDraftNow(); renderHistory(); openOverlay('p-history'); };
+        $('p-history-new').onclick = function () { if (switchThread()) closeOverlay('p-history'); };
+        inputEl.addEventListener('input', saveDraft);
+        window.addEventListener('pagehide', function () { clearTimeout(draftTimer); saveDraftNow(); });
+    }
 
     function loadDraft() {
-        var d = readJSON(DRAFT_KEY, null);
+        var d = book.rows.find(function (r) { return r.id === book.active; }) || { mode: book.mode };
+        d = Object.assign({}, d, { settings: book.settings || d.settings });
+        inputEl.value = d.input || '';
+        S.siteNotes = Array.isArray(d.siteNotes) ? d.siteNotes : [];
         if (!d || typeof d !== 'object') return false;
         if (d.mode === 'oc' || d.mode === 'ip') S.mode = d.mode;
         if (d.card && typeof d.card === 'object') S.card = d.card;
@@ -162,7 +231,7 @@
         }
         S.savedId = d.savedId || '';
         S.messages = Array.isArray(d.messages) ? d.messages.map(function (m) {
-            return { role: m.role === 'assistant' ? 'assistant' : 'user', text: String(m.text || ''), at: m.at || Date.now() };
+            return { role: m.role === 'assistant' ? 'assistant' : 'user', kind: m.kind, text: String(m.text || ''), at: m.at || Date.now() };
         }) : [];
         return !!S.card || S.messages.length > 0;
     }
@@ -1830,32 +1899,14 @@
     function clearDraft() {
         if (S.busy) { toast('先停止正在写的那一轮', 'err'); return; }
         if (!window.confirm('清空当前草稿？对话、卡片和查证资料都会删掉，已保存到本站的角色不受影响。')) return;
-        S.card = null;
-        S.messages = [];
-        S.research = [];
-        S.siteNotes = [];
-        S.form = {};
-        S.savedId = '';
-        S.lastRaw = '';
-        S.lastSearchUsed = '';
-        try { localStorage.removeItem(DRAFT_KEY); } catch (e) { }
-        renderAll();
+        if (!switchThread(null, true)) return;
         closeOverlay('p-cfg-ovl');
         toast('已清空', 'ok');
     }
 
     function resetCard() {
         if (S.busy) { toast('先停止正在写的那一轮', 'err'); return; }
-        if (S.card && !window.confirm('新建一张卡？当前草稿会被清掉（已保存到本站的角色不受影响）。')) return;
-        S.card = null;
-        S.messages = [];
-        S.research = [];
-        S.siteNotes = [];
-        S.savedId = '';
-        S.lastRaw = '';
-        saveDraftNow();
-        renderAll();
-        scrollBottom();
+        switchThread();
     }
 
     /* ============================================================
@@ -2383,6 +2434,7 @@
             if (!q) { toast('先写点角色信息再查', 'err'); return; }
             runSearch(q, false);
         });
+        bindHistory();
         var rn = $('p-reset-btn');
         if (rn) rn.addEventListener('click', resetCard);
 

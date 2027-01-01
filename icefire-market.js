@@ -11,7 +11,60 @@
 
     var STORE_KEY = 'icefireWorkshop';
     var MAX_LEVELS = 24;
-    var HERO_ID = 'cat-ears';
+    var HERO_ID = 'moon-bell';
+    // 同一幅原创插画切成工坊可编辑的自绘墙格，底部留一条通路。
+    function moonBell() {
+        const cv = document.createElement('canvas'); cv.width = 640; cv.height = 352;
+        const g = cv.getContext('2d'), ink = '#281e49', skin = '#ffdecf', hair = '#b5afff', rose = '#ff819c', gold = '#ffd481';
+        const path = (d, fill, stroke = ink, width = 4) => {
+            const p = new Path2D(d); if (fill) { g.fillStyle = fill; g.fill(p); }
+            if (stroke) { g.strokeStyle = stroke; g.lineWidth = width; g.stroke(p); }
+        };
+        const dot = (x,y,r,c) => { g.fillStyle=c; g.beginPath(); g.arc(x,y,r,0,Math.PI*2); g.fill(); };
+        const mirror = fn => { for (const side of [1,-1]) { g.save(); g.translate(320,0); g.scale(side,1); fn(side); g.restore(); } };
+        g.lineJoin='round'; g.lineCap='round';
+        const sky=g.createLinearGradient(0,0,0,352); sky.addColorStop(0,'#131434'); sky.addColorStop(1,'#704682'); g.fillStyle=sky; g.fillRect(0,0,640,352);
+        dot(320,190,180,'#ffc292'); dot(320,190,171,'#fff0c9');
+        for(let i=0;i<66;i++) dot((i*193)%640,(i*i*31)%352,i%3===0?1.8:1,'#fff6cd');
+        mirror(side=>{
+            for(const [x,y,r] of [[244,74,12],[194,202,7],[276,254,15],[224,303,5]]) {
+                g.save();g.translate(x,y+(side===1?24:0));g.scale(r,r);path('M0 -1 Q.1 -.1 .7 0 Q.1 .1 0 1 Q-.1 .1 -.7 0 Q-.1 -.1 0 -1',gold,null);g.restore();
+            }
+            path('M31 69 Q94 9 127 7 Q143 88 114 148Z',hair);
+            path('M65 74 L117 24 Q123 78 110 105Z',rose,ink,3);
+            path('M93 79 Q131 108 134 194 Q134 286 184 302 Q162 309 148 298 L172 352 H46 L62 140Z','#8174cd');
+            path('M90 229 Q102 306 139 331',null,hair,6);
+        });
+        path('M192 352 Q207 288 297 281 L297 244 H343 V281 Q433 288 448 352', '#38335f');
+        path('M284 258 L356 258 L344 305 L320 325 L296 305Z',skin);
+        path('M213 165 Q207 58 320 57 Q433 58 427 165 Q432 245 320 274 Q208 245 213 165Z',skin);
+        mirror(side=>{
+            path('M17 300 L50 279 L92 294 L52 332Z','#fff4e9');
+            path('M0 320 Q69 277 47 347 L0 333Z',rose);
+            path('M31 169 Q59 147 87 166 Q79 210 55 209 Q34 208 31 169Z','#fff9f4',null);
+            const iris = side===1?'#44d9df':'#ff9a52';
+            dot(55,183,22,ink);dot(55,186,18,iris);dot(55,180,11,ink);dot(47,176,6,'white');dot(62,192,3,'white');
+            path('M28 170 Q48 149 83 161 L95 155 L81 172 Q57 159 28 174Z',ink,ink,2);
+            path('M34 144 Q52 136 71 144',null,'#8c5065',3);
+            for(let x=64;x<85;x+=7)path(`M${x} 217 l4 -7`,null,rose,3);
+            path('M11 315 L39 292',null,gold,2);
+        });
+        path('M299 227 Q311 238 320 225 Q329 238 341 227',null,ink,3);
+        path('M196 178 Q181 57 290 44 Q337 27 389 55 Q463 81 444 211 L411 269 Q421 188 389 121 Q390 140 403 151 Q344 132 323 88 Q322 130 284 148 L291 118 Q267 144 236 153 L248 129 Q216 172 225 262 Q190 218 196 178Z',hair);
+        path('M221 124 Q244 74 297 65 M340 60 Q380 62 401 89',null,'#e7dcff',8);
+        path('M318 41 Q290 5 338 12 Q356 19 338 28',null,hair,5);
+        path('M418 125 l-19 -19 q-8 17 1 33 l18 -8 21 15 q10 -12 4 -31Z',rose);dot(419,128,7,gold);
+        dot(320,325,17,ink); dot(320,325,14,gold); dot(315,319,4,'white'); dot(320,330,4,ink);
+        const tile=document.createElement('canvas');tile.width=tile.height=16;
+        const t=tile.getContext('2d'), props={}, map=[];
+        for(let y=0;y<22;y++) { map.push('#'.repeat(40)); for(let x=0;x<40;x++) {
+            t.drawImage(cv,x*16,y*16,16,16,0,0,16,16);
+            props[x+','+y]={hit:'none',art:tile.toDataURL('image/png')};
+        }}
+        map.push('.PQ' + '.'.repeat(34) + 'DE.', '#'.repeat(40));
+        return {id:HERO_ID,name:'月铃 · 星夜猫娘',tag:'观赏',tip:'月光下的异瞳猫娘，耳边系着蔷薇结。画面由 880 格无碰撞自绘墙拼成，可导入工坊逐格修改。沿底部向右走即可抵达双门。',map,props,portrait:cv};
+    }
+    MARKET.unshift(moonBell());
 
     var PAL = {
         bg: '#0f1116',
@@ -79,6 +132,7 @@
         ctx.fillStyle = PAL.bg;
         ctx.fillRect(0, 0, w, h);
 
+        if (lv.portrait) ctx.drawImage(lv.portrait,0,0,w,(rows-2)*cell);
         // 底格
         ctx.strokeStyle = PAL.grid;
         ctx.lineWidth = 1;
@@ -91,6 +145,7 @@
 
         var inset = Math.max(0.6, cell * 0.05);
         for (var y = 0; y < rows; y++) {
+            if (lv.portrait && y < rows-2) continue;
             var row = lv.map[y];
             for (var x = 0; x < cols; x++) {
                 var ch = row[x];
@@ -237,7 +292,7 @@
             name: String(lv.name || '市场关卡').slice(0, 24),
             tip: String(lv.tip || '').slice(0, 160),
             map: lv.map.slice(),
-            props: {},
+            props: lv.props || {},
             updatedAt: Date.now()
         });
         if (!writeStore(store)) return 'error';
