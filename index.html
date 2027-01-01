@@ -770,13 +770,66 @@
                             上面的「自定义请求头」优先级更高，写同名头会覆盖这里的值。
                         </p>
                     </div>
+                    <!-- 折叠板：站点一多（几十个）全展开要往下滑很久。
+                         默认收起，标题上直接显示站点数与当前站点，
+                         不展开也能确认轮询顺序里谁在值班；展开状态记在本机。 -->
                     <div class="form-group ep-block" style="border-top: 1px dashed #444; padding-top: 15px;">
-                        <label>站点列表与请求顺序</label>
-                        <p style="font-size: 0.8em; color: #888; margin-bottom: 8px;">
-                            开启轮流请求后，按此顺序从上往下尝试。可用 <i class="ri-arrow-up-s-line"></i> / <i class="ri-arrow-down-s-line"></i> 调整优先级。
-                        </p>
-                        <div id="endpoint-list" class="ep-list"></div>
-                        <p id="endpoint-list-empty" class="ep-hint" hidden>还没有站点配置，点上方「新建站点」添加一个。</p>
+                        <button type="button" class="set-fold-head fold-toggle" id="endpoint-fold-toggle"
+                                aria-expanded="false" aria-controls="endpoint-fold-body">
+                            <span class="set-fold-icon"><i class="ri-route-line"></i></span>
+                            <span class="set-fold-text">
+                                <b>站点列表与请求顺序</b>
+                                <small>开启轮流请求后，按此顺序从上往下尝试</small>
+                            </span>
+                            <span class="set-fold-sum" id="endpoint-fold-sum">0 个站点</span>
+                            <i class="ri-arrow-down-s-line set-fold-caret" aria-hidden="true"></i>
+                        </button>
+                        <div class="set-fold-body" id="endpoint-fold-body" hidden>
+                            <p style="font-size: 0.8em; color: #888; margin-bottom: 8px;">
+                                可用 <i class="ri-arrow-up-s-line"></i> / <i class="ri-arrow-down-s-line"></i> 调整优先级。
+                            </p>
+                            <div id="endpoint-list" class="ep-list"></div>
+                            <p id="endpoint-list-empty" class="ep-hint" hidden>还没有站点配置，点上方「新建站点」添加一个。</p>
+                        </div>
+                        <script>
+                        /* 站点列表折叠板：默认收起，标题上显示「N 个站点 · 当前：xxx」。
+                           站点的增删、切换都会重渲染 #endpoint-list，
+                           用 MutationObserver 盯住它，标题上的数字就能一直保持最新。 */
+                        (function () {
+                            var toggle = document.getElementById('endpoint-fold-toggle');
+                            var body = document.getElementById('endpoint-fold-body');
+                            var sum = document.getElementById('endpoint-fold-sum');
+                            var list = document.getElementById('endpoint-list');
+                            if (!toggle || !body || !list) return;
+                            var KEY = 'endpointFoldOpen';
+                            function setOpen(open) {
+                                body.hidden = !open;
+                                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                                try { localStorage.setItem(KEY, open ? '1' : '0'); } catch (e) { }
+                            }
+                            toggle.addEventListener('click', function () { setOpen(body.hidden); });
+                            function refresh() {
+                                if (!sum) return;
+                                var n = list.querySelectorAll('.ep-site').length;
+                                if (!n) { sum.textContent = '还没有站点'; return; }
+                                var name = '';
+                                var label = list.querySelector('.ep-site.is-active .ep-site-name');
+                                if (label) {
+                                    var tmp = label.cloneNode(true);
+                                    tmp.querySelectorAll('.ep-badge').forEach(function (b) { b.remove(); });
+                                    name = tmp.textContent.replace(/\s+/g, ' ').trim();
+                                }
+                                sum.textContent = n + ' 个站点' + (name ? ' · 当前：' + name : '');
+                            }
+                            if (window.MutationObserver) {
+                                new MutationObserver(refresh).observe(list, { childList: true });
+                            }
+                            refresh();
+                            var saved = null;
+                            try { saved = localStorage.getItem(KEY); } catch (e) { }
+                            setOpen(saved === '1');
+                        })();
+                        </script>
                     </div>
                     <!-- 这一格只留给「获取模型 / 选模型」这类就地反馈。
                          「测试连接」的结果改到弹窗底部按钮上方（#test-connection-result），
