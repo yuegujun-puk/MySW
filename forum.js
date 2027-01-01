@@ -361,7 +361,9 @@
     return heat + freshness + (db.follows.includes(p.authorId) ? 6 : 0) + tagPreferenceBonus(p) + idJitter(p.id) - (seen ? 8 : 0);
   }
   function sortRecommend(list) {
-    const scores = new Map(list.map(p => [p, recommendScore(p)]));
+    const prefs = discoveryPrefs();
+    list = list.filter(p => p.pinned || !prefs.hidden.includes(p.id));
+    const scores = new Map(list.map(p => [p, recommendScore(p) - (normalizeTags(p.tags).some(t => prefs.less.includes(t)) ? 18 : 0)]));
     const ranked = withPinned(list, (a,b) => scores.get(b) - scores.get(a) || num(b.time) - num(a.time));
     // 只在分数接近的候选中打散作者，不改变置顶区，也不隐藏任何帖子。
     for (let i = 1; i < ranked.length; i++) {
@@ -408,8 +410,91 @@
     save();
   }
 
+  function discoveryPrefs() {
+    const old = db.discovery || {};
+    return {hidden:Array.isArray(old.hidden)?old.hidden:[], less:Array.isArray(old.less)?old.less:[]};
+  }
+  function mountDiscovery() {
+    const host = $('#forum-content');
+    if (!host || window.currentView !== 'feed' || host.querySelector('#topic-bar')) return;
+    const prefs = discoveryPrefs(), byId = new Map(db.posts.map(p=>[String(p.id),p]));
+    const bar = document.createElement('div'); bar.id='topic-bar';
+    bar.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px';
+    function btn(parent,title,fn){
+      const b=document.createElement('button'); b.type='button'; b.className='forum-secondary'; b.textContent=title;
+      b.onclick=e=>{e.stopPropagation();fn();};parent.append(b);return b;
+    }
+    const topics=p=>normalizeTags(p.tags).length ? normalizeTags(p.tags) : [p.board || '综合'];
+    function persist(k,next) {
+      const old=db.discovery;db.discovery={...prefs,[k]:next};
+      if(!save()){db.discovery=old;return;}close();render('feed');
+    }
+    function timeline(tag) {
+      const events=[];
+      for(const p of db.posts){
+        if(!topics(p).includes(tag))continue;
+        events.push({p,who:p.authorId,time:p.time,text:p.content||p.title,kind:'发帖'});
+        for(const c of p.comments) events.push({p,who:c.authorId,time:c.time,text:c.content,kind:'回应'});
+      }
+      events.sort((a,b)=>num(a.time)-num(b.time));
+      modal('#'+tag+' · 事件链','<p class="forum-tip">同话题的公开记录按时间排列，显示最近 80 条。</p>');
+      const box=$('#modal-body');
+      for(const ev of events.slice(-80)) {
+        const el=document.createElement('div');el.className='forum-settings-section';
+        el.innerHTML=`<small>${esc(new Date(ev.time).toLocaleString())} · ${esc(author(ev.who).name)} ${ev.kind}</small><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(String(ev.text||'').slice(0,300))}</p>`;
+        btn(el,'查看原帖',()=>{
+          if (!db.posts.some(p => p.id === ev.p.id)) return toast('原帖已删除');
+          close();
+          postDetail(ev.p.id);
+        });
+        box.append(el);
+      }
+      btn(box,'返回热搜',trending);
+    }
+    function trending(){
+      const now=Date.now(), groups=new Map();
+      for(const p of db.posts){
+        for(const tag of topics(p)){
+          const g=groups.get(tag)||{recent:0,prior:0,score:0,authors:new Set()};
+          function add(time,weight,who){const h=Math.max(0,(now-num(time))/3600000);if(h>168)return;g.authors.add(who);g.score+=weight/(1+h/24);if(h<24)g.recent++;else if(h<48)g.prior++;}
+          add(p.time,2+Math.log1p(Math.max(0,num(p.likes)+num(p.shares))),p.authorId);
+          for(const c of p.comments)add(c.time,1,c.authorId);
+          if(g.score)groups.set(tag,g);
+        }
+      }
+      modal('本周热搜','<p class="forum-tip">按近七天发帖、评论、赞与分享加权，越新权重越高。箭头对比最近 24 小时与前一天的发帖和回复量。</p>');
+      const box=$('#modal-body');
+      if(!groups.size)box.append('近七天还没有公开讨论。');
+      [...groups].sort((a,b)=>b[1].score-a[1].score).slice(0,20).forEach(([tag,g],i)=>{
+        const b=btn(box,`${i+1}　#${tag}　${g.authors.size} 人参与　${g.recent>g.prior?'↑':g.recent<g.prior?'↓':'—'} ${Math.abs(g.recent-g.prior)}`,()=>timeline(tag));b.style.cssText='display:block;width:100%;text-align:left;margin:6px 0;white-space:normal';
+      });
+    }
+    function manage(){
+      modal('推荐偏好','<p class="forum-tip">只影响默认推荐。置顶帖始终可见，其他排序仍可找回原帖。点击下列项目即可恢复。</p>');
+      const box=$('#modal-body');
+      if(!prefs.less.length&&!prefs.hidden.length)box.append('没有减少推荐的标签或帖子。');
+      for(const t of prefs.less)btn(box,'恢复 #'+t,()=>persist('less',prefs.less.filter(x=>x!==t)));
+      for(const id of prefs.hidden)btn(box,'恢复 · '+(byId.get(String(id))?.title||'已删除的帖子'),()=>persist('hidden',prefs.hidden.filter(x=>x!==id)));
+    }
+    btn(bar,'本周热搜 ↗',trending);btn(bar,'推荐偏好',manage);host.prepend(bar);
+    host.querySelectorAll('.post-preview[data-open-post]').forEach(card=>{
+      const p=byId.get(card.dataset.openPost);if(!p)return;
+      const b=btn(card,'话题与推荐',()=>{
+        const why=[p.pinned?'已置顶':'',db.follows.includes(p.authorId)?'已关注作者':'',tagPreferenceBonus(p)>0?'互动过的标签':'',Date.now()-num(p.time)<86400000?'24 小时内发布':''].filter(Boolean);
+        modal('话题与推荐',`<p class="forum-tip">${filterState.sortTouched?'当前使用手动排序':why.join(' · ')||'综合热度、新鲜度与探索推荐'}</p>`);
+        const box=$('#modal-body');
+        for(const t of topics(p)){
+          const row=document.createElement('div');row.style.marginBottom='8px';box.append(row);
+          btn(row,'#'+t+' · 事件链',()=>timeline(t));
+          if(normalizeTags(p.tags).includes(t)&&!prefs.less.includes(t))btn(row,'少看此标签',()=>persist('less',[...prefs.less,t]));
+        }
+        if(!p.pinned)btn(box,'不感兴趣，移出推荐',()=>persist('hidden',[...new Set([...prefs.hidden,p.id])]));
+      }); b.style.marginTop='8px';
+    });
+  }
   let feedImpressionObserver = null;
   function observeFeedImpressions() {
+    mountDiscovery();
     if (!('IntersectionObserver' in window)) return;
     feedImpressionObserver?.disconnect();
     const today = new Date().toISOString().slice(0, 10);
@@ -1070,11 +1155,15 @@
         const pair = [a,b].sort(), key = JSON.stringify(pair);
         const edge = links.get(key) || { pair, count:0, directions:new Set(), last:0 };
         edge.count++; edge.directions.add(a);
+        const words=String(c.content || '');
+        if (/不同意|反对|不赞成|不认同|有争议|不支持/.test(words)) edge.debate=(edge.debate||0)+1;
+        else if (/一起比|比一比|挑战|竞争|不服输/.test(words)) edge.rival=(edge.rival||0)+1;
+        else if (/赞同|谢谢|信任|支持|同意|一起吧/.test(words)) edge.support=(edge.support||0)+1;
         if (num(c.time) >= edge.last) { edge.last = num(c.time); edge.title = post.title; }
         links.set(key,edge);
       }
     }
-    return [...links.values()].map(e => ({...e, label:e.directions.size < 2 ? '单向关注话题' : e.count >= 6 ? '常聊搭档' : '互相交流'})).sort((a,b)=>b.last-a.last);
+    return [...links.values()].map(e => ({...e, label:e.debate>(e.support||0)?'观点有分歧':e.rival?'友好竞争':e.support>=3 && e.directions.size===2?'相互支持':e.directions.size < 2 ? '单向关注话题' : e.count >= 6 ? '常聊搭档' : '互相交流'})).sort((a,b)=>b.last-a.last);
   }
   function lifeContext(id) {
     if (!lifeEnabled() || !db.roles[id]?.enabled) return '';
@@ -1086,8 +1175,18 @@
     const links = db.lifeNetwork === true ? lifeLinks() : [];
     modal('角色生活 · 今日', `<p class="forum-tip">按本地时间模拟，查看日程不调用 API。只有启用且活跃度大于零的论坛角色会参与自动动态。</p>
       ${roles.map(r=>`<div class="forum-settings-section"><b>${esc(r.name)}</b><p class="forum-tip">${esc(dailyLife(r.id).summary)}</p></div>`).join('') || '<p>先在「论坛角色」里选择参与者。</p>'}
-      <h3>关系网</h3>${db.lifeNetwork !== true ? '关系网未开启' : links.map(e=>`<div class="forum-settings-section"><b>${esc(author(e.pair[0]).name)} ↔ ${esc(author(e.pair[1]).name)}</b><p class="forum-tip">${e.label} · ${e.count} 次评论互动 · 最近：${esc(e.title || '无标题')}</p></div>`).join('') || '还没有角色间的公开评论。'}
+      <h3>关系网</h3><div id="life-map"></div>${db.lifeNetwork !== true ? '关系网未开启' : links.map(e=>`<div class="forum-settings-section"><b>${esc(author(e.pair[0]).name)} ↔ ${esc(author(e.pair[1]).name)}</b><p class="forum-tip">${e.label} · ${e.count} 次评论互动 · 最近：${esc(e.title || '无标题')}</p></div>`).join('') || '还没有角色间的公开评论。'}
       <div class="modal-actions"><button class="forum-secondary" id="life-back">返回设置</button></div>`);
+    if (links.length) {
+      const top=links.slice(0,24), ids=[...new Set(top.flatMap(e=>e.pair))].slice(0,12);
+      const coords=ids.map((id,i)=>{const angle=i*Math.PI*2/ids.length-Math.PI/2;return [200+143*Math.cos(angle),180+139*Math.sin(angle)];});
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 400 360');svg.style.width='100%';
+      function shape(type,attrs){const node=document.createElementNS(svg.namespaceURI,type);Object.entries(attrs).forEach(([k,v])=>node.setAttribute(k,v));svg.append(node);return node;}
+      for(const e of top){const [a,b]=e.pair.map(id=>coords[ids.indexOf(id)]);if(!a||!b)continue;
+        shape('line',{x1:a[0],y1:a[1],x2:b[0],y2:b[1],stroke:e.label==='观点有分歧'?'#e57a88':e.rival?'#dfad52':'#54b6ac','stroke-width':Math.min(6,1+Math.log2(e.count)),opacity:.7});}
+      ids.forEach((id,i)=>{const [x,y]=coords[i];shape('rect',{x:x-44,y:y-13,width:88,height:26,rx:12,fill:'#293449'});shape('text',{x,y:y+4,'text-anchor':'middle','font-size':12,fill:'#fff'}).textContent=String(author(id).name).slice(0,7);});
+      $('#life-map').append(svg);const hint=document.createElement('p');hint.className='forum-tip';hint.textContent='最近互动的最多 12 位角色 · 青色交流、红色分歧、金色竞争。线越粗互动越多。关系按评论关键词推测，不代表真实情感。';$('#life-map').append(hint);
+    }
     $('#life-back').onclick = settings;
   }
   let lifeRunning = false, lifeEpoch = 0;
@@ -1558,7 +1657,37 @@
         phone.dataset.rolePhone = '';
         document.body.append(phone);
         const body = phone.querySelector('#rp-body');
-        const apps = {日记:'📖',相册:'🌄',待办:'✅',备忘录:'📝',动态:'💬',足迹:'🌙'};
+        const apps = {日记:'📖',相册:'🌄',待办:'✅',备忘录:'📝',动态:'💬',足迹:'🌙',热搜:'🔥',关系网:'🪐',话题簿:'🏷️'};
+        // 开启手机后按需聚合本机公开帖子，不读取私信，也不调用模型。
+        function topics(personal) {
+          const groups = new Map(), now = Date.now();
+          for (const p of db.posts) {
+            const age = Math.max(0, (now-num(p.time))/3600000);
+            if (!personal && age > 168) continue;
+            if (personal && p.authorId !== id && !p.comments.some(c=>c.authorId===id)) continue;
+            const tags = normalizeTags(p.tags);
+            for (const tag of tags.length ? tags : [p.board || '综合']) {
+              const group = groups.get(tag) || {tag,score:0,items:[]};
+              group.items.push(p);
+              group.score += (1 + Math.log1p(Math.max(0,num(p.likes)+2*p.comments.length+num(p.shares)))) / (1+age/24);
+              groups.set(tag,group);
+            }
+          }
+          return [...groups.values()].sort((x,y)=>y.score-x.score).slice(0,12);
+        }
+        function topicCards(personal) {
+          const list = topics(personal);
+          const head = personal ? '参与过的公开话题 · 按发帖时间回看' : '本机近 7 天 · 综合发帖、互动和新鲜度';
+          return `<p>${head}</p>` + (list.map((g,i)=>`<details style="padding:12px 4px;border-bottom:1px solid #ffffff33"><summary style="cursor:pointer"><b style="color:#ffcf94">${String(i+1).padStart(2,'0')}</b>　#${esc(g.tag)}　<small>${g.items.length} 帖</small></summary>${g.items.sort((x,y)=>num(y.time)-num(x.time)).slice(0,15).map(p=>`<article><small>${esc(author(p.authorId).name)} · ${esc(new Date(p.time).toLocaleDateString())}</small>\n${esc(String(p.content || p.title || '').slice(0,260))}\n<small>${p.comments.length} 回复 · ${num(p.likes)} 赞</small></article>`).join('')}</details>`).join('') || '<article>暂无相关帖子。角色发帖或参与公开讨论后再来看看。</article>');
+        }
+        function contacts() {
+          if (!life || db.lifeNetwork !== true) return '<article>请在论坛设置开启角色生活和关系网，并在论坛角色中启用该角色。</article>';
+          const ties = lifeLinks().filter(e=>e.pair.includes(id));
+          return '<p>按最近互动排序 · 仅统计公开评论</p>' + (ties.map(edge=>{
+            const other = edge.pair.find(x=>x!==id);
+            return `<article><b>${esc(author(other).name)}</b> · ${esc(edge.label)}\n<small>${edge.count} 次互动 · ${esc(new Date(edge.last).toLocaleDateString())}</small>\n最近一起讨论：${esc(edge.title || '未命名帖子')}</article>`;
+          }).join('') || '<article>还没有和其他已启用角色互相评论。</article>');
+        }
         const day = new Date().toLocaleDateString();
         const life = db.lifeOn === true && db.roles[id]?.enabled ? dailyLife(id) : null;
         const own = posts.filter(p=>p.authorId===id).sort((x,y)=>num(y.time)-num(x.time));
@@ -1566,11 +1695,17 @@
         const savePhone = () => { try { localStorage.setItem(key,JSON.stringify(data)); return true; } catch (_) { alert('本机存储不足，未保存。'); return false; } };
         const eventList = () => db.posts.flatMap(p=>p.comments.filter(c=>c.authorId===id || p.authorId===id).map(c=>({time:c.time,text:`${author(c.authorId).name} · ${p.title || '帖子'}\n${c.content}`}))).sort((x,y)=>num(y.time)-num(x.time)).slice(0,30);
         let page = '';
+        const drafts = new Map();
+        body.addEventListener('input', e=>{ if (e.target.matches('textarea')) drafts.set(page,e.target.value); });
         function show(name) {
           page = name; body.scrollTop = 0;
           phone.querySelector('#rp-title').textContent = name === '桌面' ? a.name : name;
           if (name === '桌面') {
             body.innerHTML = `<div style="text-align:center;padding:18px 0"><div style="font:300 48px system-ui">${new Date().toTimeString().slice(0,5)}</div>${esc(day)}</div><article>${esc(life ? life.summary : '今天也有值得记录的小事。')}</article><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px">${Object.entries(apps).map(([k,v])=>button(k,`<div style="font-size:30px">${v}</div>${k}`)).join('')}</div>`;
+          } else if (name === '热搜' || name === '话题簿') {
+            body.innerHTML = topicCards(name === '话题簿');
+          } else if (name === '关系网') {
+            body.innerHTML = contacts();
           } else if (name === '相册') {
             const photos = [a.avatar,...own.map(p=>p.image)].filter(x=>typeof x==='string' && x && !/^javascript:/i.test(x));
             body.innerHTML = '<p>头像与公开发帖图片</p>'+([...new Set(photos)].slice(0,30).map(src=>`<img loading="lazy" style="margin-bottom:10px" alt="相册照片" src="${esc(src)}">`).join('') || '暂无图片');
@@ -1578,7 +1713,7 @@
             const task = name === '待办';
             const value = data[name] ?? (task && life ? life.goal : '');
             body.innerHTML = `<p>${task?'每行一项，保存后可勾选':'写下想记住的事'}</p><textarea rows="5" maxlength="3000"></textarea>${button('保存','保存')}${task ? value.split('\n').filter(Boolean).map(t=>`<article><label><input type="checkbox" data-task="${esc(t)}" ${(data.done||[]).includes(t)?'checked':''}> ${esc(t)}</label></article>`).join(''):''}`;
-            body.querySelector('textarea').value = value;
+            body.querySelector('textarea').value = drafts.get(name) ?? value;
           } else if (name === '日记') {
             body.innerHTML = `<p>手动生成会调用论坛模型，使用角色设定、今天的模拟日程及本人近期公开发帖，不读取私信或备忘录。</p>${button('生成','写一篇日记')}` + (data.diary||[]).map(d=>`<article><small>${esc(d.day)}</small>\n${esc(d.text)}</article>`).join('');
           } else {
@@ -1971,6 +2106,7 @@
       <div class="forum-settings-section"><b>角色生活 · 实验功能</b>
         <label class="role-row"><input type="checkbox" id="life-on" ${db.lifeOn === true ? 'checked':''}> 模拟作息、心情和每日目标</label>
         <label class="role-row"><input type="checkbox" id="life-net" ${db.lifeNetwork === true ? 'checked':''}> 从公开评论形成角色关系网</label>
+        <label class="role-row"><input type="checkbox" id="life-bridge" ${db.lifeBridge === true && localStorage.getItem('mysw:publicLife')==='1' ? 'checked':''}> 跨场景回忆：将已启用角色近 7 天本人公开发言（最多 3 条）提供给主线单聊、群聊和通话模型，不含私信。需开启角色生活。</label>
         <label class="role-row"><input type="checkbox" id="life-pub" ${db.lifePublish === true ? 'checked':''}> 自动发布生活动态和回复（会调用 API）</label>
         <label>每日生成尝试上限（1–8）<input type="number" min="1" max="8" id="life-limit" value="${Math.min(8,Math.max(1,Number(db.lifeBudget)||2))}"></label>
         <p class="forum-tip">后二项需开启角色生活。仅论坛前台运行，最多每小时一次，失败也计次。肃静时暂停；自由论坛开启时不额外发帖。限额仅管生活动态，不含其他功能。保存后生效。</p>
@@ -2003,6 +2139,7 @@
       db.rolePhone = $('#role-phone-on').checked;
       db.lifeOn = $('#life-on').checked;
       db.lifeNetwork = $('#life-net').checked;
+      db.lifeBridge = $('#life-bridge').checked;
       db.lifePublish = $('#life-pub').checked;
       db.lifeBudget = Math.min(8,Math.max(1,Math.floor(Number($('#life-limit').value)||2)));
       db.silence = $('#silence').checked;
@@ -2010,7 +2147,9 @@
       const boards = $('#f-boards').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
       db.boards = boards.length ? [...new Set(boards)] : BOARDS;
       db.api = { ...base, apiUrl: $('#f-api-url').value.trim(), apiKey: $('#f-api-key').value.trim(), modelName: $('#f-model').value.trim() };
-      save(); close(); syncFreeForum();
+      if (!save()) return;
+      try {localStorage.setItem('mysw:publicLife',db.lifeBridge?'1':'0');} catch (_) {return toast('联动设置保存失败，请检查本机存储');}
+      close(); syncFreeForum();
       renderToolbar();
       toast(db.silence ? '论坛已肃静' : '论坛设置已保存');
     };

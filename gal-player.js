@@ -586,6 +586,7 @@
         normal: 'NORMAL END', any: 'END'
     };
     function showEnd(node) {
+        rememberEnding();
         st.ended = true;
         st.typing = false;
         clearInterval(typeTimer);
@@ -765,10 +766,17 @@
         }
         var shown = 0;
         var chose = 0;
+        var branchKey = String(st.pc);
+        var journal = readJournal();
+        if (!journal.routes[branchKey]) journal.routes[branchKey] = [];
+        if (!journal.routes[branchKey].some(function (r) { return r.pending; })) {
+            journal.routes[branchKey].push({ pending:true, chapter:currentChapter() });
+            writeJournal(journal);
+        }
         list.forEach(function (c, i) {
             var ok = evalCond(c.cond);
             if (!ok && n.hideLocked) return;
-            chose++;
+            if (ok) chose++;
             var btn = el('button', 'gv-choice');
             btn.type = 'button';
             var num = el('span', 'gv-choice-num', String(shown + 1));
@@ -780,6 +788,15 @@
             }
             btn.onclick = function () {
                 if (!ok) return;
+                // 在效果结算前留档，读回时可重新选择，不覆盖手动存档。
+                var archive = readJournal();
+                var rows = archive.routes[branchKey] || [];
+                var dest = resolveTarget(c.target);
+                var old = rows.find(function (r) { return r.index === i && r.text === c.text; });
+                var point = { index:i, text:c.text, dest:dest < 0 ? st.pc+1 : dest, chapter:currentChapter(), time:Date.now(), slot:old && old.slot };
+                if (doSave('before-'+branchKey)) point.slot = 'before-'+branchKey;
+                archive.routes[branchKey] = rows.filter(function (r) { return r.index !== i; }).concat(point);
+                writeJournal(archive);
                 (c.effects || []).forEach(function (e) { applySet(e.name, e.op || 'set', e.value); });
                 var t = resolveTarget(c.target);
                 if (t < 0) t = st.pc + 1;
@@ -933,6 +950,54 @@
         syncToolbar();
     }
 
+    /* 作品独立的探索记录；回看不改变变量、历史或自动存档。 */
+    function readJournal() {
+        var j = readSave('journal-v1');
+        return j && j.routes && Array.isArray(j.ends) ? j : {routes:{}, ends:[]};
+    }
+    function writeJournal(j) {
+        try { localStorage.setItem(SAVE_PREFIX+'journal-v1', JSON.stringify(j)); }
+        catch (_) { toast('探索记录未保存，请检查本机存储空间'); }
+    }
+    function rememberEnding() {
+        var j=readJournal(), node=NODES[st.pc] || {};
+        var record={pc:st.pc, title:String(node.title || node.text || currentChapter() || '故事终章').slice(0,100), time:Date.now(), lines:st.history.slice(-12).map(function(h){ return String(h.text || '').slice(0,500); })};
+        j.ends=[record].concat(j.ends.filter(function(e){return e.pc!==record.pc;}));
+        writeJournal(j);
+    }
+    function openJournal() {
+        var j=readJournal(), dlg=document.createElement('dialog');
+        dlg.setAttribute('aria-label','剧情树与回忆画廊');
+        dlg.style.cssText='width:min(570px,92vw);max-height:82vh;box-sizing:border-box;background:#191924;color:#f7ebd6;border:1px solid #b69c69;border-radius:18px;padding:18px;overflow:auto;overscroll-behavior:contain;font:15px/1.65 system-ui';
+        var nav=el('div'), body=el('div');
+        nav.style.cssText='display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:0;background:#191924;padding-bottom:10px;z-index:1';
+        function action(parent,label,fn){var b=el('button',null,label);b.type='button';b.style.cssText='padding:9px 13px;background:#393543;color:#f6d9a4;border:1px solid #e7c47a55;border-radius:10px;cursor:pointer;font:inherit';b.onclick=fn;parent.appendChild(b);return b;}
+        function panel(title){var box=el('section');box.style.cssText='margin:12px 0;padding:14px;background:#ffffff09;border-radius:12px;overflow-wrap:anywhere';box.appendChild(el('strong',null,title));body.appendChild(box);return box;}
+        function tree(){
+            body.replaceChildren();
+            var keys=Object.keys(j.routes).filter(function(k){return NODES[k] && Array.isArray(NODES[k].choices);});
+            if(!keys.length)body.textContent='抵达第一个选择点后，这里会记录分支。';
+            keys.forEach(function(k){
+                var node=NODES[k], rows=j.routes[k], taken=rows.filter(function(r){return !r.pending;});
+                var box=panel((rows[0]?.chapter || '选择点')+' · #'+(Number(k)+1));
+                if(node.prompt)box.appendChild(el('p',null,node.prompt));
+                node.choices.filter(function(c){return c && c.text;}).forEach(function(c,i){
+                    var r=taken.find(function(x){return x.index===i && x.text===c.text;});
+                    var line=el('div',null,r?'├ '+r.text+' → #'+(r.dest+1):'├ 未探索');
+                    line.style.cssText='padding:7px;color:'+(r?'#f5d294':'#a49eb4');box.appendChild(line);
+                });
+                var slot='before-'+k, save=readSave(slot);
+                if(save && String(save.pc)===k) action(box,'回到选择前 · '+new Date(save.time).toLocaleDateString(),function(){dlg.close();restore(save);});
+            });
+        }
+        function gallery(){
+            body.replaceChildren();
+            if(!j.ends.length)body.textContent='到达结局后可在这里回看最后十二句。';
+            j.ends.forEach(function(e){var box=panel(e.title);box.appendChild(el('p',null,new Date(e.time).toLocaleString()));var details=el('details');details.appendChild(el('summary',null,'回看终章'));e.lines.forEach(function(t){details.appendChild(el('p',null,t));});box.appendChild(details);});
+        }
+        action(nav,'剧情树',tree);action(nav,'回忆画廊 · '+j.ends.length,gallery);action(nav,'关闭',function(){dlg.close();});
+        dlg.append(nav,body);dlg.addEventListener('click',function(e){e.stopPropagation();});dlg.addEventListener('keydown',function(e){e.stopPropagation();});dlg.onclose=function(){dlg.remove();};document.body.appendChild(dlg);tree();dlg.showModal();
+    }
     /* ---------------- 标题画面 ---------------- */
     function showTitle() {
         st.started = false;
@@ -977,6 +1042,9 @@
         var bCfg = el('button', null, '设置');
         bCfg.onclick = function () { openConfig(); };
         menu.appendChild(bLoad);
+        var journalButton=el('button',null,'剧情树 · 回忆画廊');
+        journalButton.onclick=openJournal;
+        menu.appendChild(journalButton);
         menu.appendChild(bCfg);
         titleEl.appendChild(menu);
         titleEl.appendChild(el('div', 'gv-title-foot', (D.author ? D.author + ' · ' : '') + 'Powered by My SW GAL'));

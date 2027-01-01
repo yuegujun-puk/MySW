@@ -175,11 +175,68 @@
         if (window.innerWidth <= 900) setMobileView('chat');
         return true;
     }
+    function bindTrialChat() {
+        var launch = document.createElement('button');
+        launch.type = 'button'; launch.className = 'prod-mini'; launch.id = 'p-trial-btn';
+        launch.textContent = '试聊'; launch.style.cssText = 'width:auto;white-space:nowrap;padding:0 7px;flex-shrink:0';
+        $('p-reset-btn').before(launch);
+        var dlg = document.createElement('dialog');
+        dlg.id = 'p-trial'; dlg.setAttribute('aria-label','双模型试聊');
+        dlg.style.cssText = 'box-sizing:border-box;width:min(480px,94vw);max-height:88vh;overflow:auto;background:var(--prod-panel,#20232b);color:var(--prod-tx,#eee);border:1px solid var(--prod-line,#777);border-radius:18px;padding:18px';
+        dlg.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between"><b>双模型试聊</b><button type="button" class="pbtn" id="pt-close" aria-label="关闭">×</button></div><p style="font-size:13px">两位模型使用当前 API 站点。每轮各调用一次，角色模型接收当前卡片设定，陪练只看角色名、场景与试聊正文。不会改卡或写入创作历史。</p><div style="display:grid;gap:9px"><label>角色模型 ID<input id="pt-role" maxlength="160"></label><label>陪练模型 ID<input id="pt-user" maxlength="160"></label><label>试聊场景<textarea id="pt-scene" rows="2" maxlength="600">第一次见面，试探对方的性格和说话方式。</textarea></label><label>轮数 <select id="pt-count"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label></div><p id="pt-state" role="status"></p><div id="pt-log" style="max-height:32vh;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere"></div><div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="pbtn primary" id="pt-go">开始试聊</button><button type="button" class="pbtn" id="pt-stop" disabled>停止</button></div>';
+        document.body.appendChild(dlg);
+        dlg.querySelectorAll('input,textarea').forEach(function(el){el.style.cssText='display:block;width:100%;box-sizing:border-box;padding:9px;font:16px system-ui;border-radius:8px;border:1px solid #8887;background:transparent;color:inherit';});
+        var job = null, log = $('pt-log'), state = $('pt-state');
+        function stop(){ if(job) job.abort(); job=null; $('pt-go').disabled=false; $('pt-stop').disabled=true; }
+        $('pt-close').onclick=function(){stop();dlg.close();};
+        dlg.oncancel=stop;
+        $('pt-stop').onclick=function(){stop();state.textContent='已停止，保留本次试聊内容。';};
+        launch.onclick=function(){
+            if(S.busy) return toast('请等当前生成结束', 'err');
+            var model=readApi().model || '';
+            $('pt-role').value=model; $('pt-user').value=model;
+            log.replaceChildren(); state.textContent=S.card && S.card.systemPrompt ? '当前角色：'+S.card.name : '请先生成或导入一张角色卡。';
+            dlg.showModal();
+        };
+        $('pt-go').onclick=async function(){
+            if(job || S.busy) return;
+            var card=S.card, models=[$('pt-user').value.trim(),$('pt-role').value.trim()], scene=$('pt-scene').value.trim();
+            if(!card || !card.systemPrompt) {state.textContent='请先生成或导入一张角色卡。';return;}
+            if(!models[0] || !models[1] || !scene){state.textContent='请填写两个模型 ID 和试聊场景。';return;}
+            var ctrl=job=new AbortController(), rounds=Number($('pt-count').value), history=[];
+            var prompts=['扮演与「'+card.name+'」交谈的普通用户，按场景自然追问，每次只说自己的一两句话，不代写角色。',String(card.systemPrompt)];
+            $('pt-go').disabled=true; $('pt-stop').disabled=false; log.replaceChildren();
+            function line(side,text){
+                history.push({side:side,text:text});
+                var row=document.createElement('p');row.style.cssText='border-left:3px solid '+(side?'#55bca6':'#9b8ee5')+';padding:8px 12px;background:#8881;border-radius:6px';
+                row.textContent=(side?card.name:'陪练')+'：'+text;log.appendChild(row);log.scrollTop=log.scrollHeight;
+            }
+            try {
+                var greeting=SK.normalizeWelcome(card.welcomeMessage || '');
+                if(greeting)line(1,String(greeting));
+                for(var i=0;i<rounds*2;i++){
+                    var side=i%2;
+                    state.textContent='第 '+(Math.floor(i/2)+1)+' / '+rounds+' 轮 · '+(side?'角色':'陪练')+'正在回复…';
+                    var messages=[{role:'system',content:prompts[side]+'\n试聊场景：'+scene+'\n只输出你的下一句，不加角色名前缀。'}];
+                    history.forEach(function(m){messages.push({role:m.side===side?'assistant':'user',content:m.text});});
+                    if(!history.length)messages.push({role:'user',content:'请开始这段对话。'});
+                    else if(messages[1].role==='assistant')messages.splice(1,0,{role:'user',content:'请按场景打个招呼。'});
+                    var reply=await callChat(messages,{trialModel:models[side],trialSignal:ctrl.signal,maxTokens:600,stream:false,temperature:0.75});
+                    if(job!==ctrl || ctrl.signal.aborted)return;
+                    if(!String(reply||'').trim())throw new Error('模型没有返回正文');
+                    line(side,String(reply).trim());
+                }
+                state.textContent='试聊完成 · '+rounds+' 轮';
+            } catch(err){if(job===ctrl)state.textContent='试聊中断：'+String(err.message||err).slice(0,180);}
+            finally {if(job===ctrl)stop();}
+        };
+    }
     function bindHistory() {
         var btn = document.createElement('button');
         btn.type = 'button'; btn.id = 'p-history-btn'; btn.className = 'prod-mini'; btn.title = '历史对话'; btn.setAttribute('aria-label', btn.title);
         btn.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5v5h5M3 10a9 9 0 1 1 2 8M12 7v6l3 2"/></svg>';
         $('p-reset-btn').before(btn);
+        bindTrialChat();
         var modal = document.createElement('div'); modal.id = 'p-history'; modal.className = 'povl'; modal.setAttribute('role','dialog'); modal.setAttribute('aria-label','历史对话'); modal.setAttribute('aria-modal','true');
         modal.innerHTML = '<section style="width:min(460px,92vw);max-height:80vh;display:flex;flex-direction:column;background:var(--prod-panel,#20232b);color:var(--prod-tx);border:1px solid var(--prod-line);border-radius:16px;overflow:hidden"><div class="pmhead"><h3>历史对话</h3><button type="button" class="x" data-close="p-history" aria-label="关闭">✕</button></div><div id="p-history-list" style="overflow:auto;padding:8px 14px;overscroll-behavior:contain"></div><div class="pmfoot"><button type="button" class="pbtn primary" id="p-history-new">＋ 新建对话</button></div></section>';
         document.body.appendChild(modal);
@@ -403,12 +460,14 @@
     async function callChat(messages, opts) {
         opts = opts || {};
         var api = readApi();
+        if (opts.trialModel) api = Object.assign({}, api, {model: opts.trialModel});
         if (!apiReady(api)) throw new Error('还没有可用的 API。请到主站「设置 → AI 配置」填地址、Key 和模型名。');
         var variants = [
             { maxTokens: opts.maxTokens || 12000, temperature: opts.temperature == null ? 0.8 : opts.temperature },
             { maxTokens: 8192, temperature: opts.temperature == null ? 0.8 : opts.temperature },
             { maxTokens: 4096, temperature: opts.temperature == null ? 0.8 : opts.temperature }
         ];
+        if (opts.trialModel) variants.length = 1;
         var lastErr = null;
         for (var i = 0; i < variants.length; i++) {
             var req = buildChatRequest(api, messages, {
@@ -422,7 +481,7 @@
                     method: 'POST',
                     headers: req.headers,
                     body: JSON.stringify(req.body),
-                    signal: S.abort ? S.abort.signal : undefined
+                    signal: opts.trialSignal || (S.abort ? S.abort.signal : undefined)
                 });
                 if (!res.ok) throw await readError(res);
                 var ct = String(res.headers.get('content-type') || '');

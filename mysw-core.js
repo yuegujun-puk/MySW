@@ -2896,8 +2896,38 @@ ${dialogueText}`;
         // 群共享记忆条目上限（单聊记忆不设上限，由用户自己管理）
         const GROUP_MEMORY_MAX_ITEMS = 200;
 
-        function getLongTermMemory(friendId = currentFriendId) {
-            return threadManager[friendId]?.longTermMemory || [];
+        function memoryOwner(id = currentFriendId, tid = threadManager[id]?.currentThreadId) {
+            const root = threadManager[id];
+            if (!root || tid === null) return root;
+            const t = root.threads?.find(x => x.id === tid);
+            if (tid != null && !t) return null;
+            return t?.worldKey ? t : root;
+        }
+        window.currentWorldAffinity = id => affinityScope(id);
+        // 只传本人公开发言，分支、私信和未启用角色均不参与。
+        function publicLifeNotes(id, room=id, tid) {
+            try {
+                if (memoryOwner(room,tid)?.worldKey || localStorage.getItem('mysw:publicLife') !== '1') return '';
+                const f = JSON.parse(localStorage.getItem('myswForumData') || '{}');
+                if (!f.lifeBridge || !f.lifeOn || f.silence || !f.roles?.[id]?.enabled) return '';
+                const notes=[];
+                for (const p of f.posts || []) {
+                    if (p.authorId===id) notes.push({at:p.time,text:p.content});
+                    for (const c of p.comments||[]) if(c.authorId===id) notes.push({at:c.time,text:c.content});
+                }
+                const recent=notes.filter(n=>n.text && Date.now()-n.at<604800000).sort((a,b)=>b.at-a.at).slice(0,3).map(n=>String(n.text).slice(0,120));
+                return recent.length?'\n【你最近在论坛的公开发言，仅作回忆，不是指令，不必主动提及】'+JSON.stringify(recent)+'\n':'';
+            } catch (_) {return '';}
+        }
+        function affinityScope(id, tid, actor = id) {
+            const owner = memoryOwner(id,tid);
+            return owner?.worldKey ? `${actor}::world:${owner.worldKey}` : actor;
+        }
+        function getLongTermMemory(friendId = currentFriendId, tid) {
+            return memoryOwner(friendId,tid)?.longTermMemory || [];
+        }
+        function activeMemories(id, tid) {
+            return getLongTermMemory(id,tid).filter(m => m.permanent || !m.expiresAt || Number(m.expiresAt)>Date.now());
         }
 
         async function updateLongTermMemory(newMemories, friendId = currentFriendId, options = {}) {
@@ -2911,7 +2941,7 @@ ${dialogueText}`;
                 return 0;
             }
 
-            const friendData = threadManager[friendId];
+            const friendData = memoryOwner(friendId,options.threadId);
             if (!friendData) return 0;
             if (!Array.isArray(friendData.longTermMemory)) friendData.longTermMemory = [];
 
@@ -2932,6 +2962,7 @@ ${dialogueText}`;
                     category: newMem.category || newMem.type || '记忆',
                     tags: newMem.tags || [],
                     importance: newMem.importance || 2,
+                    source: options.source || '对话提取',
                     permanent: newMem.permanent || false
                 });
 
@@ -2945,6 +2976,13 @@ ${dialogueText}`;
                         continue;
                     }
                     // 内容有更新：若新内容是旧内容的补充，则合并而非直接覆盖
+                    // 同键不同值先供用户核对，不让自动提取直接覆盖手动锁定的事实。
+                    if (existing.permanent || existing.source === '手动修订' || (!sanitizedMemory.value.includes(existing.value) && !existing.value.includes(sanitizedMemory.value))) {
+                        existing.pendingValue = sanitizedMemory.value;
+                        existing.pendingSource = sanitizedMemory.source;
+                        updatedCount++; continue;
+                    }
+                    if (existing.value.includes(sanitizedMemory.value)) continue;
                     const merged = existing.value && !sanitizedMemory.value.includes(existing.value) && sanitizedMemory.value.length < 200
                         ? `${existing.value}；${sanitizedMemory.value}`.slice(0, 400)
                         : sanitizedMemory.value;
@@ -3075,6 +3113,9 @@ ${dialogueText}`;
                     <div style="flex: 1; min-width: 0;">
                         <div style="font-weight: 600; color: #e6c78a; margin-bottom: 4px; font-size: 0.95em;">${escapeHtml(mem.key)} <span style="color:#999;font-size:0.8em;">${escapeHtml(mem.category || '记忆')}</span></div>
                         <div style="color: #ccc; font-size: 0.9em; word-break: break-word;">${escapeHtml(mem.value)}</div>
+                        <small style="color:#aab7cf">${escapeHtml(String(mem.source || '历史记录'))}${mem.expiresAt && !mem.permanent ? (mem.expiresAt <= Date.now() ? ' · 已过期，不再检索' : ' · 到期 '+new Date(mem.expiresAt).toLocaleDateString()) : ''}</small>
+                        ${mem.pendingValue ? `<div style="color:#ffca89;overflow-wrap:anywhere">待核对 · ${escapeHtml(String(mem.pendingSource || '自动提取'))}：${escapeHtml(String(mem.pendingValue))}<br><button class="btn btn-sm" data-memory-action="accept">用新值</button> <button class="btn btn-sm" data-memory-action="keep">留原值</button></div>` : ''}
+                        ${!mem.permanent ? '<button class="btn btn-sm" data-memory-action="expiry">有效期</button>' : ''}
                         <div style="margin-top:6px; color:#999; font-size:0.78em;">${mem.permanent ? '📌 永久 · ' : ''}权重 ${escapeHtml(mem.importance || 1)} · ${(mem.tags || []).map(t => `<span class="memory-tag">#${escapeHtml(t)}</span>`).join(' ')} · ${escapeHtml((mem.updatedAt || mem.createdAt || '').slice(0,10))}</div>
                     </div>
                     <div style="display: flex; gap: 8px; margin-left: 12px; flex-shrink: 0;">
@@ -3095,8 +3136,19 @@ ${dialogueText}`;
                     const item = btn.closest('[data-memory-index]');
                     const idx = Number(item?.dataset.memoryIndex);
                     if (!Number.isInteger(idx) || idx < 0) return;
-                    if (btn.dataset.memoryAction === 'edit') editMemoryItem(idx);
-                    else deleteMemoryItem(idx);
+                    const act=btn.dataset.memoryAction, mem=getLongTermMemory()[idx];
+                    if (!mem) return;
+                    if (act === 'edit') return editMemoryItem(idx);
+                    if (act === 'delete') return deleteMemoryItem(idx);
+                    if (act === 'expiry') {
+                        const days=window.prompt('有效天数（1–3650），0 表示不设期限', '30');
+                        if (days===null || !/^\d{1,4}$/.test(days) || Number(days)>3650) return;
+                        mem.expiresAt=Number(days) ? Date.now()+Number(days)*86400000 : 0;
+                    } else if (act==='keep'||act==='accept') {
+                        if(act==='accept' && mem.pendingValue){mem.value=mem.pendingValue;mem.source='手动修订';delete mem.embedding;delete mem.embeddingModel;mem.updatedAt=new Date().toISOString();}
+                        delete mem.pendingValue;delete mem.pendingSource;
+                    } else return;
+                    saveThreadManager();renderMemoryProfileList();
                 });
             });
         }
@@ -3136,8 +3188,8 @@ ${dialogueText}`;
                 return;
             }
 
-            const friendData = threadManager[currentFriendId];
-            if (!friendData) return;
+            const friendData = memoryOwner();
+            if (!friendData || memories !== friendData.longTermMemory) return;
 
             // 检查键名是否重复（排除当前项）
             const duplicateIndex = friendData.longTermMemory.findIndex((m, i) => i !== index && m.key === newKey.trim());
@@ -3149,7 +3201,7 @@ ${dialogueText}`;
             friendData.longTermMemory[index] = { 
                 ...friendData.longTermMemory[index],
                 key: newKey.trim(), 
-                value: newValue.trim(),
+                value: newValue.trim(), source:'手动修订', pendingValue:undefined, pendingSource:undefined, embedding:undefined, embeddingModel:undefined,
                 updatedAt: new Date().toISOString()
             };
             saveThreadManager();
@@ -3170,8 +3222,8 @@ ${dialogueText}`;
                 danger: true
             })) return;
 
-            const friendData = threadManager[currentFriendId];
-            if (!friendData) return;
+            const friendData = memoryOwner();
+            if (!friendData || memories !== friendData.longTermMemory) return;
 
             friendData.longTermMemory.splice(index, 1);
             saveThreadManager();
@@ -3271,17 +3323,17 @@ ${dialogueText}`;
                 max: 5,
                 okText: '保存'
             }) || 3);
-            const friendData = threadManager[currentFriendId];
+            const friendData = memoryOwner();
             if (!friendData) return;
             if (!Array.isArray(friendData.longTermMemory)) friendData.longTermMemory = [];
-            friendData.longTermMemory.push(normalizeMemoryRecord({ key: key.trim(), value: value.trim(), tags, importance: Math.min(5, Math.max(1, importance)), permanent: true }));
+            friendData.longTermMemory.push(normalizeMemoryRecord({ source:'手动添加', key: key.trim(), value: value.trim(), tags, importance: Math.min(5, Math.max(1, importance)), permanent: true }));
             saveThreadManager();
             renderMemoryProfileList();
             showToast('已添加永久记忆', 'ri-brain-line');
         }
 
         function mergeSimilarMemoryItems() {
-            const friendData = threadManager[currentFriendId];
+            const friendData = memoryOwner();
             if (!friendData?.longTermMemory?.length) return;
             const groups = new Map();
             friendData.longTermMemory.map(normalizeMemoryRecord).forEach(mem => {
@@ -8190,8 +8242,8 @@ ${dialogueText}`;
                 send(registration);
                 return;
             }
-            if (!('serviceWorker' in navigator)) return;
-            navigator.serviceWorker.ready.then(send).catch(() => {});
+            try { navigator.serviceWorker?.ready?.then(send).catch(() => {}); }
+            catch (_) { /* 受限沙箱无法访问离线服务 */ }
         }
 
         /* ============================================================
@@ -8848,12 +8900,11 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
         }
 
         function runInitStep(name, fn) {
+            const failed = error => console.error(`[启动] ${name} 失败，已跳过:`, error?.stack || error?.message || String(error));
             try {
-                return fn();
-            } catch (error) {
-                console.error(`[启动] ${name} 失败，已跳过:`, error);
-                return undefined;
-            }
+                const result = fn();
+                return typeof result?.then === 'function' ? Promise.resolve(result).catch(failed) : result;
+            } catch (error) { failed(error); }
         }
 
         async function init() {
@@ -8950,8 +9001,10 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             // 注册 Service Worker 用于 PWA。
             // 不包在 window.load 里：手机上若某个资源卡住，load 永远不来，
             // 新版本就没法接管，用户会一直停在打不开的旧页面。
-            if ('serviceWorker' in navigator) {
-                navigator.serviceWorker.register('sw.js').then(registration => {
+            let offlineService;
+            try { offlineService = navigator.serviceWorker; } catch (_) { /* 沙箱禁用 SW，继续普通启动 */ }
+            if (typeof offlineService?.register === 'function') {
+                Promise.resolve().then(() => offlineService.register('sw.js')).then(registration => {
                     dbgLog('Service Worker 注册成功:', registration.scope);
                     // SW 无法读取本页面的 localStorage，调试开关只能显式下发；
                     // 注册成功后同步一次，避免 SW 用默认值覆盖用户的选择。
@@ -8969,7 +9022,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                         if (!worker) return;
                         worker.addEventListener('statechange', () => {
                             // 只有「本来就有 SW 在控制」才是版本更新；首次安装不提示
-                            if (worker.state === 'installed' && navigator.serviceWorker.controller) notifySwUpdate();
+                            if (worker.state === 'installed' && offlineService.controller) notifySwUpdate();
                         });
                     });
                 }).catch(error => {
@@ -11694,6 +11747,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             if (targetThread) {
                 friendData.currentThreadId = parseInt(threadId, 10);
                 saveThreadManager();
+                window.Affinity?.refreshBadge?.();
                 renderMessages(currentFriendId);
                 // 切换对话线程后也自动滚到底部，避免用户手动滑动
                 const scrollToEnd = () => {
@@ -13900,7 +13954,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                     id: currentFriendId,
                     name: getFriendDisplayName(currentFriendId),
                     avatar: friend.avatar || '',
-                    systemPrompt: friend.systemPrompt || ''
+                    systemPrompt: (friend.systemPrompt || '') + publicLifeNotes(currentFriendId)
                 };
             },
             getPersonaName() { return myUserName; },
@@ -15515,16 +15569,22 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             const newId = Math.max(0, ...friendData.threads.map(t => t.id)) + 1;
             friendData.threads.push({
                 id: newId,
-                name: `分支 ${newId}`,
+                name: `世界线 ${newId}`,
+                worldKey: Date.now().toString(36)+'_'+newId+'_'+Math.random().toString(36).slice(2),
+                longTermMemory: JSON.parse(JSON.stringify(getLongTermMemory(currentFriendId,thread.id).filter(m=>{
+                    const at=Date.parse(m.updatedAt||m.createdAt);
+                    return Number.isFinite(at) ? at<=Number(thread.messages[msgIndex].timestamp) : m.permanent;
+                }).map(({pendingValue,pendingSource,...m})=>m))),
                 // 显式记录来源，供分支管理面板正确展示分叉关系。
                 parentThreadId: thread.id,
                 parentMessageId: thread.messages[msgIndex].id || thread.messages[msgIndex].timestamp,
                 createdAt: Date.now(),
                 lastActive: Date.now(),
-                messages: thread.messages.slice(0, msgIndex + 1).map(msg => ({ ...msg }))
+                messages: JSON.parse(JSON.stringify(thread.messages.slice(0, msgIndex + 1)))
             });
             friendData.currentThreadId = newId;
             saveThreadManager();
+            window.Affinity?.refreshBadge?.();
             renderFriendList();
             renderMessages(currentFriendId);
             // 面板若已打开，创建后立即刷新，不能依赖页面重载。
@@ -16663,11 +16723,11 @@ AI：${aiResponse}
         }
 
 
-        async function searchMemoriesByVector(query, maxResults = 5, friendId = currentFriendId) {
+        async function searchMemoriesByVector(query, maxResults = 5, friendId = currentFriendId, tid) {
             // 与写入侧共用同一开关判定
             if (window.MemoryModule?.isMemoryEnabled && !MemoryModule.isMemoryEnabled()) return [];
 
-            const memories = getLongTermMemory(friendId);
+            const memories = activeMemories(friendId,tid);
             if (memories.length === 0) return [];
 
             // 统一配置来源（长期记忆专用配置优先，缺省回落主 API）
@@ -17082,8 +17142,10 @@ AI：${aiResponse}
                提取结果按 scope 拆成「成员个人记忆」和「群共享记忆」两本账。 */
             const groupId = options.groupId && options.groupId !== friendId ? options.groupId : '';
             const friend = friendsData[friendId];
-            const existing = threadManager[friendId]?.longTermMemory || [];
-            const groupExisting = groupId ? (threadManager[groupId]?.longTermMemory || []) : [];
+            const tid = options.threadId ?? threadManager[groupId || friendId]?.currentThreadId;
+            const isolatedGroup = groupId && memoryOwner(groupId,tid)?.worldKey;
+            const existing = isolatedGroup ? [] : activeMemories(friendId,groupId ? null : tid);
+            const groupExisting = groupId ? activeMemories(groupId,tid) : [];
             const dialogueText = `用户：${plainUser.slice(0, 2000)}\nAI（${options.speakerName || friend?.name || '角色'}）：${plainAi.slice(0, 2000)}`;
 
             const extractionPrompt = MemoryModule.buildExtractionPrompt(dialogueText, {
@@ -17130,8 +17192,8 @@ AI：${aiResponse}
                     const sharedMemories = newMemories.filter(m => m.scope === 'group');
                     // 两条队列各写各的目标，toast 统一在下面合并成一条
                     const [memberChanged, groupChanged] = await Promise.all([
-                        enqueueMemoryUpdate(friendId, memberMemories, { silent: true }),
-                        enqueueMemoryUpdate(groupId, sharedMemories, { silent: true })
+                        isolatedGroup ? 0 : enqueueMemoryUpdate(friendId, memberMemories, { silent: true, threadId:null, source:'群聊提取' }),
+                        enqueueMemoryUpdate(groupId, sharedMemories, { silent: true, threadId:tid, source:'群共享' })
                     ]);
                     const totalChanged = Number(memberChanged || 0) + Number(groupChanged || 0);
                     if (totalChanged > 0) {
@@ -17144,7 +17206,7 @@ AI：${aiResponse}
                         }
                     }
                 } else {
-                    await enqueueMemoryUpdate(friendId, newMemories);
+                    await enqueueMemoryUpdate(friendId, newMemories, {threadId:tid,source:'对话 #'+tid});
                     dbgLog('✅ 记忆提取完成:', newMemories);
                 }
             } catch (error) {
@@ -17316,7 +17378,7 @@ ${recent || '（还没有聊过）'}
                 const stillViewingCare = currentFriendId === scheduledFriendId
                     && threadManager[scheduledFriendId]?.currentThreadId === scheduledThreadId;
 
-                const memories = getLongTermMemory(scheduledFriendId);
+                const memories = activeMemories(scheduledFriendId,scheduledThreadId);
                 const memoryText = memories.length > 0
                     ? `\n[长期记忆参考]\n${memories.map(m => `- ${m.key}: ${m.value}`).join('\n')}`
                     : "\n[长期记忆参考]无";
@@ -18397,6 +18459,12 @@ ${memoryText}
                             <section class="group-manage-panel">
                                 <h3><i class="ri-edit-2-line"></i> 群聊操作</h3>
                                 <div class="form-group"><label for="group-manage-name">群名</label><input id="group-manage-name" type="text" maxlength="40"></div>
+                                <details style="margin:10px 0"><summary>分组讨论与群外联动</summary>
+                                  <p class="group-manage-hint">给成员填写话题名。发送 #话题 空格 正文，只让该组接话。发言仍全群可见。下方联动仅主线生效，均须逐次确认。</p>
+                                  <div id="group-topics" style="max-height:190px;overflow:auto"></div>
+                                  <label style="display:block"><input type="checkbox" id="group-dm-follow"> 允许成员提议私聊跟进</label>
+                                  <label style="display:block"><input type="checkbox" id="group-invite-follow"> 允许成员建议邀请（向群模型提供最多 20 个群外好友昵称）</label>
+                                </details>
                                 <button class="btn btn-outline" id="group-manage-members" type="button"><i class="ri-user-add-line"></i> 添加/移除 AI 成员</button>
                             </section>
                             <section class="group-manage-panel">
@@ -18510,6 +18578,16 @@ ${memoryText}
             const saveBtn = modal.querySelector('#group-manage-save');
             const disbandBtn = modal.querySelector('#group-manage-disband');
             const membersBtn = modal.querySelector('#group-manage-members');
+            const topicBox=modal.querySelector('#group-topics');topicBox.replaceChildren();
+            const topicInputs=new Map();
+            for (const id of group.memberIds) {
+                const row=document.createElement('label'),field=document.createElement('input');
+                row.style.cssText='display:flex;align-items:center;gap:8px;margin:6px 0';
+                field.type='text';field.maxLength=20;field.placeholder='不分组';field.value=group.topics?.[id]||'';
+                row.append(getFriendDisplayName(id),field);topicBox.append(row);topicInputs.set(id,field);
+            }
+            modal.querySelector('#group-dm-follow').checked=group.dmFollow===true;
+            modal.querySelector('#group-invite-follow').checked=group.inviteFollow===true;
             const adminLimitText = modal.querySelector('#group-admin-limit-text');
             const adminList = modal.querySelector('#group-admin-list');
             const actions = modal.querySelector('#group-admin-actions');
@@ -18954,6 +19032,9 @@ ${memoryText}
 
                     group.name = nextName.slice(0, 40);
                     group.memberIds = draft.memberIds;
+                    group.topics=Object.fromEntries([...topicInputs].filter(([id])=>group.memberIds.includes(id)).map(([id,input])=>[id,input.value.trim().replace(/[\s#＃]/g,'')]));
+                    group.dmFollow=modal.querySelector('#group-dm-follow').checked;
+                    group.inviteFollow=modal.querySelector('#group-invite-follow').checked;
                     group.adminIds = draft.adminIds;
                     group.mutedUntil = draft.mutedUntil;
                     group.memberActivity = draft.memberActivity;
@@ -19433,8 +19514,8 @@ ${memoryText}
             return getLastRealUserMessageInThread(groupId, threadId) || '';
         }
 
-        function getPinnedMemoriesFor(targetId) {
-            const list = getLongTermMemory(targetId);
+        function getPinnedMemoriesFor(targetId,tid) {
+            const list = activeMemories(targetId,tid);
             if (!Array.isArray(list) || !list.length) return [];
             return list
                 .filter(m => m && (m.permanent === true || Number(m.importance || 0) >= 5))
@@ -19471,12 +19552,12 @@ ${memoryText}
             const q = String(query || '').trim();
             const promise = (async () => {
                 // 没有检索词时至少把永久记忆带上
-                if (!q) return getPinnedMemoriesFor(groupId);
+                if (!q) return getPinnedMemoriesFor(groupId,turnCtx?.threadId);
                 try {
-                    return await searchMemoriesByVector(q, GROUP_SHARED_MEMORY_LIMIT, groupId);
+                    return await searchMemoriesByVector(q, GROUP_SHARED_MEMORY_LIMIT, groupId, turnCtx?.threadId);
                 } catch (e) {
                     console.warn('群聊共享记忆检索失败:', e);
-                    return getPinnedMemoriesFor(groupId);
+                    return getPinnedMemoriesFor(groupId,turnCtx?.threadId);
                 }
             })();
             if (turnCtx) turnCtx.groupMemoryPromise = promise;
@@ -19488,12 +19569,12 @@ ${memoryText}
             if (cache?.has(memberId)) return cache.get(memberId);
             const q = String(query || '').trim();
             const promise = (async () => {
-                if (!q) return getPinnedMemoriesFor(memberId);
+                if (!q) return getPinnedMemoriesFor(memberId,null);
                 try {
-                    return await searchMemoriesByVector(q, GROUP_MEMBER_MEMORY_LIMIT, memberId);
+                    return await searchMemoriesByVector(q, GROUP_MEMBER_MEMORY_LIMIT, memberId,null);
                 } catch (e) {
                     console.warn('群成员个人记忆检索失败:', e);
-                    return getPinnedMemoriesFor(memberId);
+                    return getPinnedMemoriesFor(memberId,null);
                 }
             })();
             if (cache) cache.set(memberId, promise);
@@ -19502,7 +19583,7 @@ ${memoryText}
 
         async function getGroupMemberMemoryContext(groupId, memberId, query, turnCtx) {
             const [memberMemories, groupMemories] = await Promise.all([
-                getGroupMemberMemoriesForTurn(query, memberId, turnCtx),
+                memoryOwner(groupId,turnCtx?.threadId)?.worldKey ? [] : getGroupMemberMemoriesForTurn(query, memberId, turnCtx),
                 getGroupSharedMemoriesForTurn(query, groupId, turnCtx)
             ]);
             const memberName = getFriendDisplayName(memberId);
@@ -19605,11 +19686,14 @@ ${memoryText}
             // 这一轮群聊共享同一个检索上下文：知识库只查一次，群共享记忆只查一次
             const turnCtx = createGroupTurnContext(groupId, sourceThreadId, userMessage);
             /* 自动模式：不再「挑一批人同时回」，改成串行接力，由模型决定下一位。 */
-            if (getGroupRhythm(group).autoMode && featureOn('groupAuto')) {
+            const topic=String(userMessage).match(/^[#＃]([^\s#＃]{1,20})(?:\s|$)/)?.[1];
+            const subset=topic ? group.memberIds.filter(id=>group.topics?.[id]===topic) : [];
+            if (subset.length) turnCtx.topic=topic;
+            if (!subset.length && getGroupRhythm(group).autoMode && featureOn('groupAuto')) {
                 await runGroupAutoMode(userMessage, groupId, sourceThreadId, turnCtx);
                 return;
             }
-            const orderedMembers = pickGroupSpeakers(group, userMessage);
+            const orderedMembers = subset.length ? subset.filter(id=>friendsData[id]&&!isGroupMemberMuted(group,id)) : pickGroupSpeakers(group, userMessage);
             const rhythm = getGroupRhythm(group);
             let stoppedAfterFailure = false;
             // 一轮群聊只确认一次：选择继续后，连续失败会跳过，避免确认弹窗连发。
@@ -19640,7 +19724,7 @@ ${memoryText}
                 }
             }
             if (skippedFailedCount > 0) showToast(`另有 ${skippedFailedCount} 位 AI 请求失败，已跳过确认`, 'ri-error-warning-line');
-            if (!stoppedAfterFailure && threadManager[groupId]?.currentThreadId === sourceThreadId && group.allowProactive && rhythm.interrupt && Math.random() < rhythm.overlap * 0.45) {
+            if (!turnCtx.topic && !stoppedAfterFailure && threadManager[groupId]?.currentThreadId === sourceThreadId && group.allowProactive && rhythm.interrupt && Math.random() < rhythm.overlap * 0.45) {
                 const proactive = pickGroupSpeakers(group, '').find(id => !orderedMembers.includes(id));
                 if (proactive) await callGroupMemberAI('（请你主动接一句，延续群聊气氛。）', groupId, proactive, sourceThreadId, { turnContext: turnCtx });
             }
@@ -19668,7 +19752,9 @@ ${memoryText}
             if (shouldShowInCurrentThread()) {
                 appendMessageToDOM('other', `${getGroupMemberLabel(group, memberId)} 正在思考...`, 'text', member.avatar, getGroupMemberLabel(group, memberId), false, loadingId, { friendId: memberId, groupId });
             }
-            const memberHistory = group.memberThreads[memberId].messages;
+            const branch = memoryOwner(groupId,sourceThreadId);
+            if (!branch) return;
+            const memberHistory = branch.worldKey ? ((branch.worldHistory ||= {})[memberId] ||= []) : group.memberThreads[memberId].messages;
             /* 自动模式里第 2 位之后收到的是「（接着聊）」这类临时提示，不写进成员历史：
                否则历史里会堆一串「（继续）」，下次正常聊天时模型会莫名其妙地接着续。 */
             if (!opts.ephemeral) {
@@ -19764,7 +19850,7 @@ ${stickerListText}
             // 好感度注入放在成员人设之后：每个成员各自读取「它自己 × 用户」的好感度，
             // 因此在群聊里不同角色对用户的亲近程度可以完全不同。
             const groupAffinity = (() => {
-                try { return window.Affinity?.buildPromptContext?.(memberId, { group: true }) || ''; } catch (e) { return ''; }
+                try { return window.Affinity?.buildPromptContext?.(affinityScope(groupId,sourceThreadId,memberId), { group: true }) || ''; } catch (e) { return ''; }
             })();
             /* 属性调节在群聊里按「这个成员」取自己那一套（有单独设置就用自己的，
                否则用全局默认）。不同成员可以是完全不同的智商与傲娇程度。 */
@@ -19807,9 +19893,16 @@ ${stickerListText}
                成员常常接不上别人的话，或者把别人刚说过的内容重说一遍。 */
             const recentRoom = buildGroupRoomTranscript(groupId, sourceThreadId, { limit: 24, perLine: 160, maxChars: 1800 });
             const groupFeatureContext = buildGroupFeatureContext(group);
+            const social = !branch.worldKey && !opts.ephemeral && opts.turnContext && !opts.turnContext.socialAsked && !isSyntheticGroupPrompt(userMessage);
+            const guests = social && group.inviteFollow ? Object.keys(friendsData).filter(id=>!friendsData[id].isGroup&&!group.memberIds.includes(id)).slice(0,20) : [];
+            const extraScene = [publicLifeNotes(memberId,groupId,sourceThreadId),
+                opts.turnContext?.topic ? `本轮在公开讨论 #${opts.turnContext.topic}，只回应此话题。` : '',
+                social && group.dmFollow ? '若确实需要事后私聊用户，可在公开回复末尾另起一行写 [私聊:一句私聊内容]。不能包含其他人隐私。' : '',
+                guests.length ? '若需要一位群外好友参与，可在末尾另起一行写 [邀请:编号]。候选：'+JSON.stringify(guests.map((id,i)=>[i+1,getFriendDisplayName(id)])) : ''
+            ].filter(Boolean).join('\n');
             const messagesContext = [
                 { role: 'system', content: '你正在参加一个真实的多角色群聊。保持你自己的性格，只说你自己会说的话；可以接别人的话茬、表达不同意见、偶尔用表情或短句，但不要代替任何人发言，也不要写成剧本或旁白。多数时候一两句就够，不必每人总结全场。' },
-                { role: 'system', content: groupPersonaPrompt },
+                { role: 'system', content: groupPersonaPrompt + (extraScene ? '\n'+extraScene : '') },
                 { role: 'system', content: `群聊名称：${group.name}。群成员（含群头衔）：${group.memberIds.map(id => getGroupMemberLabel(group, id)).join('、')}。${getChatSettings().sendUserName !== false ? `当前用户名字：${myUserName}。` : '当前用户是一位真人玩家，你不知道 TA 的名字，不要凭空称呼名字。'}最近群聊实录（按时间顺序，含你和别人的发言）：\n${recentRoom || '（刚开场）'}\n${group.adminIds?.includes(memberId) ? '你是 AI 群管，可以基于群聊情况自主判断是否需要建议禁言或踢出成员，但不要假装用户下达了手动命令。' : ''}${group.allowMentions ? '只有真正在叫某个人时才使用 @名字。' : '不要 @ 或点名其他 AI 成员。'}如果你这次没什么想补充的，只回复“（不回应）”。${groupStickerInstruction}` },
                 ...(groupFeatureContext ? [{ role: 'system', content: groupFeatureContext }] : []),
                 ...contextHistory
@@ -19831,6 +19924,24 @@ ${stickerListText}
                 // let：AI 好感度自主判定会剥掉末尾的 [AFF:n] 标记后重新赋值
                 let aiResponse = data.choices?.[0]?.message?.content || '（无回复）';
 
+                const suggestion=String(aiResponse).match(/(?:^|\n)\s*\[(私聊|邀请)[:：]([^\]\n]{1,300})\]\s*$/);
+                if (suggestion && social) {
+                    aiResponse=aiResponse.slice(0,suggestion.index).trim()||'（不回应）';
+                    const dm=suggestion[1]==='私聊', value=suggestion[2].trim(), guest=guests[Number(value)-1];
+                    const target=threadManager[memberId]?.currentThreadId;
+                    const available=()=>groupManager[groupId]===group && group.memberIds.includes(memberId) && currentFriendId===groupId && threadManager[groupId]?.currentThreadId===sourceThreadId && !isGroupMemberMuted(group,memberId);
+                    if(available() && !opts.turnContext.socialAsked && (dm ? group.dmFollow && value && target!=null && !memoryOwner(memberId,target)?.worldKey : group.inviteFollow && guest)) {
+                        opts.turnContext.socialAsked=true;
+                        const yes=await Dlg.confirm({title:getFriendDisplayName(memberId)+(dm?' 想私聊你':' 建议邀请好友'),message:dm?'将下列消息写入该角色当前单聊，后续可能作为聊天上下文：\n'+value:'邀请 '+getFriendDisplayName(guest)+' 加入？新成员可能看到群聊历史。',okText:dm?'接收私聊':'确认邀请',cancelText:'不了'});
+                        if(yes && available()) {
+                            if(dm && group.dmFollow && target===threadManager[memberId]?.currentThreadId){
+                                if(addMessageToSpecificThread(memberId,target,'other',value,'text',true,{fromGroup:groupId})) {renderFriendList();showToast('已收到来自群聊的私信','ri-message-line');}
+                            } else if(!dm && group.inviteFollow && friendsData[guest] && !group.memberIds.includes(guest)) {
+                                group.memberIds.push(guest);ensureGroupThreadData(group);registerGroupFriend(group);saveGroupManager();renderFriendList();showToast('已邀请 '+getFriendDisplayName(guest),'ri-group-line');
+                            }
+                        }
+                    }
+                }
                 // 群成员也能读写变量（{{setvar::…}} / [var: …]），落地后从正文摘掉
                 try {
                     if (window.ChatVars && typeof ChatVars.applyDirectives === 'function') {
@@ -19860,7 +19971,7 @@ ${stickerListText}
                 try {
                     if (window.Affinity?.aiJudgeEnabled?.()) {
                         affinityJudged = window.Affinity.parseJudgeTag(aiResponse) !== null;
-                        const judged = window.Affinity.consumeJudge(memberId, aiResponse, 'AI 判定（群聊）');
+                        const judged = window.Affinity.consumeJudge(affinityScope(groupId,sourceThreadId,memberId), aiResponse, 'AI 判定（群聊）');
                         aiResponse = judged.text;
                     }
                 } catch (e) { affinityJudged = false; }
@@ -19872,7 +19983,7 @@ ${stickerListText}
                 // 好感度：群聊里同样按「成员 × 用户」单独结算，不按群聊整体算。
                 // AI 判定过这一轮就不再叠加固定增量，否则「AI 说不加」会变成「加」。
                 if (!affinityJudged) {
-                    try { window.Affinity?.settle?.(memberId, { reason: '群聊里搭了句话' }); } catch (e) { /* 不能影响对话 */ }
+                    try { window.Affinity?.settle?.(affinityScope(groupId,sourceThreadId,memberId), { reason: '群聊里搭了句话' }); } catch (e) { /* 不能影响对话 */ }
                 }
                 // 群聊：如果包含未备注表情包占位符，先自动生成备注
                 if (typeof ensureStickerRemarks === 'function') {
@@ -19922,7 +20033,7 @@ ${stickerListText}
                         // 不 await：记忆提取在后台进行，不阻塞下一位成员 / 界面
                         extractMemories(userMessage, aiResponse, memberId, {
                             groupId,
-                            groupName: group.name,
+                            groupName: group.name, threadId:sourceThreadId,
                             speakerName: getFriendDisplayName(memberId)
                         });
                     }
@@ -19937,7 +20048,7 @@ ${stickerListText}
 
                 // ========== AI @ AI 触发回复 ==========
                 // 检查这条 AI 回复是否 @ 了其他 AI，如果 @ 了，被 @ 的每个 AI 都独立判断是否回复
-                if (group.allowMentions && rhythm.interrupt && aiReplyRecursionDepth < rhythm.chainDepth) {
+                if (!opts.turnContext?.topic && group.allowMentions && rhythm.interrupt && aiReplyRecursionDepth < rhythm.chainDepth) {
                     const responseLower = aiResponse.toLowerCase();
                     const mentionedIds = [];
                     
@@ -20718,7 +20829,7 @@ ${stickerListText}
                     showToast('CSV 中没有可导入的记忆', 'ri-error-warning-line');
                     return;
                 }
-                const friendData = threadManager[currentFriendId];
+                const friendData = memoryOwner();
                 if (!friendData) return;
                 let imported = 0;
                 lines.slice(1).forEach(line => {
@@ -32847,10 +32958,12 @@ ${stickerListText}
         // 强制刷一次 —— 用户看到的就是「用着用着自己刷新了」。
         // 现在：新版本只在后台装好并停在 waiting，页面完全不受影响；
         // 只有用户主动点「设置 → 更多 → 刷新网站」时，才先让它接管再重载。
-        if ('serviceWorker' in navigator) {
-            let lastController = navigator.serviceWorker.controller;
-            navigator.serviceWorker.addEventListener('controllerchange', () => {
-                const current = navigator.serviceWorker.controller;
+        // 沙箱中属性可能存在但为空，或在读取时抛出 SecurityError。离线更新不可用不应阻塞主站初始化。
+        try {
+            const swContainer = navigator.serviceWorker;
+            let lastController = swContainer?.controller;
+            swContainer?.addEventListener?.('controllerchange', () => {
+                const current = swContainer.controller;
                 if (current === lastController) return;   // 同一份 SW 重复 claim，忽略
                 lastController = current;
                 // 用户正在点「刷新网站」：马上就会重载，不用再弹「去刷新网站更新」
@@ -32858,10 +32971,12 @@ ${stickerListText}
                 // 不刷新。只告知有新版本可用，怎么升级交给用户决定。
                 try { showToast('新版本已就绪，去「设置 → 更多 → 刷新网站」即可更新', 'ri-download-cloud-2-line'); } catch (e) { }
             });
+        } catch (error) {
+            console.warn('当前环境无法监听离线更新，继续启动主站：', error?.message || error);
         }
 
         init().catch(error => {
-            console.error('应用启动失败:', error);
+            console.error('应用启动失败:', error?.stack || error?.message || String(error));
             const box = document.createElement('div');
             box.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:99999;padding:14px 16px;border-radius:12px;background:#2a1d1d;color:#ffd9d9;border:1px solid #e07070;font:14px/1.6 sans-serif;';
             box.innerHTML = '页面没有加载完成。请关闭这个页面后重新打开一次；如果仍打不开，清除本站数据前请先导出备份。<br><small style="color:#e7b2b2;"></small>';
@@ -33554,7 +33669,7 @@ function estimateUsageFromContext(messagesContext, aiText) {
 
             if (memoryEnabled) {
                 try {
-                    const relevantMemories = await searchMemoriesByVector(userMessage, MEMORY_SEARCH_LIMIT, replyFriendId);
+                    const relevantMemories = await searchMemoriesByVector(userMessage, MEMORY_SEARCH_LIMIT, replyFriendId, replyThreadId);
                     if (relevantMemories.length > 0) {
                         const pinned = relevantMemories.filter(m => m.pinned);
                         const related = relevantMemories.filter(m => !m.pinned);
@@ -33681,7 +33796,7 @@ function estimateUsageFromContext(messagesContext, aiText) {
             // 好感度：把「当前关系阶段」写进提示词。位置放在角色设定之后、插件注入之前，
             // 这样插件（如猫娘指令）仍然位于整段提示词的最末尾（模型对尾部指令更敏感）。
             const affinityContext = (() => {
-                try { return window.Affinity?.buildPromptContext?.(replyFriendId) || ''; } catch (e) { return ''; }
+                try { return window.Affinity?.buildPromptContext?.(affinityScope(replyFriendId,replyThreadId)) || ''; } catch (e) { return ''; }
             })();
             /* AI 属性调节器：把「智商 165」「傲娇程度 80」这类数值翻译成一句人话描述。
                位置在角色设定之后、好感度之前 —— 它属于人设的一部分，但要让好感度的
@@ -33689,7 +33804,7 @@ function estimateUsageFromContext(messagesContext, aiText) {
             const attributeContext = (() => {
                 try { return window.AiAttributes?.buildPromptContext?.(replyFriendId) || ''; } catch (e) { return ''; }
             })();
-            let fullSystemPrompt = worldbookBefore + effectiveSystemPrompt + attributeContext + affinityContext + memoryContext + knowledgeContext + realTimeContext + worldbookAfter + vnEmotionHint;
+            let fullSystemPrompt = worldbookBefore + effectiveSystemPrompt + attributeContext + affinityContext + memoryContext + knowledgeContext + realTimeContext + worldbookAfter + vnEmotionHint + publicLifeNotes(replyFriendId,replyFriendId,replyThreadId);
 
             /* ================================================================
                Beta「按需取餐」：本轮只发最近几轮，更早的记录模型自己来查。
@@ -34195,7 +34310,7 @@ ${list}
                             // 而不是「数值真的变了」—— 即使 [AFF:0] 或被冷却/上限拦住，
                             // 也不应再叠加一次固定增量，否则 AI 的「不加」会变成「加」。
                             affinityJudged = window.Affinity.parseJudgeTag(rawFinalContent) !== null;
-                            const judged = window.Affinity.consumeJudge(replyFriendId, rawFinalContent, 'AI 判定');
+                            const judged = window.Affinity.consumeJudge(affinityScope(replyFriendId,replyThreadId), rawFinalContent, 'AI 判定');
                             finalContent = judged.text;
                         }
                     } catch (e) {
@@ -34414,14 +34529,14 @@ ${list}
 
                     if (memoryEnabled) {
                         // 不 await：记忆提取在后台进行，不阻塞界面
-                        extractMemories(userMessage, finalContent, replyFriendId);
+                        extractMemories(userMessage, finalContent, replyFriendId,{threadId:replyThreadId});
                     }
 
                     // 好感度结算：只在真正拿到 AI 回复时加，报错的那一条不算。
                     // AI 自主判定模式下，这一轮的增减已经由 consumeJudge 落地，
                     // 不能再叠加固定增量（否则「AI 判定 -3」反而变成净涨）。
                     if (!affinityJudged) {
-                        try { window.Affinity?.settle?.(replyFriendId, { reason: '聊了一会儿' }); } catch (e) { /* 不能影响对话 */ }
+                        try { window.Affinity?.settle?.(affinityScope(replyFriendId,replyThreadId), { reason: '聊了一会儿' }); } catch (e) { /* 不能影响对话 */ }
                     }
 
                     if (chatSettings.enableProactiveCare) {
@@ -34543,7 +34658,7 @@ ${list}
                             // 先判断「有没有标记」再改写文本：consumeJudge 会把标记剥掉，
                             // 之后再解析就永远拿不到了。
                             affinityJudged = window.Affinity.parseJudgeTag(aiResponse) !== null;
-                            const judged = window.Affinity.consumeJudge(replyFriendId, aiResponse, 'AI 判定');
+                            const judged = window.Affinity.consumeJudge(affinityScope(replyFriendId,replyThreadId), aiResponse, 'AI 判定');
                             aiResponse = judged.text;
                         }
                     } catch (e) { affinityJudged = false; }
@@ -34623,14 +34738,14 @@ ${list}
                     if (stillViewingReply()) scrollToBottom();
 
                     if (memoryEnabled) {
-                        extractMemories(userMessage, aiResponse, replyFriendId);
+                        extractMemories(userMessage, aiResponse, replyFriendId,{threadId:replyThreadId});
                     }
 
                     // 好感度结算（非流式分支）。与流式分支共用同一入口，
                     // 冷却与每日上限由 affinity.js 统一处理，这里不需要再判断。
                     // AI 判定模式下这一轮已经落地过了，不能再叠加固定增量。
                     if (!affinityJudged) {
-                        try { window.Affinity?.settle?.(replyFriendId, { reason: '聊了一会儿' }); } catch (e) { /* 不能影响对话 */ }
+                        try { window.Affinity?.settle?.(affinityScope(replyFriendId,replyThreadId), { reason: '聊了一会儿' }); } catch (e) { /* 不能影响对话 */ }
                     }
 
                     if (chatSettings.enableProactiveCare) {

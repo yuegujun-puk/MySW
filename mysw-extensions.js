@@ -8729,6 +8729,7 @@
     var CALL_EMO_TAG_RE = /\[\s*(?:emo|emotion|情绪)\s*[:：]\s*([a-zA-Z\u4e00-\u9fa5]{2,12})\s*\]/gi;
 
     var DEFAULT_SETTINGS = {
+        adaptivePause: false,   // 可选：根据说话节奏调整断句
         silenceMs: 1100,        // 静音多久算「说完了」
         maxRecordMs: 25000,     // 单次录音上限，防止一直录
         minVoiceMs: 300,        // 有效说话时长下限，太短当噪声丢掉
@@ -9633,6 +9634,8 @@
     /** 用户开口打断对方（通话最关键的手感：谁都能抢话） */
     function interruptByUser() {
         if (!call || call.closed) return;
+        call.turnId = (call.turnId || 0) + 1;
+        clearTimeout(call.turnListenTimer);
         stopSpeaking();
         try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) { /* 忽略 */ }
         setState('listening');
@@ -9664,17 +9667,25 @@
             var echoGate = Math.min(call.echoFloor * 1.7, threshold * 6);
             var bargeFloor = Math.max(threshold * 1.35, echoGate, 0.03);
             if (!inGrace && volume > bargeFloor) {
-                call.barge = (call.barge || 0) + 1;
-                if (call.barge >= 8) { call.barge = 0; interruptByUser(); }
+                if (!call.barge) call.barge = now;
+                if (now - call.barge >= 125) { call.barge = 0; interruptByUser(); }
             } else { call.barge = 0; }
             return;
         }
 
         var turn = call.turn;
         if (!turn || !call.recorder || call.recorder.state !== 'recording') return;
-        if (volume > threshold) { turn.hasSpoken = true; turn.lastVoiceAt = now; }
+        if (volume > threshold) {
+            var gap = now - turn.lastVoiceAt;
+            if (settings.adaptivePause && turn.hasSpoken && gap > 190 && gap < 1700) {
+                call.pauseAverage = (call.pauseAverage || 420) * 0.65 + gap * 0.35;
+            }
+            if (!turn.hasSpoken) turn.voiceStart = now;
+            turn.hasSpoken = true; turn.lastVoiceAt = now;
+        }
         var idleFor = turn.lastVoiceAt ? (now - turn.lastVoiceAt) : (now - turn.startedAt);
-        if (turn.hasSpoken && idleFor > settings.silenceMs) return stopRecording('silence');
+        var endDelay = settings.adaptivePause ? Math.max(700, Math.min(1700, (call.pauseAverage || 420)*1.5 + (turn.lastVoiceAt-turn.voiceStart > 3500 ? 530 : 240))) : settings.silenceMs;
+        if (turn.hasSpoken && idleFor > endDelay) return stopRecording('silence');
         if (now - turn.startedAt > settings.maxRecordMs) return stopRecording('timeout');
         if (!turn.hasSpoken && now - turn.startedAt > 6000) return stopRecording('nobody');
     }
@@ -10574,18 +10585,21 @@
             var persona = friendPersona();
             caption(persona.name ? (persona.name + ' 已接通') : '已接通');
             if (call.autoGreet !== false) {
+                var greetingOwner = call, greetingTurn = call.turnId;
+                function greetingValid(){return call===greetingOwner && !call.closed && !call.suspended && !call.recorder && call.turnId===greetingTurn;}
                 askAI('（我们刚接通电话，你先打个招呼，一句话就够。）', '').then(function (reply) {
-                    if (!call || call.closed) return;
+                    if (!greetingValid() || call.state!=='idle') return;
                     var body = deliverReply(reply);
                     if (!body) return resumeListening();
-                    return speak(body).then(resumeListening);
+                    return speak(body).then(function(){if(greetingValid()) resumeListening();});
                 }).catch(function () {
+                    if(!greetingValid())return;
                     // 开场白失败不算错：直接进入聆听，用户一开口对话就正常了
                     setState('idle');
-                    if (settings.autoListen) setTimeout(beginRecording, 300);
+                    scheduleTurnListen(300);
                 });
             } else {
-                if (settings.autoListen) setTimeout(beginRecording, 300);
+                scheduleTurnListen(300);
             }
             return call;
         }).catch(function (error) {
@@ -10600,6 +10614,7 @@
         if (!call) return;
         var current = call;
         current.closed = true;
+        clearTimeout(current.turnListenTimer);
         stopScreenShare(current, true);         // 先标记：所有进行中的异步回调立即失效
         try { if (current.rafId) cancelAnimationFrame(current.rafId); } catch (e) { /* 忽略 */ }
         stopSpeaking();
@@ -11284,6 +11299,14 @@
             toast('已回到原调（0 半音）', 'ri-restart-line');
         });
         if (autoEl) {
+            if (!$('vl-adaptive-pause')) {
+                var adaptive = document.createElement('label');
+                adaptive.style.cssText='display:flex;align-items:center;gap:6px;margin:8px 0';
+                adaptive.innerHTML='<input type="checkbox" id="vl-adaptive-pause"> 自适应断句（录音转写模式）';
+                (autoEl.closest('label') || autoEl).after(adaptive);
+                adaptive.firstChild.checked=settings.adaptivePause===true;
+                adaptive.firstChild.onchange=function(){settings.adaptivePause=this.checked;writeSettings();};
+            }
             autoEl.checked = settings.autoListen !== false;
             autoEl.addEventListener('change', function () {
                 settings.autoListen = autoEl.checked;
@@ -28762,7 +28785,7 @@ body.md-on .tx{white-space:normal;max-height:min(56vh,460px);overflow:auto}
         host.hidden = false;
         const fid = (typeof window.getCurrentFriendId === 'function' && window.getCurrentFriendId()) || null;
         if (!fid) return;
-        const info = describe(fid);
+        const info = describe(window.currentWorldAffinity?.(fid) || fid);
         host.querySelector('.affinity-badge-value').textContent = String(Math.round(info.value));
         host.dataset.level = info.level.name;
         host.style.setProperty('--affinity-progress', (info.progress * 100).toFixed(1) + '%');
