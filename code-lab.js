@@ -3199,6 +3199,15 @@
             '.cl-file .acts button.del:hover{color:var(--cl-err);background:rgba(229,115,127,.14)}',
             '.cl-emptyfiles{padding:14px;text-align:center;color:var(--cl-tx3);font-size:10.5px;line-height:1.7}',
 
+            /* GitHub 拉取：进度条 + 日志 */
+            '.cl-progress{height:6px;border-radius:99px;overflow:hidden;background:rgba(127,127,127,.18)}',
+            '.cl-progress>div{height:100%;width:0;background:var(--cl-gold,#e6c78a);border-radius:99px;transition:width .18s ease}',
+            '.cl-progress.indet>div{width:34%;animation:clGhIndet 1.15s ease-in-out infinite alternate}',
+            '@keyframes clGhIndet{from{margin-left:-34%}to{margin-left:100%}}',
+            '.cl-ghpull-step{font-size:11.5px;color:var(--cl-tx2,#a9acb5)}',
+            '.cl-ghpull-log{max-height:132px;overflow:auto;margin:8px 0 0;padding:8px 9px;border-radius:7px;background:rgba(0,0,0,.28);'
+                + 'font:10.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--cl-tx3,#8b8e98);white-space:pre-wrap;word-break:break-all}',
+
             /* 视图 tabs */
             '.cl-tabs{display:flex;align-items:center;gap:2px;flex:1;min-width:0;overflow:hidden}',
             '.cl-phead .cl-tab,.cl-phead button.cl-tab{width:auto;height:auto;min-width:0;display:block;padding:4px 7px;border-radius:6px;border:0;background:transparent;color:var(--cl-tx3);font-size:10.5px;white-space:nowrap;position:relative;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis}',
@@ -3551,7 +3560,7 @@
             '<div class="cl-ovl" id="cl-proj-ovl"><div class="cl-modal">',
             '  <div class="cl-mhead"><h3><i class="ri-folders-line"></i> 项目</h3><button type="button" class="x" data-close="cl-proj-ovl">✕</button></div>',
             '  <div class="cl-mbody"><div class="cl-field"><label for="cl-workspace-mode">工作台模式</label><select id="cl-workspace-mode"><option value="projects">普通项目</option><option value="spaces">用户代码空间</option></select></div><p id="cl-mode-note" style="color:var(--cl-tx2)"></p><div id="cl-proj-list"></div><div id="cl-refs-panel"></div></div>',
-            '  <div class="cl-mfoot"><button type="button" class="cl-btn" id="cl-import-zip"><i class="ri-upload-2-line"></i> 导入 ZIP</button><span class="grow"></span><button type="button" class="cl-btn primary" id="cl-newproj"><i class="ri-add-line"></i> 新建项目</button></div>',
+            '  <div class="cl-mfoot"><button type="button" class="cl-btn" id="cl-import-zip"><i class="ri-upload-2-line"></i> 导入 ZIP</button><button type="button" class="cl-btn" id="cl-ghpull-open"><i class="ri-github-fill"></i> GitHub 拉取</button><span class="grow"></span><button type="button" class="cl-btn primary" id="cl-newproj"><i class="ri-add-line"></i> 新建项目</button></div>',
             '</div></div>',
 
             /* —— 新建项目 —— */
@@ -3562,6 +3571,27 @@
             '    <div class="cl-field"><label>从模板开始</label><div class="cl-tplgrid" id="cl-tplgrid"></div></div>',
             '  </div>',
             '  <div class="cl-mfoot"><span class="grow"></span><button type="button" class="cl-btn" data-close="cl-tpl-ovl">取消</button><button type="button" class="cl-btn primary" id="cl-tpl-create">创建</button></div>',
+            '</div></div>',
+
+            /* —— 从 GitHub 拉取仓库 ——
+               trees API 拿文件树，raw.githubusercontent.com 逐文件下载。
+               普通模式受 MAX_FILES / MAX_FILE_BYTES 约束，超限文件会被跳过并提示。 */
+            '<div class="cl-ovl" id="cl-ghpull-ovl"><div class="cl-modal">',
+            '  <div class="cl-mhead"><h3><i class="ri-github-fill"></i> 从 GitHub 拉取仓库</h3><button type="button" class="x" data-close="cl-ghpull-ovl">✕</button></div>',
+            '  <div class="cl-mbody">',
+            '    <div class="cl-field"><label for="cl-ghpull-url">仓库地址</label><input type="text" id="cl-ghpull-url" spellcheck="false" autocomplete="off" placeholder="https://github.com/owner/repo（或直接 owner/repo）"><div class="hint" id="cl-ghpull-parse">支持 owner/repo、仓库主页链接；可带 /tree/分支名 或 ?ref=分支，不填分支用默认分支。</div></div>',
+            '    <div class="cl-field"><label>拉取到哪里</label>',
+            '      <label class="cl-chk"><input type="radio" name="cl-ghpull-target" value="new" id="cl-ghpull-new-opt" checked> 以仓库名新建项目，源码放到根目录</label>',
+            '      <label class="cl-chk"><input type="radio" name="cl-ghpull-target" value="current" id="cl-ghpull-cur-opt"> 拉到当前项目，放进「仓库名/」子目录</label>',
+            '      <div class="hint">普通模式有上限：最多 ' + MAX_FILES + ' 个文件、单文件 ' + fmtBytes(MAX_FILE_BYTES) + '，超出会跳过（工作台设置可开完全模式）；图片 / 字体等二进制文件以 Data URL 收进项目。拉取走 GitHub 公开 API，仅支持公开仓库。</div>',
+            '    </div>',
+            '    <div class="cl-field" id="cl-ghpull-prog" hidden>',
+            '      <div class="cl-ghpull-step" id="cl-ghpull-step">准备中…</div>',
+            '      <div class="cl-progress" style="margin-top:7px"><div id="cl-ghpull-bar"></div></div>',
+            '      <pre class="cl-ghpull-log" id="cl-ghpull-log" aria-live="polite"></pre>',
+            '    </div>',
+            '  </div>',
+            '  <div class="cl-mfoot"><span class="hint grow" id="cl-ghpull-info" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left"></span><button type="button" class="cl-btn" data-close="cl-ghpull-ovl">关闭</button><button type="button" class="cl-btn primary" id="cl-ghpull-go"><i class="ri-download-cloud-2-line"></i> 开始拉取</button></div>',
             '</div></div>',
 
             '<div class="cl-ovl" id="cl-team-ovl"><div class="cl-modal" role="dialog" aria-modal="true" aria-labelledby="cl-team-title">',
@@ -5139,7 +5169,7 @@
         return openZipBuiltin(await file.arrayBuffer());
     }
 
-    async function importZip(file, intoPath) {
+    async function importZip(file, intoPath, onProgress) {
         if (!window.JSZip && typeof DecompressionStream === 'undefined') {
             toast('当前浏览器不支持内置解压，也没加载 JSZip；可以先在本机解压再拖入文件', 'ri-error-warning-line');
             return 0;
@@ -5165,7 +5195,10 @@
         var paths = [];
         var prev = {};
         var skipped = [];
+        var cap = unlimitedMode() ? entries.length : Math.min(entries.length, 300);
         for (var i = 0; i < entries.length && (unlimitedMode() || i < 300); i++) {
+            /* 每个条目开始处理前先报一次进度：解压大包时让弹窗上的进度条一直活着 */
+            if (onProgress) { try { onProgress(i + 1, cap); } catch (e) { } }
             var rel = entries[i].rel.slice(basePrefix.length);
             if (!rel) continue;
             var p = normPath((intoPath ? intoPath + '/' : '') + rel);
@@ -5210,7 +5243,236 @@
             webp: 'image/webp', ico: 'image/x-icon', avif: 'image/avif', svg: 'image/svg+xml',
             woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf',
             mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', pdf: 'application/pdf'
-        }[e] || 'application/octet-stream';
+            }[e] || 'application/octet-stream';
+    }
+
+    /* ============================================================
+       GitHub 拉取仓库
+       思路：trees API 一次拿全文件树（自带 size，可提前按上限筛选），
+       再从 raw.githubusercontent.com 逐文件并发下载（那里 CORS 全放行；
+       zipball 会 302 到 codeload，其 CORS 头在浏览器里必挂，不能用）。
+       文件下完立即进 FILES（内存），点文件即从内存读出进编辑器，
+       与导入 ZIP 的行为完全一致。
+    ============================================================ */
+    var GH_PULL = null; // { running, ctrl, targetProjId, mode }
+
+    function parseGhUrl(raw) {
+        var s = String(raw || '').trim();
+        if (!s) return null;
+        /* 常见变体归一：SSH / 短链 / 带 www / git 协议 → https://github.com/... */
+        s = s.replace(/^git@github\.com:/i, 'https://github.com/')
+             .replace(/^ssh:\/\/git@github\.com\//i, 'https://github.com/')
+             .replace(/^(?:git|http):\/\/(?:www\.)?github\.com\//i, 'https://github.com/')
+             .replace(/^https:\/\/(?:www\.)?github\.com\//i, 'https://github.com/')
+             .replace(/^github\.com\//i, 'https://github.com/');
+        var branch = '';
+        var q = s.match(/[?#]ref=([^&#]+)/);
+        if (q) branch = decodeURIComponent(q[1]);
+        s = s.replace(/[?#].*$/, '');
+        /* archive 链接（…/archive/refs/heads/main.zip）也顺手认出来 */
+        var am = s.match(/\/archive\/refs\/(?:heads|tags)\/([^\/]+?)(?:\.zip|\.tar\.gz)?$/i);
+        if (am) { branch = decodeURIComponent(am[1]); s = s.slice(0, am.index); }
+        /* owner/repo 短格式 */
+        if (!/^https:\/\/github\.com\//i.test(s)) {
+            var om = s.match(/^([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/);
+            return om ? { owner: om[1], repo: om[2], branch: branch } : null;
+        }
+        var seg = s.replace(/^https:\/\/github\.com\//i, '').replace(/\.git$/i, '').split('/').filter(Boolean);
+        if (seg.length < 2) return null;
+        if ((seg[2] === 'tree' || seg[2] === 'blob') && seg.length > 3) {
+            branch = decodeURIComponent(seg.slice(3).join('/'));
+        }
+        return { owner: seg[0], repo: seg[1], branch: branch };
+    }
+
+    function ghProgress(pct, indet, text, reset) {
+        var bar = $('cl-ghpull-bar'), step = $('cl-ghpull-step');
+        if (step && text) step.textContent = text;
+        if (!bar) return;
+        var wrap = bar.parentElement;
+        if (reset) { bar.style.width = '0'; wrap.classList.remove('indet'); return; }
+        if (pct != null) { wrap.classList.remove('indet'); bar.style.width = Math.max(2, Math.min(100, pct)) + '%'; }
+        else if (indet) { wrap.classList.add('indet'); }
+    }
+    function ghLog(line) {
+        var log = $('cl-ghpull-log');
+        if (!log) return;
+        log.textContent += (log.textContent ? '\n' : '') + '[' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '] ' + line;
+        log.scrollTop = log.scrollHeight;
+    }
+
+    async function ghApiError(res, parsed) {
+        var msg = 'GitHub 返回 HTTP ' + res.status;
+        try {
+            var j = JSON.parse(await res.text());
+            if (j && j.message) msg = j.message;
+        } catch (e) { }
+        if (res.status === 404) msg = '仓库不存在，或它不是公开仓库（拉取走的是 GitHub 公开 API，私有仓库拉不了）';
+        if (res.status === 403 && /rate limit/i.test(msg)) msg = msg + '（未登录状态每小时限 60 次 API 请求，等一会儿再试）';
+        return new Error('拉取 ' + parsed.owner + '/' + parsed.repo + ' 失败：' + msg);
+    }
+
+    async function runGhPull() {
+        if (GH_PULL && GH_PULL.running) { GH_PULL.ctrl.abort(); return; }
+        var parsed = parseGhUrl($('cl-ghpull-url').value);
+        if (!parsed) {
+            ghLog('✗ 无法识别仓库地址。示例：https://github.com/owner/repo、owner/repo、…/tree/分支名');
+            toast('仓库地址格式不对', 'ri-error-warning-line');
+            return;
+        }
+        var mode = (document.querySelector('input[name="cl-ghpull-target"]:checked') || {}).value || 'new';
+        if (SPACE_MODE && mode === 'new') { toast('代码空间模式暂时只支持拉到当前空间', 'ri-information-line'); return; }
+        if (!window.JSZip && typeof DecompressionStream === 'undefined') {
+            toast('当前浏览器不支持内置解压，也没加载 JSZip，无法解压源码包', 'ri-error-warning-line');
+            return;
+        }
+        var go = $('cl-ghpull-go');
+        var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        GH_PULL = { running: true, ctrl: ctrl, targetProjId: CUR && CUR.id, mode: mode };
+        go.textContent = '停止';
+        $('cl-ghpull-prog').hidden = false;
+        $('cl-ghpull-log').textContent = '';
+        $('cl-ghpull-info').textContent = '';
+        ghProgress(null, false, '', true);
+        try {
+            /* 1. 仓库信息：拿默认分支，顺便确认仓库存在 */
+            ghProgress(null, true, '获取仓库信息…');
+            ghLog('→ ' + parsed.owner + '/' + parsed.repo + (parsed.branch ? '（分支 ' + parsed.branch + '）' : '（默认分支）'));
+            var api = 'https://api.github.com/repos/' + encodeURIComponent(parsed.owner) + '/' + encodeURIComponent(parsed.repo);
+            var res = await fetch(api, { headers: { 'Accept': 'application/vnd.github+json' }, signal: ctrl && ctrl.signal });
+            if (!res.ok) throw await ghApiError(res, parsed);
+            var meta = await res.json();
+            var branch = parsed.branch || meta.default_branch || 'main';
+            var info = (meta.full_name || parsed.owner + '/' + parsed.repo) + ' · 分支 ' + branch + (meta.size ? ' · 约 ' + fmtBytes(meta.size * 1024) : '');
+            ghLog('→ ' + info);
+            $('cl-ghpull-info').textContent = info;
+
+            /* 2. 文件树：一次 trees API 拿全树（zipball 会 302 到 codeload，
+                  那里的 CORS 头只认 render.githubusercontent.com，浏览器里必挂，
+                  所以改成 trees + raw.githubusercontent.com 逐文件下载）。 */
+            ghProgress(null, true, '获取文件树…');
+            var treeRes = await fetch(api + '/git/trees/' + encodeURIComponent(branch) + '?recursive=1', { headers: { 'Accept': 'application/vnd.github+json' }, signal: ctrl && ctrl.signal });
+            if (!treeRes.ok) throw await ghApiError(treeRes, parsed);
+            var treeData = await treeRes.json();
+            if (treeData.truncated) ghLog('⚠ 仓库太大，GitHub 截断了文件树，只能拉到部分文件');
+            var blobs = (treeData.tree || []).filter(function (t) { return t && t.type === 'blob' && normPath(t.path); });
+            /* tree 自带 size：超上限的文件不用下载就能跳过 */
+            var capN = unlimitedMode() ? Infinity : 300;
+            var plan = [], skippedBig = 0, over = 0;
+            blobs.forEach(function (t) {
+                if (!unlimitedMode() && Number(t.size || 0) > MAX_FILE_BYTES) { skippedBig++; return; }
+                if (plan.length >= capN) { over++; return; }
+                plan.push(t);
+            });
+            if (!plan.length) throw new Error('分支里没有可拉取的文件（全为空目录，或都超出大小上限）');
+            ghLog('→ 共 ' + blobs.length + ' 个文件：下载 ' + plan.length
+                + (skippedBig ? ' · 跳过超大文件 ' + skippedBig : '')
+                + (over ? ' · 超出 ' + capN + ' 个上限截断 ' + over : ''));
+
+            /* 3. 落地：新建项目（源码放根目录）或写进当前项目（仓库名/ 子目录） */
+            var into = '';
+            if (GH_PULL.mode === 'new') {
+                if (CUR) { saveSessionsSoon(true); if (await saveProject(CUR) === false) throw new Error('当前项目保存失败，已取消新建'); }
+                ghLog('→ 新建项目「' + parsed.repo + '」');
+                await createProject(parsed.repo, 'blank');
+            } else {
+                if (!CUR || CUR.id !== GH_PULL.targetProjId) throw new Error('拉取期间切换了项目，为避免写错地方已取消写入');
+                into = parsed.repo;
+                ghLog('→ 写入当前项目，放到「' + into + '/」子目录');
+            }
+
+            /* 4. 逐文件下载（4 路并发）：每个文件下完立即进 FILES，
+                  进度条按文件数推进，中途停止也能保住已下载的部分 */
+            ghProgress(0, false, '下载文件… 0 / ' + plan.length);
+            var prev = {};
+            function markPrev(p) {
+                if (!Object.prototype.hasOwnProperty.call(prev, p)) prev[p] = Object.prototype.hasOwnProperty.call(FILES, p) ? FILES[p] : null;
+            }
+            var done = 0, okN = 0, failed = [], idx = 0;
+            async function ghWorker() {
+                for (;;) {
+                    var i = idx++;
+                    if (i >= plan.length) return;
+                    var t = plan[i];
+                    var p = normPath((into ? into + '/' : '') + t.path);
+                    try {
+                        var url = 'https://raw.githubusercontent.com/' + encodeURIComponent(parsed.owner)
+                            + '/' + encodeURIComponent(parsed.repo)
+                            + '/' + encodeURIComponent(branch)
+                            + '/' + t.path.split('/').map(encodeURIComponent).join('/');
+                        var r = await fetch(url, { signal: ctrl && ctrl.signal });
+                        if (!r.ok) throw new Error('HTTP ' + r.status);
+                        var name = t.path.toLowerCase();
+                        var val;
+                        if (/\.(png|jpe?g|gif|webp|ico|avif|woff2?|ttf|otf|mp3|wav|mp4|pdf)$/.test(name)) {
+                            val = 'data:' + mimeOf(name) + ';base64,' + bytesToBase64(new Uint8Array(await r.arrayBuffer()));
+                        } else {
+                            val = await r.text();
+                        }
+                        if (!val) throw new Error('内容为空');
+                        if (!unlimitedMode() && byteLen(val) > MAX_FILE_BYTES) throw new Error('超出单文件上限');
+                        markPrev(p);
+                        FILES[p] = val;
+                        delete READ_CACHE[p];
+                        okN++;
+                    } catch (err) {
+                        if (err && (err.name === 'AbortError' || /abort/i.test(String(err && err.message)))) throw err;
+                        failed.push(t.path + '（' + (err && err.message ? err.message : '读取失败') + '）');
+                    }
+                    done++;
+                    ghProgress(done / plan.length * 100, false, '下载文件… ' + done + ' / ' + plan.length);
+                }
+            }
+            /* 任一 worker 抛 AbortError 就整体转入停止分支；其余错误已按文件记录 */
+            var abortErr = null;
+            function ghSafeWorker() { return ghWorker().catch(function (e) { if (!abortErr) abortErr = e; }); }
+            await Promise.all([ghSafeWorker(), ghSafeWorker(), ghSafeWorker(), ghSafeWorker()]);
+            if (abortErr) throw abortErr;
+
+            /* 5. 收尾：快照 + 变更记录 + 刷新文件树 / 预览 */
+            if (okN) {
+                var snap = { at: Date.now(), label: 'GitHub 拉取', files: prev };
+                SNAPSHOTS.push(snap);
+                if (!unlimitedMode() && SNAPSHOTS.length > MAX_SNAPSHOTS) SNAPSHOTS.shift();
+                lastBatchSnap = snap;
+                bumpSession(); renderFiles(); refreshPreviewSoon();
+                CHANGES.push({ at: Date.now(), label: 'GitHub 拉取 ' + (meta.full_name || parsed.owner + '/' + parsed.repo) + '@' + branch + '（' + okN + ' 个文件）', path: into || '…', add: 0, del: 0 });
+                persistChanges();
+            }
+            ghProgress(100, false, '完成');
+            ghLog('✓ 写入 ' + okN + ' 个文件'
+                + (failed.length ? ' · 失败 ' + failed.length + ' 个：' + failed.slice(0, 3).join('、') + (failed.length > 3 ? ' 等' : '') : ''));
+            if (failed.length) toast(failed.length + ' 个文件下载失败，详见拉取日志', 'ri-error-warning-line');
+            else toast('GitHub 拉取完成：' + okN + ' 个文件', 'ri-github-line');
+            if (GH_PULL.mode === 'new') { renderProjects(); closeOvl('cl-proj-ovl'); }
+        } catch (e) {
+            if (e && (e.name === 'AbortError' || /abort/i.test(String(e && e.message)))) {
+                ghLog('■ 已停止（已下载完成的文件会保留）');
+                ghProgress(null, false, '已停止', true);
+            } else {
+                var msg = e && e.message ? e.message : String(e);
+                ghLog('✗ ' + msg);
+                ghProgress(null, false, '失败');
+                toast('GitHub 拉取失败：' + msg, 'ri-error-warning-line');
+            }
+        } finally {
+            if (GH_PULL) GH_PULL.running = false;
+            go.textContent = '开始拉取';
+        }
+    }
+
+    function openGhPullDialog() {
+        /* 代码空间模式没有「以仓库名新建」这条路，把选项灰掉并默认拉到当前空间 */
+        var newOpt = $('cl-ghpull-new-opt');
+        if (SPACE_MODE && newOpt) {
+            newOpt.disabled = true;
+            newOpt.parentElement.style.opacity = '.5';
+            $('cl-ghpull-cur-opt').checked = true;
+        }
+        $('cl-ghpull-prog').hidden = true;
+        ghProgress(null, false, '', true);
+        openOvl('cl-ghpull-ovl');
+        setTimeout(function () { try { $('cl-ghpull-url').focus(); } catch (e) { } }, 60);
     }
 
     async function handleFiles(list, intoPath) {
@@ -6555,6 +6817,14 @@
             closeOvl('cl-proj-ovl');
             els.fileInput.click();
         });
+        $('cl-ghpull-open').addEventListener('click', openGhPullDialog);
+        $('cl-ghpull-url').addEventListener('input', function () {
+            var p = parseGhUrl(this.value);
+            var t = $('cl-ghpull-parse');
+            if (p) t.textContent = '识别为：' + p.owner + ' / ' + p.repo + (p.branch ? ' · 分支 ' + p.branch : ' · 未指定分支（用默认分支）');
+            else t.textContent = '支持 owner/repo、仓库主页链接；可带 /tree/分支名 或 ?ref=分支，不填分支用默认分支。';
+        });
+        $('cl-ghpull-go').addEventListener('click', runGhPull);
         document.querySelectorAll('#cl-root [data-close]').forEach(function (b) {
             b.addEventListener('click', function () { closeOvl(b.getAttribute('data-close')); });
         });
