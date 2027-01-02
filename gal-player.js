@@ -965,9 +965,13 @@
         j.ends=[record].concat(j.ends.filter(function(e){return e.pc!==record.pc;}));
         writeJournal(j);
     }
+    function journalText(zh,en) {
+        try { return (window.SiteI18n?.getLang() || localStorage.getItem('siteLang') || document.documentElement.lang) === 'en' ? en : zh; }
+        catch (_) { return /^en/i.test(navigator.language) ? en : zh; }
+    }
     function openJournal() {
         var j=readJournal(), dlg=document.createElement('dialog');
-        dlg.setAttribute('aria-label','剧情树与回忆画廊');
+        dlg.setAttribute('aria-label',journalText('剧情树与回忆画廊','Story tree and memories'));
         dlg.style.cssText='width:min(570px,92vw);max-height:82vh;box-sizing:border-box;background:#191924;color:#f7ebd6;border:1px solid #b69c69;border-radius:18px;padding:18px;overflow:auto;overscroll-behavior:contain;font:15px/1.65 system-ui';
         var nav=el('div'), body=el('div');
         nav.style.cssText='display:flex;gap:6px;flex-wrap:wrap;position:sticky;top:0;background:#191924;padding-bottom:10px;z-index:1';
@@ -976,26 +980,26 @@
         function tree(){
             body.replaceChildren();
             var keys=Object.keys(j.routes).filter(function(k){return NODES[k] && Array.isArray(NODES[k].choices);});
-            if(!keys.length)body.textContent='抵达第一个选择点后，这里会记录分支。';
+            if(!keys.length)body.textContent=journalText('抵达第一个选择点后，这里会记录分支。','Reach the first choice to start tracking routes.');
             keys.forEach(function(k){
                 var node=NODES[k], rows=j.routes[k], taken=rows.filter(function(r){return !r.pending;});
-                var box=panel((rows[0]?.chapter || '选择点')+' · #'+(Number(k)+1));
+                var box=panel((rows[0]?.chapter || journalText('选择点','Choice'))+' · #'+(Number(k)+1));
                 if(node.prompt)box.appendChild(el('p',null,node.prompt));
                 node.choices.filter(function(c){return c && c.text;}).forEach(function(c,i){
                     var r=taken.find(function(x){return x.index===i && x.text===c.text;});
-                    var line=el('div',null,r?'├ '+r.text+' → #'+(r.dest+1):'├ 未探索');
+                    var line=el('div',null,r?'├ '+r.text+' → #'+(r.dest+1):journalText('├ 未探索','├ Unexplored'));
                     line.style.cssText='padding:7px;color:'+(r?'#f5d294':'#a49eb4');box.appendChild(line);
                 });
                 var slot='before-'+k, save=readSave(slot);
-                if(save && String(save.pc)===k) action(box,'回到选择前 · '+new Date(save.time).toLocaleDateString(),function(){dlg.close();restore(save);});
+                if(save && String(save.pc)===k) action(box,journalText('回到选择前 · ','Restore before choice · ')+new Date(save.time).toLocaleDateString(),function(){dlg.close();restore(save);});
             });
         }
         function gallery(){
             body.replaceChildren();
-            if(!j.ends.length)body.textContent='到达结局后可在这里回看最后十二句。';
-            j.ends.forEach(function(e){var box=panel(e.title);box.appendChild(el('p',null,new Date(e.time).toLocaleString()));var details=el('details');details.appendChild(el('summary',null,'回看终章'));e.lines.forEach(function(t){details.appendChild(el('p',null,t));});box.appendChild(details);});
+            if(!j.ends.length)body.textContent=journalText('到达结局后可在这里回看最后十二句。','Reach an ending to replay its last twelve lines here.');
+            j.ends.forEach(function(e){var box=panel(e.title);box.appendChild(el('p',null,new Date(e.time).toLocaleString()));var details=el('details');details.appendChild(el('summary',null,journalText('回看终章','Replay ending')));e.lines.forEach(function(t){details.appendChild(el('p',null,t));});box.appendChild(details);});
         }
-        action(nav,'剧情树',tree);action(nav,'回忆画廊 · '+j.ends.length,gallery);action(nav,'关闭',function(){dlg.close();});
+        action(nav,journalText('剧情树','Story tree'),tree);action(nav,journalText('回忆画廊 · ','Memories · ')+j.ends.length,gallery);action(nav,journalText('关闭','Close'),function(){dlg.close();});
         dlg.append(nav,body);dlg.addEventListener('click',function(e){e.stopPropagation();});dlg.addEventListener('keydown',function(e){e.stopPropagation();});dlg.onclose=function(){dlg.remove();};document.body.appendChild(dlg);tree();dlg.showModal();
     }
     /* ---------------- 标题画面 ---------------- */
@@ -1042,7 +1046,7 @@
         var bCfg = el('button', null, '设置');
         bCfg.onclick = function () { openConfig(); };
         menu.appendChild(bLoad);
-        var journalButton=el('button',null,'剧情树 · 回忆画廊');
+        var journalButton=el('button',null,journalText('剧情树 · 回忆画廊','Story tree · Memories'));
         journalButton.onclick=openJournal;
         menu.appendChild(journalButton);
         menu.appendChild(bCfg);

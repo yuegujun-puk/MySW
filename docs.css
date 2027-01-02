@@ -242,6 +242,37 @@ a:hover { color: var(--accent-gold); }
 }
 .docs-topbar-nav::-webkit-scrollbar { display: none; }
 
+.docs-lang {
+    display: inline-flex;
+    flex: none;
+    gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--border-light);
+    border-radius: 11px;
+    background: var(--border-color);
+}
+.docs-lang button {
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    min-width: 42px;
+    min-height: 30px;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    color: var(--doc-text-soft);
+    background: transparent;
+    cursor: pointer;
+    transition: color var(--transition-fast), background var(--transition-fast);
+}
+.docs-lang button:hover { color: var(--accent-gold); }
+.docs-lang button[aria-pressed="true"] {
+    color: var(--accent-gold);
+    background: var(--doc-gold-soft);
+    border-color: var(--doc-gold-line);
+}
+.docs-lang button:focus-visible { outline: 2px solid var(--accent-gold); outline-offset: 1px; }
+
 .docs-topbar-nav a {
     display: inline-flex;
     align-items: center;

@@ -186,6 +186,8 @@
         dlg.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between"><b>双模型试聊</b><button type="button" class="pbtn" id="pt-close" aria-label="关闭">×</button></div><p style="font-size:13px">两位模型使用当前 API 站点。每轮各调用一次，角色模型接收当前卡片设定，陪练只看角色名、场景与试聊正文。不会改卡或写入创作历史。</p><div style="display:grid;gap:9px"><label>角色模型 ID<input id="pt-role" maxlength="160"></label><label>陪练模型 ID<input id="pt-user" maxlength="160"></label><label>试聊场景<textarea id="pt-scene" rows="2" maxlength="600">第一次见面，试探对方的性格和说话方式。</textarea></label><label>轮数 <select id="pt-count"><option>1</option><option>2</option><option selected>3</option><option>5</option></select></label></div><p id="pt-state" role="status"></p><div id="pt-log" style="max-height:32vh;overflow:auto;overscroll-behavior:contain;white-space:pre-wrap;overflow-wrap:anywhere"></div><div style="display:flex;gap:8px;margin-top:12px"><button type="button" class="pbtn primary" id="pt-go">开始试聊</button><button type="button" class="pbtn" id="pt-stop" disabled>停止</button></div>';
         document.body.appendChild(dlg);
         dlg.querySelectorAll('input,textarea').forEach(function(el){el.style.cssText='display:block;width:100%;box-sizing:border-box;padding:9px;font:16px system-ui;border-radius:8px;border:1px solid #8887;background:transparent;color:inherit';});
+        var trialEnglish = window.SiteI18n?.getLang() === 'en';
+        if (trialEnglish) $('pt-scene').value = 'First meeting: explore the character’s personality and speaking style.';
         var job = null, log = $('pt-log'), state = $('pt-state');
         function stop(){ if(job) job.abort(); job=null; $('pt-go').disabled=false; $('pt-stop').disabled=true; }
         $('pt-close').onclick=function(){stop();dlg.close();};
@@ -209,7 +211,7 @@
             function line(side,text){
                 history.push({side:side,text:text});
                 var row=document.createElement('p');row.style.cssText='border-left:3px solid '+(side?'#55bca6':'#9b8ee5')+';padding:8px 12px;background:#8881;border-radius:6px';
-                row.textContent=(side?card.name:'陪练')+'：'+text;log.appendChild(row);log.scrollTop=log.scrollHeight;
+                row.textContent=(side?card.name:(trialEnglish?'Partner':'陪练'))+(trialEnglish?': ':'：')+text;log.appendChild(row);log.scrollTop=log.scrollHeight;
             }
             try {
                 var greeting=SK.normalizeWelcome(card.welcomeMessage || '');
@@ -217,7 +219,7 @@
                 for(var i=0;i<rounds*2;i++){
                     var side=i%2;
                     state.textContent='第 '+(Math.floor(i/2)+1)+' / '+rounds+' 轮 · '+(side?'角色':'陪练')+'正在回复…';
-                    var messages=[{role:'system',content:prompts[side]+'\n试聊场景：'+scene+'\n只输出你的下一句，不加角色名前缀。'}];
+                    var messages=[{role:'system',content:prompts[side]+'\n试聊场景：'+scene+'\n只输出你的下一句，不加角色名前缀。'+(trialEnglish?' Reply in English unless the scenario specifies another language.':'')}];
                     history.forEach(function(m){messages.push({role:m.side===side?'assistant':'user',content:m.text});});
                     if(!history.length)messages.push({role:'user',content:'请开始这段对话。'});
                     else if(messages[1].role==='assistant')messages.splice(1,0,{role:'user',content:'请按场景打个招呼。'});
