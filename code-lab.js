@@ -3468,7 +3468,7 @@
 
             /* 右栏 */
             '.cl-right{flex:0 0 var(--cl-right-w,400px);display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--cl-panel);border-left:1px solid var(--cl-line);position:relative}',
-            '.cl-right.cl-hide{display:none}',
+            '@media (min-width:821px){.cl-right.cl-hide{display:none}}',
             '.cl-resize{position:absolute;left:-3px;top:0;bottom:0;width:6px;cursor:col-resize;z-index:4}',
             '.cl-resize:hover{background:rgba(230,199,138,.25)}',
             '.cl-sec{display:flex;flex-direction:column;min-height:0}',
@@ -3809,7 +3809,7 @@
             '  <button type="button" class="cl-mini" id="cl-undo" title="检查点：回到任意一次改动之前"><i class="ri-arrow-go-back-line"></i><span class="lbl">撤销</span></button>',
             '  <button type="button" class="cl-mini" id="cl-guide" title="工具与快捷键"><i class="ri-question-line"></i><span class="lbl">帮助</span></button>',
             '  <button type="button" class="cl-mini" id="cl-cfg" title="工作台设置"><i class="ri-settings-3-line"></i><span class="lbl">设置</span></button>',
-            '  <button type="button" class="cl-mini" id="cl-toggle-right" title="显示/隐藏右侧栏"><i class="ri-layout-right-2-line"></i></button>',
+            '  <button type="button" class="cl-mini" id="cl-toggle-right" aria-label="显示/隐藏右侧栏" aria-controls="cl-right" title="显示/隐藏右侧栏" style="min-width:32px;flex-shrink:0"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>',
             '  <button type="button" class="cl-mini" id="cl-close" title="回到主站"><i class="ri-close-line"></i><span class="lbl">关闭</span></button>',
             '</header>',
             '<div class="cl-body">',
@@ -7198,6 +7198,11 @@
     /* ============================================================
        22. 绑定
     ============================================================ */
+    function syncRightLayout() {
+        var mobile = window.matchMedia('(max-width:820px)').matches;
+        els.right.classList.toggle('cl-hide', !mobile && !PREVIEW_FOCUS && !CFG.rightOpen);
+        els.right.classList.toggle('on', mobile && PREVIEW_FOCUS);
+    }
     function bindShell() {
         var mode = $('cl-plan-mode'), placeholder = els.input.placeholder;
         mode.addEventListener('change', function () {
@@ -7295,17 +7300,20 @@
             row.querySelector('input').focus();
         });
         $('cl-team-save').addEventListener('click', saveTeamSettings);
+        var drawerQuery = window.matchMedia('(max-width:820px)');
+        if (drawerQuery.addEventListener) drawerQuery.addEventListener('change', syncRightLayout);
+        else drawerQuery.addListener(syncRightLayout);
         $('cl-toggle-right').addEventListener('click', function () {
-            /* 窄屏下右栏是抽屉：点一下就是开 / 关抽屉；宽屏下才是显示 / 隐藏整列。 */
-            if (window.innerWidth <= 820) {
-                var open = els.right.classList.toggle('on');
-                if (open) setTimeout(function () { refreshPreview(); }, 60);
-                return;
+            if (PREVIEW_FOCUS) { setPreviewFocus(false); return; }
+            var open;
+            if (drawerQuery.matches) {
+                els.right.classList.remove('cl-hide');
+                open = els.right.classList.toggle('on');
+            } else {
+                open = !els.right.classList.toggle('cl-hide');
+                saveCfg({ rightOpen: open });
             }
-            var hidden = els.right.classList.toggle('cl-hide');
-            CFG.rightOpen = !hidden;
-            saveCfg({ rightOpen: !hidden });
-            setTimeout(function () { if (!hidden) refreshPreview(); }, 60);
+            if (open && (PREVIEW_DIRTY || !els.frame.srcdoc)) refreshPreview(true);
         });
         document.querySelectorAll('#cl-root .cl-tab').forEach(function (t) {
             t.addEventListener('click', function () { switchView(t.getAttribute('data-view')); });
@@ -9303,8 +9311,7 @@
             MOUNTED = true;
             try {
                 els.root.style.setProperty('--cl-right-w', CFG.rightWidth + 'px');
-                if (!CFG.rightOpen) els.right.classList.add('cl-hide');
-                else if (window.innerWidth <= 820) els.right.classList.remove('on');
+                syncRightLayout();
             } catch (e) { }
         }
         OPENED = true;

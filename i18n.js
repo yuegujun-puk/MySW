@@ -167,7 +167,7 @@
         var d = jsonGet('customFriendsData');
         return !!(d && typeof d === 'object' && Object.keys(d).length);
     }
-    var pickerPending = !readLang() && !safeGet(WELCOME_SEEN_KEY) &&
+    var pickerPending = !document.currentScript?.hasAttribute('data-skip-language-picker') && !readLang() && !safeGet(WELCOME_SEEN_KEY) &&
         !apiStoreConfigured() && !aiChatConfigured() && !threadsConfigured() && !rolesConfigured();
     var afterCbs = [];
 
