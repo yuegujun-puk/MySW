@@ -16707,17 +16707,12 @@ function isFeatureEnabled(featureId) {
 })();
 
 // ==========================================
-// 5. LaTeX + Mermaid 渲染支持（开关控制：enable-latex-mermaid）
+// 5. Mermaid 渲染支持（LaTeX 已移到 chat-math.js，与这里共用开关）
 // ==========================================
 (function enableLatexMermaid() {
     if (!isFeatureEnabled('enable-latex-mermaid')) {
         return;
     }
-
-    const katexCss = document.createElement('link');
-    katexCss.rel = 'stylesheet';
-    katexCss.href = 'https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css';
-    document.head.appendChild(katexCss);
 
     function loadScript(url, callback) {
         const script = document.createElement('script');
@@ -16726,12 +16721,7 @@ function isFeatureEnabled(featureId) {
         document.head.appendChild(script);
     }
 
-    let katexLoaded = false;
     let mermaidLoaded = false;
-
-    loadScript('https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js', () => {
-        katexLoaded = true;
-    });
 
     loadScript('https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js', () => {
         if (window.mermaid) {
@@ -16755,40 +16745,6 @@ function isFeatureEnabled(featureId) {
         }
     });
 
-    window.renderMathAndDiagrams = function(content) {
-        if (!content) return content;
-        
-        content = content.replace(/\$([^\$\n]+)\$/g, (match, formula) => {
-            if (katexLoaded && window.katex) {
-                try {
-                    return katex.renderToString(formula.trim(), {
-                        throwOnError: false,
-                        displayMode: false
-                    });
-                } catch(e) {
-                    return match;
-                }
-            }
-            return match;
-        });
-
-        content = content.replace(/\$\$([^\$]+)\$\$/g, (match, formula) => {
-            if (katexLoaded && window.katex) {
-                try {
-                    return '<div class="katex-display">' + katex.renderToString(formula.trim(), {
-                        throwOnError: false,
-                        displayMode: true
-                    }) + '</div>';
-                } catch(e) {
-                    return match;
-                }
-            }
-            return match;
-        });
-
-        return content;
-    };
-
     window.renderMermaidDiagrams = function(container) {
         if (!mermaidLoaded || !window.mermaid) return;
         
@@ -16810,8 +16766,6 @@ function isFeatureEnabled(featureId) {
 
     const style = document.createElement('style');
     style.textContent = `
-        .katex { font-size: 1.1em; }
-        .katex-display { overflow-x: auto; overflow-y: hidden; padding: 10px 0; margin: 10px 0; }
         .mermaid-diagram { background: #1a1c23; padding: 16px; border-radius: 8px; margin: 12px 0; text-align: center; }
         .mermaid-diagram svg { max-width: 100%; height: auto; }
     `;

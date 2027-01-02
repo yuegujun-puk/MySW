@@ -129,7 +129,8 @@
         article.className = `fc-message fc-${message.role}`;
         label.textContent = message.role === 'user' ? lang('你', 'You') : 'AI';
         body.setAttribute('data-no-i18n', '');
-        if (message.content) body.textContent = message.content;
+        if (message.content && window.ChatMath) ChatMath.setText(body, message.content);
+        else if (message.content) body.textContent = message.content;
         article.append(label);
         if (message.content) article.append(body);
         if (Array.isArray(message.att) && message.att.length) {

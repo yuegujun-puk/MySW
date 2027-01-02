@@ -3041,6 +3041,22 @@ kbd { background: var(--bg-sidebar); border: 1px solid #555; border-bottom-width
 }
 .markdown-preview-popover[hidden] { display: none; }
 
+/* 公式只在自身内部横向滚动；避免宽矩阵撑开聊天气泡和手机输入预览。 */
+.sw-tex { overflow-wrap: normal; word-break: normal; }
+.sw-tex:has(> math), .sw-tex:has(> .katex) {
+    display: inline-block; vertical-align: middle; max-width: 100%; overflow-x: auto; overflow-y: hidden;
+    white-space: nowrap; padding-block: .12em; scrollbar-width: thin;
+}
+.sw-tex.sw-tex-block {
+    display: block; max-width: 100%; overflow-x: auto; overflow-y: hidden;
+    padding-block: .35em; margin-block: .35em; text-align: center; scrollbar-width: thin;
+}
+.sw-tex > math { font-family: math; font-size: 1.12em; }
+.sw-tex > .katex, .sw-tex > .katex-display > .katex { font-size: 1.1em; }
+.sw-tex.sw-tex-block > math, .sw-tex.sw-tex-block > .katex-display {
+    width: max-content; margin: 0 auto; padding: 0; overflow: visible;
+}
+
 /* 群聊 @ 成员菜单：挂到 body 上，避免被聊天区 overflow 裁掉。
    具体的 left / top / width 由 JS 按输入框实时测量。 */
 .mention-menu {

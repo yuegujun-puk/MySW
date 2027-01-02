@@ -14063,7 +14063,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
 
             // Markdown 结构（代码块、列表、表格、引用等）不能按标点拆散，否则会破坏渲染语义。
             const hasMarkdownStructure = /```|^\s{0,3}([-*+]\s+|\d+\.\s+|>\s+)|^\s*\|.+\|\s*$/m.test(text);
-            if (hasMarkdownStructure) return [text];
+            if (hasMarkdownStructure || window.ChatMath?.hasMath(text)) return [text];
 
             const MAX_SEGMENT_LENGTH = 220;
             const MIN_SEGMENT_LENGTH = 48;
@@ -14333,7 +14333,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                     // 用户手动分过 / 已经 AI 分过：这条就是最新的，到此为止
                     if (Array.isArray(m.userSegments) && m.userSegments.length) return;
                     if (Array.isArray(m.aiSegments) && m.aiSegments.length && m.aiSegmentsHash === segTextHash(text)) return;
-                    if (/\[\s*sticker\s*:/i.test(text)) return;
+                    if (/\[\s*sticker\s*:/i.test(text) || window.ChatMath?.hasMath(text)) return;
                     requestAiSegments(fid, thread.id, m);
                     return;
                 }
@@ -14347,6 +14347,8 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
             const clean = list => Array.isArray(list) ? list.filter(s => typeof s === 'string' && s.trim()) : null;
             const user = clean(msg.userSegments);
             if (user && user.length && (!msg.userSegmentsHash || msg.userSegmentsHash === hash)) return user;
+            // 旧 AI 分段可能切在公式中间。手动分段仍优先，自动分段交给下方结构保护。
+            if (window.ChatMath?.hasMath(text)) return null;
             if (getSegmentationMode() === 'ai') {
                 const ai = clean(msg.aiSegments);
                 if (ai && ai.length && msg.aiSegmentsHash === hash) return ai;
@@ -15137,9 +15139,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                         tag.textContent = '💬 主动关怀';
                         bubble.appendChild(tag);
                     }
-                    // 使用 DOMPurify 清理 marked 解析后的 HTML，防止 XSS
-                    const parsedHtml = marked.parse(segmentText);
-                    appendSanitizedHtml(bubble, parsedHtml);
+                    appendChatMarkdown(bubble, segmentText);
                     }
                 } else if (segment.kind === 'image' || type === 'image') {
                     bubble = document.createElement('img');
@@ -15179,8 +15179,7 @@ const disableImageCompressionCheckbox = document.getElementById('disable-image-c
                         bubble.style.backgroundImage = `url('${currentBubbleImage}')`;
                     }
                     applyBubbleTextStyle(bubble);
-                    const fallbackHtml = marked.parse(String(segment.value == null ? '' : segment.value));
-                    appendSanitizedHtml(bubble, fallbackHtml);
+                    appendChatMarkdown(bubble, String(segment.value ?? ''));
                 }
 
                 // 压缩摘要：气泡换成「虚线摘要块」样式（标签在 nickSpan 之后插入）
@@ -28643,7 +28642,7 @@ ${stickerListText}
                 preview.hidden = true;
                 return;
             }
-            preview.innerHTML = sanitizeMessage(marked.parse(messageInput.value));
+            preview.innerHTML = renderChatMarkdown(messageInput.value);
             preview.hidden = false;
         }
 
@@ -29893,6 +29892,16 @@ ${stickerListText}
                 '"': '&quot;',
                 "'": '&#39;'
             }[ch]));
+        }
+
+        function renderChatMarkdown(text) {
+            return window.ChatMath ? ChatMath.markdown(text, sanitizeMessage) : sanitizeMessage(marked.parse(text));
+        }
+
+        function appendChatMarkdown(target, text) {
+            // 追加而非覆盖，保留主动关怀等已有标签。公式节点在 DOMPurify 清理之后生成。
+            target.insertAdjacentHTML('beforeend', renderChatMarkdown(text));
+            enhanceCodeBlocks(target);
         }
 
         function appendSanitizedHtml(target, html) {
@@ -34136,9 +34145,12 @@ ${list}
                             // 流式阶段也遵循「显示思考过程」设置，避免思考内容短暂闪现。
                             // 用户已经离开发起这次回复的对话：不再往当前界面写字，避免串到别的角色
                             if (!stillViewingReply() || !bubbleElement.isConnected) return;
-                            bubbleElement.textContent = typeof getDisplayableAiText === 'function'
+                            const streamText = typeof getDisplayableAiText === 'function'
                                 ? getDisplayableAiText(cleaned, chatSettings)
                                 : cleaned;
+                            // 流式不解析整篇 Markdown，只有闭合的公式提前排版。
+                            if (window.ChatMath) ChatMath.setText(bubbleElement, streamText);
+                            else bubbleElement.textContent = streamText;
                             scrollToBottom();
                             // 视觉小说模式：把正在生成的正文实时推给舞台
                             try { window.VNMode?.onStream?.(cleaned); } catch (e) {}
@@ -34505,7 +34517,7 @@ ${list}
                     } else if (lastRenderedDiv && bubbleElement) {
                         // 单段：沿用流式气泡，仅做最终 Markdown 渲染。
                         // 用户已切走时气泡不在当前聊天区，只保留上面已经写回原对话的数据。
-                        bubbleElement.innerHTML = sanitizeMessage(marked.parse(displayContent || '🎭'));
+                        bubbleElement.innerHTML = renderChatMarkdown(displayContent || '🎭');
                         enhanceCodeBlocks(bubbleElement);
                         if (savedAiMessage?.id) messageDiv.dataset.messageId = savedAiMessage.id;
                         const metaDiv = document.createElement('div');

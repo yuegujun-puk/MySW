@@ -435,15 +435,15 @@
 
     function renderRich(text) {
         var out = String(text == null ? '' : text);
-        try { if (window.renderMathAndDiagrams) out = window.renderMathAndDiagrams(out); } catch (e) { /* 无 KaTeX 就原样 */ }
-        try { if (window.marked) out = window.marked.parse(out); } catch (e) { /* 保持纯文本 */ }
-        // 安全兜底：DOMPurify（CDN 被拦截 / 加载失败）缺失时，上面的产物是「未经净化的 HTML」，
-        // 绝不能直接写进 innerHTML；这里降级为纯文本（& < > 转义），与主站 sanitizeMessage 的策略一致。
-        if (!window.DOMPurify) {
-            return out.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        function clean(html) {
+            return DOMPurify.sanitize(html, { ADD_TAGS: ['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs', 'marker'], ADD_ATTR: ['style', 'viewBox', 'd', 'fill', 'stroke', 'stroke-width', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'points', 'transform', 'marker-end', 'id', 'class', 'text-anchor', 'font-size', 'dominant-baseline', 'width', 'height', 'refX', 'refY', 'orient', 'markerWidth', 'markerHeight'] });
         }
-        try { if (window.DOMPurify) out = DOMPurify.sanitize(out, { ADD_TAGS: ['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'defs', 'marker'], ADD_ATTR: ['style', 'viewBox', 'd', 'fill', 'stroke', 'stroke-width', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'points', 'transform', 'marker-end', 'id', 'class', 'text-anchor', 'font-size', 'dominant-baseline', 'width', 'height', 'refX', 'refY', 'orient', 'markerWidth', 'markerHeight'] }); } catch (e) { /* 忽略 */ }
-        return out;
+        try {
+            if (window.DOMPurify && window.marked) {
+                return window.ChatMath ? ChatMath.markdown(out, clean) : clean(marked.parse(out));
+            }
+        } catch (e) { /* 解析或净化失败只显示原文 */ }
+        return out.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     }
 
     /* ================= Mermaid 画图(学习辅导自带加载,不依赖 optimizations.js 开关) ================= */
