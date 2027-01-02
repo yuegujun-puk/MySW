@@ -4111,6 +4111,11 @@ body.light-theme .search-result-item:hover {
 	/* 选关条：工坊关卡一多就装不下，给横向滚动条。
 	   不改 .bg-size-row 本身（玩法/你控两排仍然换行），只动这一排。 */
 	#fif-level-row {
+	    /* 纵排时 overflow 会让自动最小高度变为 0。空间不足时滚动侧栏，不能压扁选关条。 */
+	    flex: 0 0 auto;
+	    width: 100%;
+	    min-height: 50px;
+	    box-sizing: border-box;
 	    flex-wrap: nowrap;
 	    /* flex 子项默认 min-width:auto，会按按钮总宽撑开父栏，
 	       横向滚动条就永远不出现。锁成 0 才按侧栏宽度滚动。 */
@@ -4126,8 +4131,8 @@ body.light-theme .search-result-item:hover {
 	}
 	#fif-level-row::-webkit-scrollbar { height: 6px; }
 	#fif-level-row::-webkit-scrollbar-thumb { background: rgba(230,199,138,.4); border-radius: 6px; }
-	#fif-level-row > span { position: sticky; left: 0; background: #1c1f27; z-index: 1; }
-	#fif-level-row button { flex: 0 0 auto; }
+	#fif-level-row > span { flex: 0 0 auto; white-space: nowrap; }
+	#fif-level-row button { flex: 0 0 auto; min-width: 44px; min-height: 44px; white-space: nowrap; }
 	#fif-level-row button.fif-custom { border-style: dashed; }
 
 	/* ============================================================
@@ -4229,7 +4234,7 @@ body.light-theme .search-result-item:hover {
 	    /* 窄屏侧栏改成横向换行后，选关条仍要独占一行并能横滚。
 	       下面那条 .bg-side button 会把按钮设成可收缩，这里压回去，
 	       否则关卡多了是被挤扁而不是出滚动条。 */
-	    #forest-icefire #fif-level-row { flex: 1 1 100%; }
+	    #forest-icefire #fif-level-row { flex: 0 0 100%; }
 	    #forest-icefire #fif-level-row button { flex: 0 0 auto; }
 	    #forest-icefire .bg-side h3 { flex: 1 1 100%; font-size: .92em; }
 	    #forest-icefire .bg-side p { flex: 1 1 100%; font-size: .76em; }
@@ -4493,6 +4498,7 @@ body.light-theme .kb-fetch-tip { color: #8a8578; }
 	flex-direction: column; flex-wrap: nowrap; align-items: stretch;
 	max-height: none; overflow-y: auto; padding: 8px 10px;
     }
+    #forest-icefire .bg-side h3, #forest-icefire .bg-side p { flex: 0 0 auto; }
     #forest-icefire .bg-side h3 { font-size: .88em; }
     #forest-icefire .bg-side p { font-size: .72em; }
     #forest-icefire .bg-side button { flex: 0 0 auto; padding: 6px 8px; font-size: .78em; }

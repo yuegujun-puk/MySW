@@ -1272,6 +1272,7 @@ window.DOCS_EN && Object.assign(window.DOCS_EN, {
 
 /* ---- 批次：生图接口跨域（CORS）解决办法 ---- */
 window.DOCS_EN && Object.assign(window.DOCS_EN, {
+  "对话配图：在聊天设置或论坛设置分别开启并保存，默认关闭。单聊、群聊、论坛私信、定向评论回复和手动邀请发帖时，AI 可按需生成一张图。使用工作室当前保存的接口、模型与画幅参数，需要密钥时请在可信设备上记住 Key。仅发送生成的画面描述，不附带工作室草稿或参考图，调用可能收费。示例：画一张雨后的街景给我。": "Conversation images: Enable and save separately in Chat or Forum settings (off by default). AI can generate one image per response in individual and group chats, forum DMs, direct comment replies and manually requested posts. It uses the current saved Studio API, model and image settings. If required, remember the key on a trusted device. Only the generated description is sent, not Studio drafts or references. Fees may apply. Try: Draw a street after the rain.",
   "🌐 生图接口跨域（CORS）怎么办": "🌐 Image API blocked by CORS — what to do",
   "AI 生图工作室是纯前端页面：请求由你的浏览器直接发给你填写的生图服务，不经过本站服务器。有些生图站 / 中转站只允许服务器调用，没有在响应里放行跨域（CORS），页面就会提示「未能读取服务响应」，浏览器控制台里能看到 blocked by CORS policy。这不是 Key、模型或地址填错了，而是对方不允许网页直连。": "AI Image Studio is a pure front-end page: requests go straight from your browser to the image service you enter, never through this site's server. Some image sites / relays only allow server-side calls and do not send CORS headers, so the page reports “could not read the service response” and the browser console shows <code>blocked by CORS policy</code>. This is not a wrong key, model or URL — the service simply does not allow direct browser calls.",
   "可以按从省事到折腾的顺序处理：": "Work through these in order, from easiest to most involved:",

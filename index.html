@@ -1628,6 +1628,10 @@
                 <!-- 聊天设置 Tab -->
                 <div id="tab-chat" class="tab-content">
                     <div class="form-group">
+                        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" style="width:auto" id="chat-art"><span>允许 AI 在聊天中生图</span></label>
+                        <p style="font-size:.85em;opacity:.8"><span>单聊和群聊可按需发送配图。画面描述会发给生图服务，可能产生费用。</span> <a href="image-studio.html" target="_blank" rel="noopener">配置生图工作室</a></p>
+                    </div>
+                    <div class="form-group">
                         <label for="max-context-rounds">最大上下文轮数</label>
                         <p style="font-size: 0.8em; color: #888; margin-bottom: 5px;">限制发送给 AI 的历史消息对数。设为 0 则不限制；不会被固定锁定为 20 轮。</p>
                         <input type="number" id="max-context-rounds" value="0" min="0" step="1">
@@ -3760,6 +3764,7 @@
     <script src="ai-identity.js"></script>
     <!-- 历史消息在可选扩展包之前渲染，公式识别需先就绪。KaTeX 在首次出现公式时按需加载。 -->
     <script src="chat-math.js"></script>
+    <script src="conversation-art.js"></script>
     <script src="mysw-core.js"></script>
     <!-- 完整数据备份与本机自动备份引擎（多站点 / 游戏存档 / IndexedDB 全量打包） -->
     <script src="backup-manager.js"></script>

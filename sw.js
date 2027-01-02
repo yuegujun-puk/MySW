@@ -8,8 +8,8 @@
 // 逐版本的变更记录不再写进代码（此前堆了 126 条、占了本文件八成篇幅）。
 // Cache Storage 是同源共享的；无法确定归属的旧版无 scope 缓存不自动删除。
 const CACHE_PREFIX = 'mysw:' + encodeURIComponent(new URL('./', self.location.href).pathname) + ':';
-const STATIC_CACHE = CACHE_PREFIX + 'static-v331';
-const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v323';
+const STATIC_CACHE = CACHE_PREFIX + 'static-v333';
+const DYNAMIC_CACHE = CACHE_PREFIX + 'dynamic-v325';
 
 /* 「设置 → 更多 → 刷新网站」的第 2/3/4 档会在地址后带一个 _mysw 时间戳再重载。
    见到这个参数就进入「强制走网络」窗口：
@@ -265,6 +265,7 @@ const STATIC_ASSETS = [
   './forum.html',
   './forum.css',
   './forum.js',
+    './conversation-art.js',
   './character.html',
   './character-market.css',
   // 冰火人关卡市场（独立站点，风格与角色卡市场同源）

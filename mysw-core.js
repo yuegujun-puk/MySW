@@ -3657,6 +3657,7 @@ ${dialogueText}`;
                 settings = null;
             }
             if (settings) {
+                document.getElementById('chat-art').checked = settings.allowArt === true;
                 maxContextRoundsInput.value = settings.maxContextRounds !== undefined ? settings.maxContextRounds : 0;
                 maxTokensInput.value = settings.maxTokens !== undefined ? settings.maxTokens : 1024;
                 if (memoryExtractionMaxTokensInput) memoryExtractionMaxTokensInput.value = settings.memoryExtractionMaxTokens ?? 1200;
@@ -3784,6 +3785,7 @@ ${dialogueText}`;
 
         function saveChatSettings() {
             const settings = {
+                allowArt: document.getElementById('chat-art').checked,
                 maxContextRounds: parseNonNegativeIntegerInput(maxContextRoundsInput, 0),
                 // 复用本文件已有的 parsePositiveIntegerInput（已处理 NaN 兜底与基数）
                 maxTokens: parsePositiveIntegerInput(maxTokensInput, 1024),
@@ -19786,7 +19788,8 @@ ${memoryText}
 
             // 群聊与单聊共用表情包调用规则：有备注时直接把备注当作图片语义，
             // 无备注时是否允许后续识图由用户的表情包识图开关控制。
-            let groupStickerInstruction = '';
+            const groupArt = chatSettings.allowArt === true && !opts.ephemeral && !isSyntheticGroupPrompt(userMessage) && window.ConversationArt;
+                let groupStickerInstruction = '';
             const groupStickers = (typeof loadMyStickers === 'function') ? loadMyStickers() : [];
             const groupCanUseStickers = getFeatureToggles().aiCanUseMyStickers === true;
             const groupCanVisionStickers = getFeatureToggles().aiCanVisionStickers === true;
@@ -19902,7 +19905,7 @@ ${stickerListText}
             const messagesContext = [
                 { role: 'system', content: '你正在参加一个真实的多角色群聊。保持你自己的性格，只说你自己会说的话；可以接别人的话茬、表达不同意见、偶尔用表情或短句，但不要代替任何人发言，也不要写成剧本或旁白。多数时候一两句就够，不必每人总结全场。' },
                 { role: 'system', content: groupPersonaPrompt + (extraScene ? '\n'+extraScene : '') },
-                { role: 'system', content: `群聊名称：${group.name}。群成员（含群头衔）：${group.memberIds.map(id => getGroupMemberLabel(group, id)).join('、')}。${getChatSettings().sendUserName !== false ? `当前用户名字：${myUserName}。` : '当前用户是一位真人玩家，你不知道 TA 的名字，不要凭空称呼名字。'}最近群聊实录（按时间顺序，含你和别人的发言）：\n${recentRoom || '（刚开场）'}\n${group.adminIds?.includes(memberId) ? '你是 AI 群管，可以基于群聊情况自主判断是否需要建议禁言或踢出成员，但不要假装用户下达了手动命令。' : ''}${group.allowMentions ? '只有真正在叫某个人时才使用 @名字。' : '不要 @ 或点名其他 AI 成员。'}如果你这次没什么想补充的，只回复“（不回应）”。${groupStickerInstruction}` },
+                { role: 'system', content: `群聊名称：${group.name}。群成员（含群头衔）：${group.memberIds.map(id => getGroupMemberLabel(group, id)).join('、')}。${getChatSettings().sendUserName !== false ? `当前用户名字：${myUserName}。` : '当前用户是一位真人玩家，你不知道 TA 的名字，不要凭空称呼名字。'}最近群聊实录（按时间顺序，含你和别人的发言）：\n${recentRoom || '（刚开场）'}\n${group.adminIds?.includes(memberId) ? '你是 AI 群管，可以基于群聊情况自主判断是否需要建议禁言或踢出成员，但不要假装用户下达了手动命令。' : ''}${group.allowMentions ? '只有真正在叫某个人时才使用 @名字。' : '不要 @ 或点名其他 AI 成员。'}如果你这次没什么想补充的，只回复“（不回应）”。${groupStickerInstruction}${groupArt ? groupArt.instruction : ''}` },
                 ...(groupFeatureContext ? [{ role: 'system', content: groupFeatureContext }] : []),
                 ...contextHistory
             ];
@@ -19976,6 +19979,8 @@ ${stickerListText}
                 } catch (e) { affinityJudged = false; }
 
                 // 历史里存清洗后的文本，避免标记又被回传给模型、越积越多
+                const drawing = groupArt && groupArt.split(aiResponse, true);
+                if (drawing) aiResponse = drawing.text;
                 memberHistory.push({ role: 'assistant', content: aiResponse });
                 trimGroupMemberHistory(memberHistory);
                 chatMessages.querySelector(`[data-message-id="${loadingId}"]`)?.remove();
@@ -20021,6 +20026,15 @@ ${stickerListText}
                     }
                 });
                 saveGroupManager();
+                if (drawing?.prompt && firstSavedId && getChatSettings().allowArt === true) {
+                    groupArt.generate(drawing.prompt, showToast).then(src => {
+                        const room = threadManager[groupId]?.threads?.find(t => t.id === sourceThreadId);
+                        if (!src || !room?.messages.some(m => m.id === firstSavedId)) return;
+                        const meta = {friendId: memberId, groupId};
+                        const msg = addMessageToSpecificThread(groupId, sourceThreadId, 'other', src, 'image', false, meta);
+                        if (msg && shouldShowInCurrentThread()) appendMessageToDOM('other', src, 'image', member.avatar, getGroupMemberLabel(group, memberId), false, msg.id, meta);
+                    }).catch(() => showToast('配图保存失败'));
+                }
                 /* 群聊长期记忆：只在「用户真的说了话、成员真的回了话」时后台提取。
                    自动接话的「（接着聊）」、冷场暖场、群内通报、AI 之间互 cue 都是内部提示，
                    拿去提取只会得到一堆噪音，所以统一跳过。 */
@@ -31910,7 +31924,8 @@ ${stickerListText}
                 setLocalStorageSafely('accentColor', '#e6c78a');
                 applyAccentColor('#e6c78a');
             } else if (activeTab === 'chat') {
-                maxContextRoundsInput.value = 0;
+                document.getElementById('chat-art').checked = false;
+            maxContextRoundsInput.value = 0;
                 maxTokensInput.value = 1024;
                 if (memoryExtractionMaxTokensInput) memoryExtractionMaxTokensInput.value = 1200;
                 enableLongTermMemoryCheckbox.checked = true;
@@ -33887,7 +33902,17 @@ function estimateUsageFromContext(messagesContext, aiText) {
 - 自然地与用户交流，就像真实人物一样`;
 
             // ========== 表情包使用指南（仅在用户允许时注入） ==========
-            let stickerInstruction = '';
+            const art = chatSettings.allowArt === true && window.ConversationArt;
+                if (art) fullSystemPrompt += art.instruction;
+                function sendDrawing(prompt) {
+                    if (!prompt || getChatSettings().allowArt !== true) return;
+                    art.generate(prompt, showToast).then(src => {
+                        if (!src || !threadManager[replyFriendId]?.threads?.find(t => t.id === replyThreadId)?.messages.some(m => m.segmentGroup === replyBatchId)) return;
+                        const msg = saveReplySegment('other', src, 'image');
+                        if (msg) showInChat('other', src, 'image', friend.avatar, replyDisplayName(), false, msg.id, {});
+                    }).catch(() => showToast('配图保存失败'));
+                }
+                let stickerInstruction = '';
             const stickers = (typeof loadMyStickers === 'function') ? loadMyStickers() : [];
             const aiCanUseStickers = (typeof isFeatureEnabled === 'function')
                 ? isFeatureEnabled('aiCanUseMyStickers')
@@ -34129,9 +34154,10 @@ ${list}
                             lastStreamRenderAt = performance.now();
                             // 流式阶段同步剥离表情包占位符，避免打字时出现 [sticker:0] 裸文本
                             // 与最终渲染的 stripStickerPlaceholders 保持正则一致（严格闭合）。
-                            const cleanedStickers = (typeof stripStickerPlaceholders === 'function')
+                            let cleanedStickers = (typeof stripStickerPlaceholders === 'function')
                                 ? stripStickerPlaceholders(accumulatedContent)
                                 : accumulatedContent.replace(/\[+\s*sticker\s*:\s*\d+\s*\]+/gi, '');
+                            if (art) cleanedStickers = cleanedStickers.replace(/^[ \t]*\[\[draw[:：].*$/gim, '');
                             /* AI 属性调节：[[attr:智商=150]] 必须在流式阶段就吃掉。
                                否则标记会随着打字在气泡里冒出来、然后又被删掉，看着像乱码；
                                末尾还没闭合的半截标记也先切掉，等这一轮结束再由 consumeTags 统一结算。 */
@@ -34354,6 +34380,8 @@ ${list}
                         }
                     } catch (e) { console.warn('[属性调节] 标记处理失败:', e); }
 
+                    const drawing = art && art.split(finalContent, true);
+                    if (drawing) finalContent = drawing.text;
                     // 最终再执行一次 Markdown 解析，避免流式阶段高频解析阻塞 UI
                     streamRenderFinalized = true;
                     if (stillViewingReply()) {
@@ -34539,6 +34567,7 @@ ${list}
                         messageDiv.querySelector('.message-content')?.appendChild(metaDiv);
                     }
 
+                    sendDrawing(drawing?.prompt);
                     if (memoryEnabled) {
                         // 不 await：记忆提取在后台进行，不阻塞界面
                         extractMemories(userMessage, finalContent, replyFriendId,{threadId:replyThreadId});
@@ -34646,6 +34675,8 @@ ${list}
                     }
                     // let：下面「好感度 AI 自主判定」会把末尾的 [AFF:n] 标记剥离后重新赋值
                     let aiResponse = data.choices[0].message.content;
+                    const drawing = art && art.split(aiResponse, true);
+                    if (drawing) aiResponse = drawing.text;
                     const nonStreamUsage = extractUsage(data);
                     // 推理模型：思考内容与正文分开返回（字段名各家不同，兼容数组 / 对象形态）
                     const nonStreamMessage = data.choices?.[0]?.message || {};
@@ -34749,6 +34780,7 @@ ${list}
                     }
                     if (stillViewingReply()) scrollToBottom();
 
+                    sendDrawing(drawing?.prompt);
                     if (memoryEnabled) {
                         extractMemories(userMessage, aiResponse, replyFriendId,{threadId:replyThreadId});
                     }

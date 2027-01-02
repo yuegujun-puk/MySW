@@ -1037,6 +1037,15 @@
       || /我(真是|就是)(个)?(废物|菜鸡|垃圾|傻子)/.test(t);
   }
 
+  async function illustrated(role, prompt, options = {}) {
+    const art = db.allowArt === true && window.ConversationArt;
+    const raw = await aiCall(role, prompt, {...options, art});
+    if (!raw || !art) return {text:raw};
+    const {text, prompt:desc} = art.split(raw,true);
+    const image = desc && db.allowArt === true && !db.silence ? await art.generate(desc, toast) : '';
+    return {text, image};
+  }
+
   async function aiCall(role, prompt, options) {
     const opts = options || {};
     // 角色提示词是懒加载的：让某个角色发言前，先确保它所在的分片已到位，
@@ -1088,7 +1097,7 @@
     const requestOnce = async (userContent) => {
       const url = window.ApiModule?.buildChatUrl(api.apiUrl);
       const data = await window.ApiModule.requestJson(url, window.ApiModule.createChatFetchOptions(api, [
-        { role: 'system', content: systemFinal },
+        { role: 'system', content: systemFinal + (opts.art ? opts.art.instruction : '') },
         { role: 'user', content: userContent }
       ], { max_tokens: 300 }));
       return data.choices?.[0]?.message?.content?.trim() || null;
@@ -1098,7 +1107,7 @@
       let text = cleanForumText(await requestOnce(prompt));
       if (!text) return null;
       if (looksSelfDeprecating(text)) return null;
-      if (!enMode && isMostlyForeign(text)) {
+      if (!enMode && isMostlyForeign(opts.art ? opts.art.split(text,true).text : text)) {
         // 免费模型偶尔整篇飙英文：发帖场景再给一次「只用中文重写」的机会；
         // （AI 英文模式开启时，英文输出正是目标结果，上面已跳过该判定）
         // 评论/回复场景直接不发，宁可不发也不发一段英文。
@@ -1236,14 +1245,14 @@
     if (!role) return toast('请先在「论坛角色」选择角色');
     toast(`${role.name} 正在浏览论坛…`);
     const board = db.boards[Math.floor(Math.random() * db.boards.length)] || '综合';
-    const content = await aiCall(role, `请为「${board}」分区发一条简短、有个人风格的论坛帖子，50~160字。可以带一点语气词，但不要标题党。`, { retryChinese: true });
+    const {text:content,image} = await illustrated(role, `请为「${board}」分区发一条简短、有个人风格的论坛帖子，50~160字。可以带一点语气词，但不要标题党。`, { retryChinese: true });
     // aiCall 可能因为「输出不像中文 / 自我贬低」而主动丢弃结果。
     // 这时必须给一句反馈，否则用户看到的是「正在浏览论坛…」之后什么都没有。
     if (!content) return toast(`${role.name} 这次没想到要说什么，稍后再试试`);
     const tags = await aiPostTags(role, board, content);
     const post = {
       id: uid(), authorId: role.id, title: content.slice(0, 22) + (content.length > 22 ? '…' : ''),
-      content, board, tags, time: Date.now(), likes: 0, likedBy: [], comments: [], shares: 0,
+      content, image, board, tags, time: Date.now(), likes: 0, likedBy: [], comments: [], shares: 0,
       views: 0, pinned: false, locked: false
     };
     db.posts.unshift(post);
@@ -1289,11 +1298,11 @@
       : mention;
     if (!role) return;
     if (!preferRoleId && role.activity < 5) return;
-    const reply = await aiCall(role, preferRoleId
+    const {text:reply,image} = await illustrated(role, preferRoleId
       ? `有用户在论坛里回复了你的发言：「${text.slice(0, 500)}」。请用一到两句自然回复，像论坛里接话那样。`
       : `有人在帖子中提到了你：${text.slice(0, 600)}。用一句到两句自然回复。`);
     if (!reply) return;
-    post.comments.push({
+    post.comments.push({ image,
       id: uid(), authorId: role.id, content: reply, time: Date.now(),
       likes: 0, likedBy: [], replyTo: null,
       floor: topLevelCount(post) + 1, postId: post.id
@@ -1999,11 +2008,11 @@
     if (!role) { toast('这个角色已不在论坛里，无法回复'); return; }
     // 带上最近几轮私信作为上下文，回复才接得上话
     const history = dmContext(id, role);
-    const reply = await aiCall(role,
+    const {text:reply,image} = await illustrated(role,
       `你们在私信里聊到这里：\n${history}\n\n用户最后一条消息是「${(content || '（一张图片）').slice(0, 80)}」。请直接回应用户这条消息。`,
       { mode: 'dm' });
     if (reply) {
-      const received = { id: uid(), to: 'user', from: id, content: reply, time: Date.now() };
+      const received = { id: uid(), to: 'user', from: id, content: reply, image, time: Date.now() };
       db.dms.push(received);
       save(); showDmArrival(received);
     } else if (!db.silence) {
@@ -2021,11 +2030,11 @@
     const role = activeRoles().find(r => r.id === id);
     if (!role) return;
     toast(`已分享给 ${role.name}，等 TA 说点什么…`);
-    const reply = await aiCall(role,
+    const {text:reply,image} = await illustrated(role,
       `用户刚私信分享给你一篇论坛帖子：\n标题：《${post.title}》\n作者：${author(post.authorId).name}\n分区：${currentBoardOf(post)}\n正文：${String(post.content || '').slice(0, 600)}\n\n请用一到两句自然的口吻回应这次分享，可以顺带说说你对这篇帖子本身的看法，像朋友之间转发帖子那样。`,
       { mode: 'dm' });
     if (!reply) return;
-    const received = { id: uid(), to: 'user', from: id, content: reply, time: Date.now() };
+    const received = { id: uid(), to: 'user', from: id, content: reply, image, time: Date.now() };
     db.dms.push(received);
     save(); showDmArrival(received);
     if (!$('.dm-messages') || currentDmId !== id) toast(`${role.name} 回了你一句`);
@@ -2113,6 +2122,10 @@
     try { base = JSON.parse(localStorage.getItem('aiChatSettings') || '{}'); } catch (e) {}
     const api = db.api || base;
     modal('论坛设置', `
+      <div class="forum-settings-section">
+        <label class="role-row"><input type="checkbox" id="forum-art" ${db.allowArt === true ? 'checked':''}><span>允许 AI 在论坛中生图</span></label>
+        <p class="forum-tip"><span>私信、定向评论回复和手动邀请发帖可配图。画面描述会发给生图服务，可能产生费用。</span> <a href="image-studio.html" target="_blank" rel="noopener">配置生图工作室</a></p>
+      </div>
       <div class="forum-settings-section"><b>角色生活 · 实验功能</b>
         <label class="role-row"><input type="checkbox" id="life-on" ${db.lifeOn === true ? 'checked':''}> 模拟作息、心情和每日目标</label>
         <label class="role-row"><input type="checkbox" id="life-net" ${db.lifeNetwork === true ? 'checked':''}> 从公开评论形成角色关系网</label>
@@ -2147,6 +2160,7 @@
     $('#save-set').onclick = () => {
       lifeEpoch++;
       db.rolePhone = $('#role-phone-on').checked;
+      db.allowArt = $('#forum-art').checked;
       db.lifeOn = $('#life-on').checked;
       db.lifeNetwork = $('#life-net').checked;
       db.lifeBridge = $('#life-bridge').checked;
